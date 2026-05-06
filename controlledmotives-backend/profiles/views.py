@@ -13,7 +13,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from django.http import JsonResponse
 import json
 from rest_framework.throttling import UserRateThrottle
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.views.decorators.csrf import csrf_exempt
 import requests
 from rest_framework.generics import ListAPIView
