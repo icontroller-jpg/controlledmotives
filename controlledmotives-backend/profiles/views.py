@@ -19,7 +19,7 @@ import requests
 from rest_framework.generics import ListAPIView
 from django.conf import settings
 from rest_framework_simplejwt.tokens import RefreshToken
-
+import requests as pyrequests
 from rest_framework.decorators import api_view
 from .serializers import (
     ArtworkSerializer, FineArtSerializer, ThriftStoreItemSerializer, PaintingSerializer,
