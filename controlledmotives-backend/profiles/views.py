@@ -20,6 +20,8 @@ from rest_framework.generics import ListAPIView
 from django.conf import settings
 from rest_framework_simplejwt.tokens import RefreshToken
 import requests as pyrequests
+from google.oauth2 import id_token
+from google.auth.transport import requests as google_requests
 from rest_framework.decorators import api_view
 from .serializers import (
     ArtworkSerializer, FineArtSerializer, ThriftStoreItemSerializer, PaintingSerializer,
