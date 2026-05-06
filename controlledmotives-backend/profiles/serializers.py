@@ -1,0 +1,398 @@
+from django.contrib.auth.models import User
+from rest_framework import serializers
+from .models import (
+    Artwork, FineArt, Artist, ThriftStoreItem, Painting, DrawingArtwork,
+    AbstractArtwork, AestheticMoment, Notification, SubscriptionPlan,
+    UserSubscription, BlockchainWallet, EthereumTransaction, Post, Like,
+    Feedback, CinematographyGallery, PhotographyContent, ArtGallery,
+    ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
+    CustomUser, PostImage
+)
+
+
+# ── URL helper ─────────────────────────────────────────────────────────────
+# Calls file_field.url which delegates to MediaStorage.url()
+# In production → presigned Backblaze B2 URL (1-hour expiry)
+# In development → local /media/ path resolved by request
+
+def get_file_url(file_field, request=None):
+    """
+    Returns a usable URL for any FileField / ImageField.
+    - If the storage backend is B2, .url() returns a presigned HTTPS URL.
+    - If local, we optionally make it absolute using the request.
+    """
+    if not file_field:
+        return None
+    try:
+        url = file_field.url   # B2 presigned URL in production
+        if url.startswith('http'):
+            return url          # Already absolute — B2 path
+        if request:
+            return request.build_absolute_uri(url)
+        return url
+    except Exception:
+        return None
+
+
+# ── Auth / User ────────────────────────────────────────────────────────────
+
+class CustomUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomUser
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'is_artist']
+
+
+class SignupSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, style={'input_type': 'password'})
+
+    class Meta:
+        model = CustomUser
+        fields = ['username', 'email', 'password']
+        extra_kwargs = {'email': {'required': True}}
+
+
+class ArtistSignupSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True)
+    email = serializers.EmailField(write_only=True)
+
+    class Meta:
+        model = Artist
+        fields = ['username', 'password', 'email', 'bio', 'profile_picture', 'blockchain_address', 'category']
+
+    def create(self, validated_data):
+        username = validated_data.pop('username')
+        password = validated_data.pop('password')
+        email = validated_data.pop('email')
+        user = CustomUser.objects.create_user(username=username, password=password, email=email)
+        artist = Artist.objects.create(user=user, **validated_data)
+        return artist
+
+
+# ── Profile ────────────────────────────────────────────────────────────────
+
+class ProfileSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+    profile_picture = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Profile
+        fields = ['id', 'user', 'bio', 'profile_picture']
+
+    def get_profile_picture(self, obj):
+        return get_file_url(obj.profile_picture, self.context.get('request'))
+
+
+# ── Mixin ──────────────────────────────────────────────────────────────────
+
+class ImageURLMixin(serializers.ModelSerializer):
+    """Adds a SerializerMethodField 'image' that returns the B2 presigned URL."""
+    image = serializers.SerializerMethodField()
+
+    def get_image(self, obj):
+        return get_file_url(getattr(obj, 'image', None), self.context.get('request'))
+
+
+# ── Artist ─────────────────────────────────────────────────────────────────
+
+class ArtistSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+    profile_picture = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Artist
+        fields = [
+            'id', 'user', 'bio', 'profile_picture', 'category',
+            'is_major', 'is_trending', 'medium', 'blockchain_address', 'created_at',
+        ]
+
+    def get_profile_picture(self, obj):
+        return get_file_url(obj.profile_picture, self.context.get('request'))
+
+
+# ── Artwork (main feed model) ──────────────────────────────────────────────
+
+class ArtworkSerializer(serializers.ModelSerializer):
+    """
+    Main artwork serializer used by the React feed.
+    image_url is the presigned B2 URL — always use this in <img src>.
+    """
+    image_url = serializers.SerializerMethodField()
+    artist_username = serializers.CharField(source='artist.username', read_only=True)
+    flower_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Artwork
+        fields = [
+            'id', 'title', 'description', 'image_url',
+            'price', 'art_type', 'is_for_sale', 'is_featured', 'is_trending',
+            'artist_username', 'flower_count', 'blockchain', 'created_at',
+        ]
+
+    def get_image_url(self, obj):
+        return get_file_url(obj.image, self.context.get('request'))
+
+    def get_flower_count(self, obj):
+        try:
+            return obj.flowers.count()
+        except Exception:
+            return 0
+
+
+# ── ArtGallery ─────────────────────────────────────────────────────────────
+
+class ArtGallerySerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+    flower_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ArtGallery
+        fields = [
+            'id', 'title', 'description', 'image_url',
+            'price', 'is_tokenized', 'flower_count', 'created_at',
+        ]
+
+    def get_image_url(self, obj):
+        return get_file_url(obj.image, self.context.get('request'))
+
+    def get_flower_count(self, obj):
+        # ArtGallery uses users_who_flowered (ManyToMany)
+        try:
+            return obj.users_who_flowered.count()
+        except Exception:
+            return 0
+
+
+# ── FineArt ────────────────────────────────────────────────────────────────
+
+class FineArtSerializer(ImageURLMixin):
+    class Meta:
+        model = FineArt
+        fields = ['id', 'title', 'description', 'image', 'price', 'style', 'is_for_sale', 'created_at']
+
+
+# ── Painting ───────────────────────────────────────────────────────────────
+
+class PaintingSerializer(ImageURLMixin):
+    class Meta:
+        model = Painting
+        fields = ['id', 'title', 'description', 'image', 'premiere_end_date']
+
+
+# ── DrawingArtwork ─────────────────────────────────────────────────────────
+
+class DrawingArtworkSerializer(ImageURLMixin):
+    class Meta:
+        model = DrawingArtwork
+        fields = ['id', 'title', 'description', 'image', 'created_at']
+
+
+# ── AbstractArtwork ────────────────────────────────────────────────────────
+
+class AbstractArtworkSerializer(ImageURLMixin):
+    class Meta:
+        model = AbstractArtwork
+        fields = ['id', 'title', 'description', 'image', 'created_at']
+
+
+# ── ThriftStoreItem ────────────────────────────────────────────────────────
+
+class ThriftStoreItemSerializer(ImageURLMixin):
+    class Meta:
+        model = ThriftStoreItem
+        fields = ['id', 'name', 'description', 'price', 'image', 'created_at']
+
+
+# ── ConceptualMixedMedia ───────────────────────────────────────────────────
+
+class ConceptualMixedMediaSerializer(ImageURLMixin):
+    class Meta:
+        model = ConceptualMixedMedia
+        fields = ['id', 'title', 'description', 'image', 'price', 'style', 'is_for_sale', 'created_at']
+
+
+# ── FashionArt ─────────────────────────────────────────────────────────────
+
+class FashionArtSerializer(ImageURLMixin):
+    class Meta:
+        model = FashionArt
+        fields = ['id', 'title', 'description', 'image', 'price', 'category', 'is_for_sale', 'created_at']
+
+
+# ── VirtualInteractiveArt ──────────────────────────────────────────────────
+
+class VirtualInteractiveArtSerializer(ImageURLMixin):
+    class Meta:
+        model = VirtualInteractiveArt
+        fields = ['id', 'title', 'description', 'image', 'price', 'style', 'is_for_sale', 'created_at']
+
+
+# ── AestheticMoment ────────────────────────────────────────────────────────
+
+class AestheticMomentSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+    video_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AestheticMoment
+        fields = ['id', 'user', 'caption', 'video_url', 'created_at']
+
+    def get_video_url(self, obj):
+        return get_file_url(obj.video, self.context.get('request'))
+
+
+
+# ── Subscriptions ──────────────────────────────────────────────────────────
+
+class SubscriptionPlanSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SubscriptionPlan
+        fields = ['id', 'name', 'description', 'price', 'duration_days', 'stripe_price_id', 'created_at']
+
+
+class UserSubscriptionSerializer(serializers.ModelSerializer):
+    plan = SubscriptionPlanSerializer(read_only=True)
+    user = CustomUserSerializer(read_only=True)
+
+    class Meta:
+        model = UserSubscription
+        fields = ['id', 'user', 'plan', 'is_active', 'start_date', 'end_date']
+
+
+# ── Blockchain ─────────────────────────────────────────────────────────────
+
+class BlockchainWalletSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+
+    class Meta:
+        model = BlockchainWallet
+        fields = ['id', 'user', 'address', 'created_at']
+
+    def validate_address(self, value):
+        if not value.startswith('0x') or len(value) != 42:
+            raise serializers.ValidationError("Invalid Ethereum wallet address")
+        return value
+
+
+class EthereumTransactionSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+
+    class Meta:
+        model = EthereumTransaction
+        fields = ['id', 'user', 'to_address', 'amount', 'txn_hash', 'status', 'created_at']
+
+    def validate_to_address(self, value):
+        if not value.startswith('0x') or len(value) != 42:
+            raise serializers.ValidationError("Invalid Ethereum address")
+        return value
+
+
+# ── Post ───────────────────────────────────────────────────────────────────
+
+
+
+class PostImageSerializer(serializers.ModelSerializer):
+    image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PostImage
+        fields = ['id', 'image_url', 'order']
+
+    def get_image_url(self, obj):
+        return get_file_url(obj.image, self.context.get('request'))
+
+
+
+class PostSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+    image_url = serializers.SerializerMethodField()
+    images = PostImageSerializer(many=True, read_only=True, source='post_images')
+    like_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Post
+        fields = ['id', 'user', 'title', 'caption', 'image_url', 'images', 'like_count', 'created_at','art_type', 'blockchain', 'is_nft', 'is_for_sale',
+            'blockchain_address', 'transaction_id', 'token_id',
+            'mint_date', 'mint_status',]
+
+    def get_queryset(self):
+        return Post.objects.all().order_by('-created_at') \
+            .select_related('user') \
+            .prefetch_related('post_images', 'likes')
+
+    def get_image_url(self, obj):
+        # returns first image for backwards compatibility
+        first = obj.post_images.first()
+        if first:
+            return get_file_url(first.image, self.context.get('request'))
+        return get_file_url(obj.image, self.context.get('request'))
+
+    def get_like_count(self, obj):
+        try:
+            return obj.likes.count()
+        except Exception:
+            return 0
+
+# ── Galleries ──────────────────────────────────────────────────────────────
+
+class CinematographyGallerySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CinematographyGallery
+        fields = ['id', 'title', 'description', 'blockchain', 'copyright_hash', 'added_at']
+
+
+class PhotographyContentSerializer(ImageURLMixin):
+    class Meta:
+        model = PhotographyContent
+        fields = ['id', 'title', 'description', 'image', 'category', 'price', 'is_for_sale', 'created_at']
+
+
+# ── ArtCategory ────────────────────────────────────────────────────────────
+
+class ArtCategorySerializer(serializers.ModelSerializer):
+    subcategories = serializers.StringRelatedField(many=True, read_only=True)
+
+    class Meta:
+        model = ArtCategory
+        fields = ['id', 'name', 'subcategories']
+
+
+# ── Feedback ───────────────────────────────────────────────────────────────
+
+class FeedbackSerializer(serializers.ModelSerializer):
+    user = CustomUserSerializer(read_only=True)
+
+    class Meta:
+        model = Feedback
+        fields = ['id', 'user', 'comment', 'rating', 'is_helpful', 'created_at']
+
+
+# profiles/serializers.py  (add/replace NotificationSerializer)
+
+class NotificationSerializer(serializers.ModelSerializer):
+    actor_username = serializers.SerializerMethodField()
+    actor_avatar   = serializers.SerializerMethodField()
+    artwork_title  = serializers.SerializerMethodField()
+
+    class Meta:
+        model  = Notification
+        fields = [
+            'id', 'notif_type', 'message', 'read', 'created_at',
+            'actor_username', 'actor_avatar', 'artwork_title',
+        ]
+
+    def get_actor_username(self, obj):
+        return obj.actor.username if obj.actor else None
+
+    def get_actor_avatar(self, obj):
+        req = self.context.get('request')
+        try:
+            if obj.actor and hasattr(obj.actor, 'artist') and obj.actor.artist.profile_picture:
+                url = obj.actor.artist.profile_picture.url
+                return req.build_absolute_uri(url) if req else url
+        except Exception:
+            pass
+        return None
+
+    def get_artwork_title(self, obj):
+        return obj.artwork.title if obj.artwork else None

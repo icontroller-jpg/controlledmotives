@@ -1,0 +1,130 @@
+/* ===== RESET ===== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ===== ROOT VARIABLES ===== */
+:root {
+  --white: #FAFAF8;
+  --off-white: #F4F3EF;
+  --light-grey: #E8E6E1;
+  --mid-grey: #C4C0B8;
+  --text-muted: #9B9690;
+  --text-body: #3D3A35;
+  --text-dark: #1A1916;
+  --accent: #1A1916;
+  --accent-warm: #C8A96E;
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'DM Sans', sans-serif;
+
+  --max-width: 1400px;
+  --nav-height: 72px;
+}
+
+/* ===== FULL HEIGHT FIX ===== */
+html, body, #root {
+  height: 100%;
+}
+
+/* ===== BASE ===== */
+body {
+  background: var(--white);
+  color: var(--text-body);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ===== ROOT LAYOUT ===== */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ===== MAIN CONTENT AREA ===== */
+main {
+  flex: 1;
+  width: 100%;
+}
+
+/* ===== CONTAINER (centered content) ===== */
+.container {
+  width: 100%;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* ===== MEDIA ===== */
+img {
+  display: block;
+  max-width: 100%;
+}
+
+/* ===== LINKS ===== */
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* ===== BUTTONS ===== */
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  font-family: var(--font-body);
+}
+
+/* ===== SCROLLBAR ===== */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: var(--off-white);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--mid-grey);
+  border-radius: 2px;
+}
+
+/* ===== SIMPLE FULLSCREEN SECTION ===== */
+.section {
+  width: 100%;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ===== OPTIONAL: PAGE ANIMATION ===== */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: fadeUp 0.5s ease both;
+}
+/* ===== MOBILE OVERFLOW FIX ===== */
+@media (max-width: 768px) {
+  html, body {
+    width: 100%;
+  }
+
+  #root {
+    overflow-x: hidden;
+  }
+}

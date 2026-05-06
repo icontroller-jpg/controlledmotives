@@ -1,0 +1,73 @@
+@import url('https://fonts.googleapis.com/css2?family=Sen:wght@400..800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Sen:wght@400..800&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #0e0d0b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: all;
+}
+
+
+
+.splash--fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  animation: splashIn 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.splash__wordmark {
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 0;
+}
+
+.splash__bar-track {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.splash__bar {
+  height: 100%;
+  width: 0%;
+  background: rgba(255, 255, 255, 0.5);
+  animation: splashBar 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes splashIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes splashBar {
+  from { width: 0%; }
+  to   { width: 100%; }
+}
+.splash__tagline span {
+  color: #c9a0a0 !important;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 270;
+  letter-spacing: -0.5px;
+}

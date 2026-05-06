@@ -1,0 +1,211 @@
+/* ── Footer.css ─────────────────────────────────────────────── */
+
+/* ── Tokens ─────────────────────────────────────────────────── */
+:root {
+  --f-bg:        #ffffff;
+  --f-surface:   #fafafa;
+  --f-border:    rgba(0, 0, 0, 0.08);
+  --f-text:      #9a9a9a;
+  --f-heading:   #1a1a1a;
+  --f-accent:    #a0845c;
+  --f-link:      #777777;
+  --f-link-h:    #1a1a1a;
+  --f-icon-dim:  #444444;
+  --f-icon-act:  #a0845c;
+  --f-radius:    0px;
+  --f-mob-h:     64px;
+}
+
+/* ── Base ────────────────────────────────────────────────────── */
+.footer {
+  background: var(--f-bg);
+  font-family: 'DM Sans', 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.01em;
+}
+
+/* ══════════════════════════════════════════════
+   DESKTOP  (≥ 769 px)
+══════════════════════════════════════════════ */
+@media (min-width: 769px) {
+  .footer {
+    border-top: 1px solid var(--f-border);
+  }
+
+  .footer__inner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 56px 48px 40px;
+    gap: 48px;
+  }
+
+  /* Brand block */
+  .footer__brand {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 220px;
+  }
+
+  .footer__logo-cm {
+    font-family: 'Cormorant Garamond', 'Georgia', serif;
+    font-size: 22px;
+    font-weight: 300;
+    letter-spacing: 0.18em;
+    color: var(--f-heading);
+    text-transform: uppercase;
+  }
+
+  .footer__tagline {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--f-text);
+    line-height: 1.7;
+    margin: 0;
+    letter-spacing: 0.04em;
+  }
+
+  /* Link columns */
+  .footer__links {
+    display: flex;
+    gap: 72px;
+  }
+
+  .footer__col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .footer__col-title {
+    font-size: 9.5px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--f-accent);
+    margin: 0 0 8px 0;
+  }
+
+  .footer__col a {
+    font-size: 12.5px;
+    color: var(--f-link);
+    text-decoration: none;
+    line-height: 1;
+    transition: color 0.18s ease;
+    letter-spacing: 0.03em;
+  }
+
+  .footer__col a:hover {
+    color: var(--f-link-h);
+  }
+
+  /* Bottom strip */
+  .footer__bottom {
+    border-top: 1px solid var(--f-border);
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px 48px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .footer__bottom p {
+    font-size: 10.5px;
+    color: var(--f-text);
+    margin: 0;
+    letter-spacing: 0.06em;
+    opacity: 0.6;
+  }
+
+  /* Hide mobile nav on desktop */
+  .footer__mob-nav {
+    display: none;
+  }
+}
+
+/* ══════════════════════════════════════════════
+   MOBILE  (≤ 768 px)
+══════════════════════════════════════════════ */
+@media (max-width: 768px) {
+
+  /* Hide desktop sections on mobile */
+  .footer__inner,
+  .footer__bottom {
+    display: none;
+  }
+
+  /* Fixed bottom icon bar */
+  .footer__mob-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 999;
+    height: var(--f-mob-h);
+    background: var(--f-surface);
+    border-top: 1px solid var(--f-border);
+    display: flex;
+    align-items: stretch;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  /* Each nav item — icon + label stacked, no pill */
+  .footer__mob-nav a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--f-icon-dim);
+    text-decoration: none;
+    transition: color 0.15s ease;
+    position: relative;
+    padding-bottom: 6px; /* room for dot below label */
+  }
+
+  .footer__mob-nav a:hover,
+  .footer__mob-nav a.active {
+    color: var(--f-icon-act);
+  }
+
+  /* Label text */
+  .footer__mob-nav a span {
+    font-family: 'DM Sans', 'Helvetica Neue', sans-serif;
+    font-size: 9.5px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  /* Active dot indicator — sits below the label */
+  .footer__mob-nav a.active::after {
+    content: '';
+    position: absolute;
+    bottom: 7px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--f-icon-act);
+  }
+
+  .footer__mob-nav svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.4;
+    flex-shrink: 0;
+  }
+
+  /* Give body breathing room above fixed bar */
+  body {
+    padding-bottom: var(--f-mob-h);
+  }
+}

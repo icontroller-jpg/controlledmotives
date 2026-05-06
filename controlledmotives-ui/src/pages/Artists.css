@@ -1,0 +1,199 @@
+.artists__header {
+  padding-top: calc(var(--nav-height) + 60px);
+  padding-bottom: 60px;
+  border-bottom: 1px solid var(--light-grey);
+  background: var(--off-white);
+}
+
+.artists__header-inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 80px;
+}
+
+.artists__eyebrow {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.artists__title {
+  font-family: var(--font-display);
+  font-size: clamp(48px, 6vw, 80px);
+  font-weight: 300;
+  color: var(--text-dark);
+  letter-spacing: -0.01em;
+  margin-bottom: 16px;
+}
+
+.artists__subtitle {
+  font-size: 15px;
+  font-weight: 300;
+  color: var(--text-muted);
+  max-width: 480px;
+  line-height: 1.7;
+}
+
+.artists__body {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 48px 80px 100px;
+}
+
+.artists__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 32px;
+  flex-wrap: wrap;
+}
+
+.artists__filters {
+  display: flex;
+  gap: 4px;
+}
+
+.artists__filter {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  padding: 8px 18px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  transition: all var(--transition);
+}
+
+.artists__filter:hover {
+  color: var(--text-dark);
+  border-color: var(--light-grey);
+}
+
+.artists__filter--active {
+  background: var(--text-dark);
+  color: var(--white);
+  border-color: var(--text-dark);
+}
+
+.artists__search-wrap {
+  position: relative;
+}
+
+.artists__search {
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 300;
+  padding: 9px 36px 9px 14px;
+  border: 1px solid var(--light-grey);
+  border-radius: 2px;
+  background: var(--white);
+  color: var(--text-dark);
+  outline: none;
+  width: 220px;
+  transition: border-color var(--transition);
+}
+
+.artists__search:focus { border-color: var(--mid-grey); }
+.artists__search::placeholder { color: var(--text-muted); }
+
+.artists__search-icon {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.artists__count {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 300;
+  margin-bottom: 32px;
+}
+
+/* ── Grid: more columns for compact circular cards ───────────── */
+.artists__grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px 8px;
+}
+
+.artists__empty {
+  text-align: center;
+  padding: 80px 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.artists__empty button {
+  color: var(--text-dark);
+  border-bottom: 1px solid var(--mid-grey);
+  padding-bottom: 1px;
+  font-size: 14px;
+  transition: color var(--transition);
+}
+
+.artists__empty button:hover { color: var(--accent-warm); }
+
+.skeleton {
+  background: linear-gradient(90deg, var(--light-grey) 25%, var(--off-white) 50%, var(--light-grey) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 50%;
+}
+
+.skeleton--square { aspect-ratio: 1; }
+
+.artists__skeleton-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: fadeUp 0.5s both;
+}
+
+.skeleton--line {
+  height: 10px;
+  width: 70%;
+  border-radius: 4px;
+}
+
+.skeleton--line-short {
+  width: 45%;
+  opacity: 0.6;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 1100px) {
+  .artists__grid { grid-template-columns: repeat(5, 1fr); }
+}
+
+@media (max-width: 768px) {
+  .artists__header { padding-top: calc(var(--nav-height) + 40px); padding-bottom: 40px; }
+  .artists__header-inner { padding: 0 24px; }
+  .artists__body { padding: 32px 24px 100px; }
+  .artists__controls { flex-direction: column; align-items: flex-start; }
+  .artists__search { width: 100%; }
+  .artists__grid { grid-template-columns: repeat(4, 1fr); gap: 12px 4px; }
+}
+
+@media (max-width: 480px) {
+  .artists__grid { grid-template-columns: repeat(3, 1fr); }
+}
