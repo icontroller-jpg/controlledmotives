@@ -1,29 +1,24 @@
-// AuthCallback.jsx
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 
 export default function AuthCallback() {
+  const navigate = useNavigate();
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
 
-    if (!code) return;
+    const access = params.get("access");
+    const refresh = params.get("refresh");
 
-    fetch("https://controlledmotives-jpg.onrender.com/api/google_auth/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        code,
-        redirect_uri: `${window.location.origin}/auth/callback`,
-      }),
-    })
-      .then(res => res.json())
-      .then(data => {
-        localStorage.setItem("access_token", data.access);
-        localStorage.setItem("refresh_token", data.refresh);
-        window.location.href = "/";
-      });
+    if (access) {
+      localStorage.setItem("access_token", access);
+      localStorage.setItem("refresh_token", refresh);
+
+      // clean URL + redirect
+      navigate("/", { replace: true });
+    } else {
+      navigate("/login", { replace: true });
+    }
   }, []);
 
   return <p>Signing you in...</p>;

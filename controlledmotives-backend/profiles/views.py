@@ -287,8 +287,10 @@ def google_callback(request):
     refresh = RefreshToken.for_user(user)
     return redirect(
         f"https://controlledmotives.com/auth/callback"
-        f"?access={refresh.access_token}&refresh={refresh}"
+        f"?access={str(refresh.access_token)}&refresh={str(refresh)}"
     )
+
+
 
 
 def get_behance_artworks(request):
