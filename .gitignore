@@ -13,8 +13,11 @@ staticfiles/
 
 
 # Virtualenv
+.venv/
 venv/
 env/
+media/
+allfiles.txt
 *.egg-info/
 
 # VSCode / PyCharm
