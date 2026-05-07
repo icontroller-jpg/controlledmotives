@@ -554,8 +554,7 @@ export default function UploadPage() {
             </p>
             <div className="up-auto-grid">
               {[
-                { label: 'Contract address', value: null, pending: isNFT ? settings?.NFT_CONTRACT_ADDRESS || 'Assigned on publish' : 'Enable NFT above' },
-                { label: 'Token ID',         value: null, pending: isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
+                { label: 'Contract address', value: null, pending: isNFT ? 'Assigned on publish' : 'Enable NFT above' },                { label: 'Token ID',         value: null, pending: isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
                 { label: 'IPFS metadata',    value: null, pending: isNFT ? 'Pinned on publish'     : 'Enable NFT above' },
                 { label: 'Status',           value: null, pending: isNFT ? 'Voucher signed'        : '—' },
               ].map(({ label, value, pending }) => (
