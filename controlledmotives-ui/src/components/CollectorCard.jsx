@@ -90,6 +90,7 @@ function Modal({ artwork, allImages, onClose }) {
 
   const isSold      = purchased || (!is_for_sale && price);
   const isForSale   = !isSold && is_for_sale && price;
+  const canBuy = !isSold && is_for_sale
   const canBuyNFT   = !isSold && is_for_sale && voucher_signature && mint_status === 'voucher_ready';
   const canInquire  = !isSold && is_for_sale && !voucher_signature;
 
@@ -233,33 +234,26 @@ function Modal({ artwork, allImages, onClose }) {
             <div className="cc-modal__acquire">
 
               {/* NFT with lazy voucher — MoonPay flow */}
-              {canBuyNFT && (
-                <BuyArtwork
-                  post={artwork}
-                  onSuccess={() => setPurchased(true)}
-                />
-              )}
+              {/* REMOVE the three separate blocks and replace with: */}
 
-              {/* For sale but no voucher — inquiry */}
-              {canInquire && (
-                <button className="cc-modal__cta">
-                  Inquire to Acquire
-                </button>
-              )}
+            {canBuy && (
+              <BuyArtwork
+                post={artwork}
+                onSuccess={() => setPurchased(true)}
+              />
+            )}
 
-              {/* Sold */}
-              {isSold && (
-                <button className="cc-modal__cta cc-modal__cta--disabled" disabled>
-                  No longer available
-                </button>
-              )}
+            {isSold && (
+              <button className="cc__cta cc__cta--disabled" disabled>
+                No longer available
+              </button>
+            )}
 
-              {/* Not for sale */}
-              {!isSold && !isForSale && !canBuyNFT && !canInquire && (
-                <button className="cc-modal__cta cc-modal__cta--disabled" disabled>
-                  Not for sale
-                </button>
-              )}
+            {!isSold && !is_for_sale && (
+              <button className="cc__cta cc__cta--disabled" disabled>
+                Not for sale
+              </button>
+            )}
             </div>
 
           </div>

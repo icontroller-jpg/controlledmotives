@@ -45,6 +45,8 @@ from .views import (
     cancel_plan,
     create_subscription,
     subscription_webhook,
+    get_moonpay_url,
+    confirm_purchase,
     pexels_videos,
     my_plan,
     user_profile_by_username,
@@ -191,6 +193,9 @@ urlpatterns = [
       path('api/cancel-plan/', views.cancel_plan, name='cancel_plan'),
       path('api/webhooks/stripe/', views.subscription_webhook, name='stripe_webhook'),
     path('api/my-plan/', views.my_plan, name='my_plan'),
+
+    path('api/moonpay-url/',      views.get_moonpay_url,  name='moonpay_url'),
+    path('api/confirm-purchase/', views.confirm_purchase,  name='confirm_purchase'),
     # ── Wallet / Ethereum ─────────────────────────────────────────────────────
     path('api/wallet/',                  views.wallet_page,            name='wallet_page'),
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
