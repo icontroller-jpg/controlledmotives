@@ -1,21 +1,48 @@
 import { useState } from "react";
 import "./PricingPage.css";
+import api from "../api"; // adjust path if needed
 
 const CheckIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#3a7fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="#3a7fff"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     <polyline points="2 8 6 12 14 4" />
   </svg>
 );
 
 const XIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#b0afa9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="#b0afa9"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     <line x1="2" y1="2" x2="14" y2="14" />
     <line x1="14" y1="2" x2="2" y2="14" />
   </svg>
 );
 
 const ChevronIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" strokeWidth="1.8" strokeLinecap="round" stroke="#767672">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    stroke="#767672"
+  >
     <path d="M3 5l5 5 5-5" />
   </svg>
 );
@@ -36,6 +63,7 @@ const plans = {
     btnLabel: "Current plan",
     btnClass: "ghost",
   },
+
   starter: {
     name: "Starter",
     featured: true,
@@ -53,6 +81,7 @@ const plans = {
     btnLabel: "Upgrade to Starter",
     btnClass: "primary",
   },
+
   pro: {
     name: "Pro",
     monthly: { price: "$24", sub: "Billed monthly" },
@@ -73,45 +102,64 @@ const plans = {
 const faqs = [
   {
     q: "Can I switch plans anytime?",
-    a: "Yes — upgrades take effect immediately, downgrades apply at the end of your billing period. No penalties.",
+    a: "Yes — upgrades take effect immediately, downgrades apply at the end of your billing period.",
   },
   {
     q: 'What counts as a "post"?',
-    a: "Any artwork listing you publish to the feed. Edits to existing posts don't count against your limit.",
+    a: "Any artwork listing you publish to the feed.",
   },
   {
     q: "How does lazy NFT minting work?",
-    a: "We sign a voucher off-chain when you list. The NFT only mints on-chain when a collector purchases — so you pay zero gas upfront.",
+    a: "NFTs mint only when purchased — no upfront gas fees.",
   },
   {
     q: "Is there a free trial for paid plans?",
-    a: "The Free plan is yours to keep forever — no credit card required. Paid plans have a 7-day money-back guarantee if you're not satisfied.",
+    a: "Paid plans include a 7-day money-back guarantee.",
   },
 ];
 
-function PlanCard({ plan, billing }) {
+function PlanCard({ plan, billing, onSubscribe, loading }) {
   const pricing = billing === "annual" ? plan.annual : plan.monthly;
 
   return (
-    <div className={`plan-card${plan.featured ? " plan-card--featured" : ""}`}>
+    <div
+      className={`plan-card${
+        plan.featured ? " plan-card--featured" : ""
+      }`}
+    >
       {plan.badge && <div className="plan-badge">{plan.badge}</div>}
+
       <p className="plan-name">{plan.name}</p>
+
       <div className="plan-price-row">
         <span className="plan-price">{pricing.price}</span>
         <span className="plan-period">/mo</span>
       </div>
+
       <p className="plan-price-sub">{pricing.sub}</p>
+
       <div className="plan-divider" />
+
       <div className="plan-features">
         {plan.features.map((f, i) => (
-          <div key={i} className={`feat-row${f.included ? "" : " feat-dim"}`}>
-            <span className="feat-icon">{f.included ? <CheckIcon /> : <XIcon />}</span>
+          <div
+            key={i}
+            className={`feat-row${f.included ? "" : " feat-dim"}`}
+          >
+            <span className="feat-icon">
+              {f.included ? <CheckIcon /> : <XIcon />}
+            </span>
             <span>{f.text}</span>
           </div>
         ))}
       </div>
-      <button className={`plan-btn plan-btn--${plan.btnClass}`}>
-        {plan.btnLabel}
+
+      <button
+        className={`plan-btn plan-btn--${plan.btnClass}`}
+        onClick={() => onSubscribe(plan.name.toLowerCase())}
+        disabled={loading}
+      >
+        {loading ? "Loading..." : plan.btnLabel}
       </button>
     </div>
   );
@@ -124,10 +172,12 @@ function FaqItem({ q, a }) {
     <div className="faq-item" onClick={() => setOpen(!open)}>
       <div className="faq-q">
         <span>{q}</span>
+
         <span className={`faq-chevron${open ? " open" : ""}`}>
           <ChevronIcon />
         </span>
       </div>
+
       <div className={`faq-a${open ? " open" : ""}`}>{a}</div>
     </div>
   );
@@ -135,48 +185,93 @@ function FaqItem({ q, a }) {
 
 export default function PricingPage() {
   const [billing, setBilling] = useState("monthly");
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubscribe(plan) {
+    try {
+      if (plan === "free") return;
+
+      setLoading(true);
+
+      console.log("Subscribing to:", plan);
+
+      const response = await api.subscribe(plan);
+
+      console.log("Stripe response:", response);
+
+      if (response?.url) {
+        window.location.href = response.url;
+      } else {
+        alert("No checkout URL returned.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Subscription failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
     <div className="pricing-shell">
       <div className="page-content">
         <p className="pricing-eyebrow">Plans</p>
-        <h1 className="pricing-title">Every artist deserves a stage</h1>
+
+        <h1 className="pricing-title">
+          Every artist deserves a stage
+        </h1>
+
         <p className="pricing-sub">
-          Start free, grow at your pace. Upgrade when you're ready to list more and reach more collectors.
+          Start free, grow at your pace. Upgrade when you're
+          ready to list more and reach more collectors.
         </p>
 
         <div className="toggle-row">
           <div
-            className={`toggle-opt${billing === "monthly" ? " active" : ""}`}
+            className={`toggle-opt${
+              billing === "monthly" ? " active" : ""
+            }`}
             onClick={() => setBilling("monthly")}
           >
             Monthly
           </div>
+
           <div
-            className={`toggle-opt${billing === "annual" ? " active" : ""}`}
+            className={`toggle-opt${
+              billing === "annual" ? " active" : ""
+            }`}
             onClick={() => setBilling("annual")}
           >
-            Annual <span className="toggle-discount">−20%</span>
+            Annual{" "}
+            <span className="toggle-discount">−20%</span>
           </div>
         </div>
 
         <div className="plans-grid">
           {Object.values(plans).map((plan) => (
-            <PlanCard key={plan.name} plan={plan} billing={billing} />
+            <PlanCard
+              key={plan.name}
+              plan={plan}
+              billing={billing}
+              onSubscribe={handleSubscribe}
+              loading={loading}
+            />
           ))}
         </div>
 
         <div className="faq-section">
           <p className="faq-title">Questions</p>
+
           {faqs.map((faq, i) => (
             <FaqItem key={i} q={faq.q} a={faq.a} />
           ))}
         </div>
 
         <p className="guarantee">
-          <strong>7-day money-back guarantee</strong> on all paid plans.
+          <strong>7-day money-back guarantee</strong> on all
+          paid plans.
           <br />
-          No questions asked. Cancel anytime from your settings.
+          Cancel anytime from your settings.
         </p>
       </div>
     </div>
