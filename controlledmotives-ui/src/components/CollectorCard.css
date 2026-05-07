@@ -68,6 +68,35 @@
   filter: brightness(0.38);
 }
 
+/* ── Acquire section ── */
+.cc-modal__acquire {
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+/* Override BuyArtwork styles inside modal to match modal aesthetic */
+.cc-modal__acquire .buy-artwork {
+  padding: 0;
+  border-top: none;
+}
+
+.cc-modal__acquire .buy-btn {
+  background: var(--text-dark, #111);
+  color: #fff;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 14px 24px;
+}
+
+.cc-modal__acquire .buy-btn:hover {
+  background: #333;
+  transform: none;
+  opacity: 1;
+}
+
 /* ── Always-on vignette ──────────────────────────────────────── */
 .cc__vignette {
   position: absolute;
