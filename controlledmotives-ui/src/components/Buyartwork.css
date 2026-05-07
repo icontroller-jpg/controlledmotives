@@ -1,0 +1,147 @@
+/* ── BuyArtwork.css ─────────────────────────────────────────────
+   Matches Home.css design tokens exactly:
+   --bg, --surface, --surface-alt, --border, --border-md,
+   --text-primary, --text-secondary, --text-hint, --text-accent,
+   --radius-sm, --radius-md, --radius-lg, --transition
+──────────────────────────────────────────────────────────────── */
+
+/* ── Container ───────────────────────────────────────────────── */
+.buy-artwork {
+  padding: 12px 14px 14px;
+  border-top: 0.5px solid var(--border);
+}
+
+/* ── Primary buy button ──────────────────────────────────────── */
+.buy-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 0;
+  background: var(--text-primary);
+  color: var(--surface);
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: opacity var(--transition), transform var(--transition);
+  cursor: pointer;
+  border: none;
+}
+
+.buy-btn:hover  { opacity: 0.88; transform: translateY(-1px); }
+.buy-btn:active { opacity: 1;    transform: translateY(0);    }
+
+.buy-btn-icon {
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+/* ── Status row (moonpay + redeeming) ────────────────────────── */
+.buy-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 2px;
+}
+
+.buy-status-text { display: flex; flex-direction: column; gap: 2px; }
+
+.buy-status-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.buy-status-sub {
+  font-size: 12px;
+  color: var(--text-hint);
+}
+
+/* ── Pulse dot (replaces spinner — matches the minimal aesthetic) */
+.buy-pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  flex-shrink: 0;
+  animation: buyPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes buyPulse {
+  0%, 100% { opacity: 1;   transform: scale(1);    }
+  50%       { opacity: 0.3; transform: scale(0.65); }
+}
+
+/* ── Error state ─────────────────────────────────────────────── */
+.buy-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  border-radius: var(--radius-sm);
+  border: 0.5px solid var(--border-md);
+}
+
+.buy-error-msg {
+  font-size: 12.5px;
+  color: var(--text-primary);
+  line-height: 1.45;
+  flex: 1;
+}
+
+.buy-retry {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-accent);
+  white-space: nowrap;
+  transition: opacity var(--transition);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+.buy-retry:hover { opacity: 0.7; }
+
+/* ── Done / success ──────────────────────────────────────────── */
+.buy-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 14px 16px;
+  border-top: 0.5px solid var(--border);
+  text-align: center;
+}
+
+.buy-done-mark {
+  font-size: 22px;
+  color: var(--text-primary);
+  line-height: 1;
+  margin-bottom: 2px;
+}
+
+.buy-done-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.buy-done-sub {
+  font-size: 12.5px;
+  color: var(--text-hint);
+}
+
+.buy-etherscan {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-accent);
+  transition: opacity var(--transition);
+}
+.buy-etherscan:hover { opacity: 0.7; }

@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
+import BuyArtwork from './BuyArtwork';
 import './CollectorCard.css';
+import './BuyArtwork.css';
 
 const CHAIN_COLORS = {
   ethereum: '#7F77DD',
@@ -30,9 +32,11 @@ function ArtPlaceholder() {
   );
 }
 
+/* ── Modal ──────────────────────────────────────────────────────── */
 function Modal({ artwork, allImages, onClose }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [purchased, setPurchased] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -42,10 +46,8 @@ function Modal({ artwork, allImages, onClose }) {
     document.body.style.left     = '0';
     document.body.style.right    = '0';
     document.body.style.overflow = 'hidden';
-
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
-
     return () => {
       document.body.style.position = '';
       document.body.style.top      = '';
@@ -63,6 +65,7 @@ function Modal({ artwork, allImages, onClose }) {
     is_for_sale, art_type, category,
     description, curator_note,
     edition_total, edition_number, mint_date,
+    voucher_signature, mint_status,
   } = artwork;
 
   const artType = art_type
@@ -85,8 +88,10 @@ function Modal({ artwork, allImages, onClose }) {
     ? `${edition_number} of ${edition_total}`
     : is_nft ? '1 of 1' : null;
 
-  const isSold    = !is_for_sale && price;
-  const isForSale =  is_for_sale && price;
+  const isSold      = purchased || (!is_for_sale && price);
+  const isForSale   = !isSold && is_for_sale && price;
+  const canBuyNFT   = !isSold && is_for_sale && voucher_signature && mint_status === 'voucher_ready';
+  const canInquire  = !isSold && is_for_sale && !voucher_signature;
 
   const remainingCount = edition_total && edition_number
     ? edition_total - edition_number : null;
@@ -117,7 +122,7 @@ function Modal({ artwork, allImages, onClose }) {
           </svg>
         </button>
 
-        {/* Left — image(s) */}
+        {/* Left — image */}
         <div className="cc-modal__left">
           <div className="cc-modal__img-wrap">
             {!imgLoaded && <div className="cc-modal__img-skeleton" />}
@@ -140,7 +145,6 @@ function Modal({ artwork, allImages, onClose }) {
               </>
             )}
           </div>
-
           {allImages.length > 1 && (
             <div className="cc-modal__thumbs">
               {allImages.map((img, i) => (
@@ -180,9 +184,7 @@ function Modal({ artwork, allImages, onClose }) {
               </div>
             )}
 
-            {description && (
-              <p className="cc-modal__description">{description}</p>
-            )}
+            {description && <p className="cc-modal__description">{description}</p>}
 
             <div className="cc-modal__meta-grid">
               {artType && (
@@ -227,24 +229,55 @@ function Modal({ artwork, allImages, onClose }) {
               )}
             </div>
 
-            <button className={`cc-modal__cta ${isSold ? 'cc-modal__cta--disabled' : ''}`}>
-              {isSold ? 'No longer available' : 'Inquire to Acquire'}
-            </button>
+            {/* ── Acquire section ───────────────────────────── */}
+            <div className="cc-modal__acquire">
+
+              {/* NFT with lazy voucher — MoonPay flow */}
+              {canBuyNFT && (
+                <BuyArtwork
+                  post={artwork}
+                  onSuccess={() => setPurchased(true)}
+                />
+              )}
+
+              {/* For sale but no voucher — inquiry */}
+              {canInquire && (
+                <button className="cc-modal__cta">
+                  Inquire to Acquire
+                </button>
+              )}
+
+              {/* Sold */}
+              {isSold && (
+                <button className="cc-modal__cta cc-modal__cta--disabled" disabled>
+                  No longer available
+                </button>
+              )}
+
+              {/* Not for sale */}
+              {!isSold && !isForSale && !canBuyNFT && !canInquire && (
+                <button className="cc-modal__cta cc-modal__cta--disabled" disabled>
+                  Not for sale
+                </button>
+              )}
+            </div>
+
           </div>
         </div>
-
       </div>
     </div>,
     document.body
   );
 }
 
+/* ── Card ────────────────────────────────────────────────────────── */
 export default function CollectorCard({ artwork, index = 0, expandable = false }) {
   const [imgError,  setImgError]  = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [slideIdx,  setSlideIdx]  = useState(0);
   const [expanded,  setExpanded]  = useState(false);
   const [flipped,   setFlipped]   = useState(false);
+  const [purchased, setPurchased] = useState(false);
   const navigate = useNavigate();
 
   if (!artwork || !artwork.id) return null;
@@ -254,7 +287,7 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     is_nft, blockchain, nft_token_id, nft_contract_address,
     mint_date, is_for_sale, art_type, category,
     description, curator_note, edition_total, edition_number,
-    images,
+    images, voucher_signature, mint_status,
   } = artwork;
 
   const allImages = (() => {
@@ -291,22 +324,21 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     ? artist?.username || artist?.name
     : artist;
 
-  const artistName = artistUsername || 'Artist';
-
-  const chainColor = blockchain ? CHAIN_COLORS[blockchain] || CHAIN_COLORS.other : null;
-  const chainLabel = blockchain ? CHAIN_LABELS[blockchain] || 'Chain' : null;
-
-  const tokenId    = nft_token_id || nft_contract_address;
-  const shortToken = tokenId
+  const artistName    = artistUsername || 'Artist';
+  const chainColor    = blockchain ? CHAIN_COLORS[blockchain] || CHAIN_COLORS.other : null;
+  const chainLabel    = blockchain ? CHAIN_LABELS[blockchain] || 'Chain' : null;
+  const tokenId       = nft_token_id || nft_contract_address;
+  const shortToken    = tokenId
     ? tokenId.length > 8 ? `#${tokenId.slice(0, 6)}…` : `#${tokenId}`
     : null;
-
-  const editionLabel = edition_number && edition_total
+  const editionLabel  = edition_number && edition_total
     ? `${edition_number} of ${edition_total}`
     : is_nft ? '1 of 1' : null;
 
-  const isSold    = !is_for_sale && price;
-  const isForSale =  is_for_sale && price;
+  const isSold     = purchased || (!is_for_sale && price);
+  const isForSale  = !isSold && is_for_sale && price;
+  const canBuyNFT  = !isSold && is_for_sale && voucher_signature && mint_status === 'voucher_ready';
+  const canInquire = !isSold && is_for_sale && !voucher_signature;
 
   const remainingCount = edition_total && edition_number
     ? edition_total - edition_number : null;
@@ -324,7 +356,6 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     if (expandable) {
       setExpanded(true);
     } else {
-      // Toggle the flipped/reveal state on tap
       setFlipped(f => !f);
     }
   };
@@ -341,10 +372,7 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
 
       <div
         className={`cc ${flipped ? 'is-flipped' : ''}`}
-        style={{
-          animationDelay: `${index * 0.06}s`,
-          cursor: 'pointer',
-        }}
+        style={{ animationDelay: `${index * 0.06}s`, cursor: 'pointer' }}
         onClick={handleCardClick}
       >
         <div className="cc__img-wrap">
@@ -399,6 +427,7 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
             </div>
           )}
 
+          {/* ── Resting state ── */}
           <div className="cc__resting">
             {artType && (
               <div className="cc__eyebrow">
@@ -406,11 +435,12 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
               </div>
             )}
             <h2 className="cc__title">{title || 'Untitled'}</h2>
-            <p className="cc__artist" onClick={goToArtist} style={{ cursor: 'pointer' }}>
+            <p className="cc__artist" onClick={goToArtist}>
               {artistName}
             </p>
           </div>
 
+          {/* ── Flipped / reveal state ── */}
           {!expandable && (
             <div className="cc__reveal">
               <div className="cc__reveal-top">
@@ -442,12 +472,32 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
                     </div>
                   )}
                 </div>
-                <button
-                  className={`cc__cta ${isSold ? 'cc__cta--disabled' : ''}`}
-                  onClick={e => e.stopPropagation()}
-                >
-                  {isSold ? 'No longer available' : 'Inquire to Acquire'}
-                </button>
+
+                {/* ── Acquire button (card flipped state) ── */}
+                <div onClick={e => e.stopPropagation()}>
+                  {canBuyNFT && (
+                    <BuyArtwork
+                      post={artwork}
+                      onSuccess={() => setPurchased(true)}
+                    />
+                  )}
+                  {canInquire && (
+                    <button className="cc__cta">
+                      Inquire to Acquire
+                    </button>
+                  )}
+                  {isSold && (
+                    <button className="cc__cta cc__cta--disabled" disabled>
+                      No longer available
+                    </button>
+                  )}
+                  {!isSold && !isForSale && !canBuyNFT && !canInquire && (
+                    <button className="cc__cta cc__cta--disabled" disabled>
+                      Not for sale
+                    </button>
+                  )}
+                </div>
+
               </div>
             </div>
           )}
