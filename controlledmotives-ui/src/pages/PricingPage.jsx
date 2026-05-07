@@ -205,54 +205,6 @@ export default function PricingPage() {
   const [billing, setBilling] = useState("monthly");
 
   return (
-    <div style={styles.shell}>
-      {/* Left Nav */}
-      <nav style={styles.leftnav} className="leftnav">
-        <style>{`
-          .leftnav { width: 68px; transition: width 0.22s cubic-bezier(.4,0,.2,1); }
-          .leftnav:hover { width: 220px; }
-          .leftnav:hover .leftnav-label { opacity: 1; transform: translateX(0); }
-          .leftnav-label { opacity: 0; transform: translateX(-6px); transition: opacity 0.22s, transform 0.22s; }
-          .nav-item:hover { background: #f4f4f0; color: #111110; }
-          .btn-ghost:hover { background: #f4f4f0; }
-          .btn-primary:hover { opacity: 0.85; }
-          .btn-outline:hover { background: #f0f5ff; }
-          .faq-chevron { transition: transform 0.2s; }
-          @media (max-width: 700px) {
-            .leftnav { display: none !important; }
-            .page-content { margin-left: 0 !important; padding: 32px 16px 80px !important; }
-            .plans-grid { grid-template-columns: 1fr !important; }
-          }
-        `}</style>
-        <div style={styles.leftnavInner}>
-          <ul style={styles.leftnavList}>
-            {navItems.map((item) => (
-              <li key={item.label}>
-                <a
-                  href="#"
-                  className="nav-item"
-                  style={{
-                    ...styles.leftnavItem,
-                    ...(item.active ? styles.leftnavItemActive : {}),
-                  }}
-                >
-                  <span style={styles.leftnavIcon}>{item.icon}</span>
-                  <span className="leftnav-label" style={styles.leftnavLabel}>
-                    {item.label}
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-          <div>
-            <a href="#" className="nav-item" style={styles.leftnavItem}>
-              <span style={styles.leftnavIcon}>{settingsIcon}</span>
-              <span className="leftnav-label" style={styles.leftnavLabel}>Settings</span>
-            </a>
-          </div>
-        </div>
-      </nav>
-
       {/* Page Content */}
       <div className="page-content" style={styles.pageContent}>
         <p style={styles.eyebrow}>Plans</p>
