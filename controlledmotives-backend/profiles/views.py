@@ -401,12 +401,14 @@ import stripe
 from django.utils import timezone
 from datetime import timedelta
 
-stripe.api_key = getattr(settings, 'STRIPE_SECRET_KEY', '')
+stripe.api_key = os.environ.get('STRIPE_SECRET_KEY', '')
 
 # ── Price IDs from your Stripe dashboard ─────────────────────────
 STRIPE_PRICES = {
-    'starter': getattr(settings, 'STRIPE_STARTER_PRICE_ID', ''),
-    'pro':     getattr(settings, 'STRIPE_PRO_PRICE_ID', ''),
+    'starter_monthly': os.environ.get('STRIPE_STARTER_MONTHLY_PRICE_ID'),
+    'starter_annual': os.environ.get('STRIPE_STARTER_ANNUAL_PRICE_ID'),
+    'pro_monthly': os.environ.get('STRIPE_PRO_MONTHLY_PRICE_ID'),
+    'pro_annual': os.environ.get('STRIPE_PRO_ANNUAL_PRICE_ID'),
 }
 
 @api_view(['POST'])
@@ -447,8 +449,20 @@ def create_subscription(request):
         )
         return Response({'checkout_url': session.url})
 
-    except stripe.error.StripeError as e:
-        return Response({'error': str(e)}, status=400)
+
+    except Exception as e:
+
+        print("========== STRIPE ERROR ==========")
+
+        traceback.print_exc()
+
+        print("==================================")
+
+        return Response({
+
+            'error': str(e)
+
+        }, status=500)
 
 
 @api_view(['POST'])
