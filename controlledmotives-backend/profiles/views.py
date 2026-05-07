@@ -394,51 +394,169 @@ def send_eth_view(request):
     except Exception as e:
         return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def create_checkout_session(request, plan_id):
-    try:
-        plan = Plan.objects.get(id=plan_id)
-        session = stripe.checkout.Session.create(
-            payment_method_types=['card'],
-            line_items=[{
-                'price_data': {
-                    'currency': 'usd',
-                    'product_data': {'name': plan.name},
-                    'unit_amount': plan.price * 100,
-                },
-                'quantity': 1,
-            }],
-            mode='subscription',
-            success_url=request.build_absolute_uri('/subscription/success/'),
-            cancel_url=request.build_absolute_uri('/subscription/cancel/'),
-        )
-        return Response({'checkout_url': session.url}, status=status.HTTP_200_OK)
-    except Plan.DoesNotExist:
-        return Response({'detail': 'Subscription plan not found.'}, status=status.HTTP_404_NOT_FOUND)
-    except stripe.error.StripeError as e:
-        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+#===============================================
+
+import stripe
+from django.utils import timezone
+from datetime import timedelta
+
+stripe.api_key = getattr(settings, 'STRIPE_SECRET_KEY', '')
+
+# ── Price IDs from your Stripe dashboard ─────────────────────────
+STRIPE_PRICES = {
+    'starter': getattr(settings, 'STRIPE_STARTER_PRICE_ID', ''),
+    'pro':     getattr(settings, 'STRIPE_PRO_PRICE_ID', ''),
+}
 
 @api_view(['POST'])
-def create_stripe_product(request):
-    name = request.data.get('name')
-    description = request.data.get('description')
-    price = request.data.get('price')
-    if not name or not description or not price:
-        return Response({"detail": "Missing required fields."}, status=status.HTTP_400_BAD_REQUEST)
+@permission_classes([IsAuthenticated])
+def create_subscription(request):
+    """Create a Stripe checkout session for a plan upgrade."""
+    plan = request.data.get('plan')
+
+    if plan not in STRIPE_PRICES:
+        return Response({'error': 'Invalid plan. Choose starter or pro.'}, status=400)
+
+    if not STRIPE_PRICES[plan]:
+        return Response({'error': f'STRIPE_{plan.upper()}_PRICE_ID not configured.'}, status=500)
+
+    user = request.user
+
+    # Create Stripe customer if not exists
+    if not getattr(user, 'stripe_customer_id', None):
+        customer = stripe.Customer.create(
+            email    = user.email,
+            metadata = {'user_id': user.id, 'username': user.username},
+        )
+        user.stripe_customer_id = customer.id
+        user.save()
+
     try:
-        product = stripe.Product.create(name=name, description=description)
-        price = stripe.Price.create(unit_amount=price, currency='usd', product=product.id)
-        return Response({
-            'product_id': product.id,
-            'price_id': price.id,
-            'name': product.name,
-            'description': product.description,
-            'unit_amount': price.unit_amount,
-            'currency': price.currency,
-        }, status=status.HTTP_201_CREATED)
+        session = stripe.checkout.Session.create(
+            customer             = user.stripe_customer_id,
+            payment_method_types = ['card'],
+            line_items=[{
+                'price':    STRIPE_PRICES[plan],
+                'quantity': 1,
+            }],
+            mode        = 'subscription',
+            success_url = f"{settings.FRONTEND_URL}/pricing?success=true&plan={plan}",
+            cancel_url  = f"{settings.FRONTEND_URL}/pricing?cancelled=true",
+            metadata    = {'user_id': str(user.id), 'plan': plan},
+        )
+        return Response({'checkout_url': session.url})
+
     except stripe.error.StripeError as e:
-        return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'error': str(e)}, status=400)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def cancel_plan(request):
+    """Cancel active Stripe subscription at period end."""
+    user = request.user
+
+    if not getattr(user, 'stripe_customer_id', None):
+        return Response({'error': 'No active subscription found.'}, status=400)
+
+    try:
+        subscriptions = stripe.Subscription.list(
+            customer = user.stripe_customer_id,
+            status   = 'active',
+            limit    = 1,
+        )
+
+        if not subscriptions.data:
+            return Response({'error': 'No active subscription found.'}, status=400)
+
+        stripe.Subscription.modify(
+            subscriptions.data[0].id,
+            cancel_at_period_end=True,
+        )
+        return Response({'detail': 'Subscription will cancel at end of billing period.'})
+
+    except stripe.error.StripeError as e:
+        return Response({'error': str(e)}, status=400)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_plan(request):
+    from .limits import can_post, is_first_month
+    allowed, reason, limit, current = can_post(request.user)
+    return Response({
+        'name':           getattr(request.user, 'plan', 'free'),
+        'posts_used':     current,
+        'posts_limit':    limit,
+        'can_post':       allowed,
+        'reason':         reason,
+        'expires_at':     getattr(request.user, 'plan_expires_at', None),
+        'is_first_month': is_first_month(request.user),
+    })
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def subscription_webhook(request):
+    """
+    Stripe webhook — activates/deactivates plan on payment events.
+    Set endpoint in Stripe dashboard to: /api/webhooks/stripe/
+    """
+    payload    = request.body
+    sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
+    secret     = getattr(settings, 'STRIPE_WEBHOOK_SECRET', '')
+
+    try:
+        event = stripe.Webhook.construct_event(payload, sig_header, secret)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid payload'}, status=400)
+    except stripe.error.SignatureVerificationError:
+        return JsonResponse({'error': 'Invalid signature'}, status=400)
+
+    # ── Payment succeeded → activate plan ────────────────────────
+    if event['type'] == 'checkout.session.completed':
+        session = event['data']['object']
+        user_id = session.get('metadata', {}).get('user_id')
+        plan    = session.get('metadata', {}).get('plan')
+
+        if user_id and plan:
+            try:
+                user      = CustomUser.objects.get(id=user_id)
+                user.plan = plan
+                user.plan_expires_at = timezone.now() + timedelta(days=30)
+                user.save()
+                print(f"[Stripe] ✅ Plan activated: {user.username} → {plan}")
+            except CustomUser.DoesNotExist:
+                print(f"[Stripe] ❌ User not found: {user_id}")
+
+    # ── Subscription renewed → extend expiry ─────────────────────
+    elif event['type'] == 'invoice.payment_succeeded':
+        invoice     = event['data']['object']
+        customer_id = invoice.get('customer')
+        if customer_id:
+            try:
+                user = CustomUser.objects.get(stripe_customer_id=customer_id)
+                user.plan_expires_at = timezone.now() + timedelta(days=30)
+                user.save()
+                print(f"[Stripe] ✅ Plan renewed: {user.username}")
+            except CustomUser.DoesNotExist:
+                pass
+
+    # ── Subscription cancelled → drop to free ────────────────────
+    elif event['type'] in ('customer.subscription.deleted',
+                           'invoice.payment_failed'):
+        customer_id = event['data']['object'].get('customer')
+        if customer_id:
+            try:
+                user             = CustomUser.objects.get(stripe_customer_id=customer_id)
+                user.plan        = 'free'
+                user.plan_expires_at = None
+                user.save()
+                print(f"[Stripe] ⚠️ Plan dropped to free: {user.username}")
+            except CustomUser.DoesNotExist:
+                pass
+
+    return JsonResponse({'status': 'ok'})
 
 
 class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):
@@ -464,41 +582,15 @@ class ArtworkViewSet(ListModelMixin, CreateModelMixin, GenericViewSet):
     ordering_fields = ['created_at', 'price']
 
 
-@api_view(['GET'])
-def subscribe_success(request):
-    return Response({'detail': 'Subscription successful!'}, status=status.HTTP_200_OK)
 
 
-@api_view(['POST'])
-def cancel_subscription(request):
-    try:
-        subscription_id = request.data.get('subscription_id')
-        if not subscription_id:
-            return Response({'detail': 'Subscription ID is required.'}, status=status.HTTP_400_BAD_REQUEST)
-        stripe.Subscription.delete(subscription_id)
-        return Response({'detail': 'Subscription canceled successfully.'}, status=status.HTTP_200_OK)
-    except stripe.error.StripeError as e:
-        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
 
 class ThriftStoreItemViewSet(viewsets.ModelViewSet):
     queryset = ThriftStoreItem.objects.all()
     serializer_class = ThriftStoreItemSerializer
     permission_classes = [IsAuthenticated]
 
-
-@csrf_exempt
-@api_view(['POST'])
-def stripe_webhook(request):
-    endpoint_secret = settings.STRIPE_ENDPOINT_SECRET
-    payload = request.body
-    sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
-    try:
-        event = stripe.Webhook.construct_event(payload, sig_header, endpoint_secret)
-    except ValueError:
-        return JsonResponse({'detail': 'Invalid payload.'}, status=400)
-    except stripe.error.SignatureVerificationError:
-        return JsonResponse({'detail': 'Invalid signature.'}, status=400)
-    return JsonResponse({'detail': 'Event received'}, status=200)
 
 class PaintingViewSet(viewsets.ModelViewSet):
     queryset = Painting.objects.all()

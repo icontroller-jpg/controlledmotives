@@ -313,7 +313,8 @@ class PostSerializer(serializers.ModelSerializer):
         model = Post
         fields = ['id', 'user', 'title', 'caption', 'image_url', 'images', 'like_count', 'created_at','art_type', 'blockchain', 'is_nft', 'is_for_sale',
             'blockchain_address', 'transaction_id', 'token_id',
-            'mint_date', 'mint_status',]
+            'mint_date', 'mint_status', 'voucher_signature', 'voucher_nonce', 'min_price_eth',]
+
 
     def get_queryset(self):
         return Post.objects.all().order_by('-created_at') \

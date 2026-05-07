@@ -42,10 +42,14 @@ from .views import (
     IngestStatusView,
     google_auth,
     me,
+    cancel_plan,
+    create_subscription,
+    subscription_webhook,
     pexels_videos,
+    my_plan,
     user_profile_by_username,
     user_artworks_by_username,
-    user_posts_by_username,       # ✅ new import
+    user_posts_by_username,
     saved_artworks,
     toggle_save_artwork,
     google_callback,
@@ -183,14 +187,10 @@ urlpatterns = [
     path('api/artworks/<int:artwork_id>/toggle_flower/', views.toggle_flower, name='toggle_flower'),
 
     # ── Payments / Subscriptions ──────────────────────────────────────────────
-    path('api/process-payment/<int:artwork_id>/<int:price>/', views.process_payment,         name='process_payment'),
-    path('api/subscribe/<int:plan_id>/',                      views.subscribe,               name='subscribe'),
-    path('api/checkout/subscription/<int:plan_id>/',          views.create_checkout_session, name='checkout_subscription'),
-    path('api/subscribe/success/',                            views.subscribe_success,       name='subscribe_success'),
-    path('api/cancel-subscription/',                          views.cancel_subscription,     name='cancel_subscription'),
-    path('api/create-stripe-product/',                        views.create_stripe_product,   name='create_stripe_product'),
-    path('webhook/stripe/',                                   views.stripe_webhook,          name='stripe_webhook'),
-
+      path('api/subscribe/', views.create_subscription, name='create_subscription'),
+      path('api/cancel-plan/', views.cancel_plan, name='cancel_plan'),
+      path('api/webhooks/stripe/', views.subscription_webhook, name='stripe_webhook'),
+    path('api/my-plan/', views.my_plan, name='my_plan'),
     # ── Wallet / Ethereum ─────────────────────────────────────────────────────
     path('api/wallet/',                  views.wallet_page,            name='wallet_page'),
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
