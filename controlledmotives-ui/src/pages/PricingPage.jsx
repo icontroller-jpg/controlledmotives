@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import "./PricingPage.css";
-import api from "../api"; // adjust path if needed
+import api from "../api";
 
 const CheckIcon = () => (
   <svg
@@ -118,15 +119,13 @@ const faqs = [
   },
 ];
 
-function PlanCard({ plan, billing, onSubscribe, loading }) {
-  const pricing = billing === "annual" ? plan.annual : plan.monthly;
+function PlanCard({ plan, billing, onSubscribe, loading, currentPlan }) {
+  const pricing   = billing === "annual" ? plan.annual : plan.monthly;
+  const planKey   = plan.name.toLowerCase();
+  const isCurrent = currentPlan === planKey;
 
   return (
-    <div
-      className={`plan-card${
-        plan.featured ? " plan-card--featured" : ""
-      }`}
-    >
+    <div className={`plan-card${plan.featured ? " plan-card--featured" : ""}`}>
       {plan.badge && <div className="plan-badge">{plan.badge}</div>}
 
       <p className="plan-name">{plan.name}</p>
@@ -142,10 +141,7 @@ function PlanCard({ plan, billing, onSubscribe, loading }) {
 
       <div className="plan-features">
         {plan.features.map((f, i) => (
-          <div
-            key={i}
-            className={`feat-row${f.included ? "" : " feat-dim"}`}
-          >
+          <div key={i} className={`feat-row${f.included ? "" : " feat-dim"}`}>
             <span className="feat-icon">
               {f.included ? <CheckIcon /> : <XIcon />}
             </span>
@@ -156,14 +152,14 @@ function PlanCard({ plan, billing, onSubscribe, loading }) {
 
       <button
         className={`plan-btn plan-btn--${plan.btnClass}`}
-        onClick={() =>
-          onSubscribe(
-            `${plan.name.toLowerCase()}_${billing}`
-          )
-        }
-        disabled={loading}
+        onClick={() => onSubscribe(`${planKey}_${billing}`)}
+        disabled={loading || isCurrent || planKey === 'free'}
       >
-        {loading ? "Loading..." : plan.btnLabel}
+        {isCurrent
+          ? "✓ Current plan"
+          : loading
+          ? "Loading..."
+          : plan.btnLabel}
       </button>
     </div>
   );
@@ -176,42 +172,86 @@ function FaqItem({ q, a }) {
     <div className="faq-item" onClick={() => setOpen(!open)}>
       <div className="faq-q">
         <span>{q}</span>
-
         <span className={`faq-chevron${open ? " open" : ""}`}>
           <ChevronIcon />
         </span>
       </div>
-
       <div className={`faq-a${open ? " open" : ""}`}>{a}</div>
     </div>
   );
 }
 
 export default function PricingPage() {
-  const [billing, setBilling] = useState("monthly");
-  const [loading, setLoading] = useState(false);
+  const [billing,     setBilling]     = useState("monthly");
+  const [loading,     setLoading]     = useState(false);
+  const [currentPlan, setCurrentPlan] = useState(null);
+  const [toast,       setToast]       = useState(null);
+  const [searchParams] = useSearchParams();
+  const navigate       = useNavigate();
+
+  const showToast = (msg, type = 'success') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const fetchPlan = async () => {
+    try {
+      const data = await api.getMyPlan();
+      setCurrentPlan(data.name);
+      return data.name;
+    } catch {
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    const success   = searchParams.get('success');
+    const cancelled = searchParams.get('cancelled');
+
+    // Clean URL immediately
+    if (success || cancelled) {
+      navigate('/pricing', { replace: true });
+    }
+
+    if (success) {
+      // First fetch — webhook may already have fired
+      fetchPlan().then(plan => {
+        if (plan && plan !== 'free') {
+          showToast(`✅ You're now on the ${plan} plan!`);
+        } else {
+          // Webhook can be a few seconds behind the redirect
+          showToast('⏳ Confirming your payment…', 'info');
+          setTimeout(async () => {
+            const retryPlan = await fetchPlan();
+            if (retryPlan && retryPlan !== 'free') {
+              showToast(`✅ You're now on the ${retryPlan} plan!`);
+            } else {
+              showToast('Payment received — plan activating shortly.', 'info');
+            }
+          }, 3500);
+        }
+      });
+    } else if (cancelled) {
+      showToast('Payment cancelled.', 'error');
+      fetchPlan();
+    } else {
+      fetchPlan();
+    }
+  }, []);
 
   async function handleSubscribe(plan) {
     try {
-      if (plan === "free") return;
-
+      if (plan.startsWith('free')) return;
       setLoading(true);
-
-      console.log("Subscribing to:", plan);
-
       const response = await api.subscribe(plan);
-
-      console.log("Stripe response:", response);
-
-    if (response?.checkout_url) {
-      window.location.href = response.checkout_url;
-    } else {
-      console.error(response);
-      alert("No checkout URL returned.");
-    }
+      if (response?.checkout_url) {
+        window.location.href = response.checkout_url;
+      } else {
+        showToast('No checkout URL returned.', 'error');
+      }
     } catch (err) {
       console.error(err);
-      alert("Subscription failed.");
+      showToast('Subscription failed. Please try again.', 'error');
     } finally {
       setLoading(false);
     }
@@ -219,36 +259,36 @@ export default function PricingPage() {
 
   return (
     <div className="pricing-shell">
+
+      {/* ── Toast ── */}
+      {toast && (
+        <div className={`pricing-toast pricing-toast--${toast.type}`}>
+          {toast.msg}
+        </div>
+      )}
+
       <div className="page-content">
         <p className="pricing-eyebrow">Plans</p>
 
-        <h1 className="pricing-title">
-          Every artist deserves a stage
-        </h1>
+        <h1 className="pricing-title">Every artist deserves a stage</h1>
 
         <p className="pricing-sub">
-          Start free, grow at your pace. Upgrade when you're
-          ready to list more and reach more collectors.
+          Start free, grow at your pace. Upgrade when you're ready to list
+          more and reach more collectors.
         </p>
 
         <div className="toggle-row">
           <div
-            className={`toggle-opt${
-              billing === "monthly" ? " active" : ""
-            }`}
+            className={`toggle-opt${billing === "monthly" ? " active" : ""}`}
             onClick={() => setBilling("monthly")}
           >
             Monthly
           </div>
-
           <div
-            className={`toggle-opt${
-              billing === "annual" ? " active" : ""
-            }`}
+            className={`toggle-opt${billing === "annual" ? " active" : ""}`}
             onClick={() => setBilling("annual")}
           >
-            Annual{" "}
-            <span className="toggle-discount">−20%</span>
+            Annual <span className="toggle-discount">−20%</span>
           </div>
         </div>
 
@@ -260,21 +300,20 @@ export default function PricingPage() {
               billing={billing}
               onSubscribe={handleSubscribe}
               loading={loading}
+              currentPlan={currentPlan}
             />
           ))}
         </div>
 
         <div className="faq-section">
           <p className="faq-title">Questions</p>
-
           {faqs.map((faq, i) => (
             <FaqItem key={i} q={faq.q} a={faq.a} />
           ))}
         </div>
 
         <p className="guarantee">
-          <strong>7-day money-back guarantee</strong> on all
-          paid plans.
+          <strong>7-day money-back guarantee</strong> on all paid plans.
           <br />
           Cancel anytime from your settings.
         </p>

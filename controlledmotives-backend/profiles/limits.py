@@ -31,14 +31,27 @@ def is_first_month(user):
     joined = user.date_joined
     return now.year == joined.year and now.month == joined.month
 
+
 def check_plan_expired(user):
-    plan = getattr(user, 'plan', 'free')
+    from .models import CustomUser
+    # Always fetch fresh from DB, never trust cached user object
+    try:
+        fresh = CustomUser.objects.get(pk=user.pk)
+    except CustomUser.DoesNotExist:
+        return 'free'
+
+    plan = getattr(fresh, 'plan', 'free')
     if plan == 'free':
         return 'free'
-    expires = getattr(user, 'plan_expires_at', None)
+    expires = getattr(fresh, 'plan_expires_at', None)
     if expires and expires < timezone.now():
+        # Auto-downgrade in DB too
+        fresh.plan = 'free'
+        fresh.plan_expires_at = None
+        fresh.save()
         return 'free'
     return plan
+
 
 def can_post(user):
     """
