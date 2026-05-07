@@ -17,10 +17,26 @@ my_date = timezone.make_aware(datetime.datetime.now())
 
 
 class CustomUser(AbstractUser):
-    email = models.EmailField(unique=True)
-    google_id = models.CharField(max_length=255, null=True, blank=True)
+    email             = models.EmailField(unique=True)
+    google_id         = models.CharField(max_length=255, null=True, blank=True)
     profile_image_url = models.URLField(null=True, blank=True)
-    is_artist = models.BooleanField(default=False)
+    is_artist         = models.BooleanField(default=False)
+    wallet_address    = models.CharField(max_length=42, blank=True, null=True)
+
+    # ── Plan ──────────────────────────────────────────────────────
+    PLAN_FREE    = 'free'
+    PLAN_STARTER = 'starter'
+    PLAN_PRO     = 'pro'
+
+    PLAN_CHOICES = [
+        (PLAN_FREE,    'Free'),
+        (PLAN_STARTER, 'Starter'),
+        (PLAN_PRO,     'Pro'),
+    ]
+
+    plan               = models.CharField(max_length=20, choices=PLAN_CHOICES, default=PLAN_FREE)
+    plan_expires_at    = models.DateTimeField(blank=True, null=True)
+    stripe_customer_id = models.CharField(max_length=100, blank=True, null=True)
 
     def __str__(self):
         return self.username
@@ -1158,9 +1174,13 @@ class Post(models.Model):
     is_nft = models.BooleanField(default=False)
     is_for_sale = models.BooleanField(default=True)
     art_type = models.CharField(max_length=100, blank=True)
+    token_uri = models.URLField(max_length=500, blank=True, null=True)
+    voucher_signature = models.TextField(blank=True, null=True)
+    voucher_nonce = models.BigIntegerField(blank=True, null=True)
+    min_price_eth = models.CharField(max_length=50, blank=True, null=True)
     mint_status = models.CharField(
         max_length=20,
-        choices=[('pending', 'Pending'), ('minted', 'Minted'), ('failed', 'Failed')],
+        choices=[('pending', 'Pending'), ('voucher_ready', 'Voucher Ready'), ('minted', 'Minted'), ('failed', 'Failed')],
         default='pending'
     )
 

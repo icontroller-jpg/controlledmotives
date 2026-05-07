@@ -116,26 +116,41 @@ def my_profile(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def me(request):
+    from .limits import can_post, get_lifetime_post_count, get_monthly_post_count, is_first_month
+
     user = request.user
 
     artist = None
     if hasattr(user, "artist"):
         artist = {
-            "id": user.artist.id,
-            "bio": user.artist.bio,
-            "category": user.artist.category,
+            "id":              user.artist.id,
+            "bio":             user.artist.bio,
+            "category":        user.artist.category,
             "profile_picture": user.artist.profile_picture.url if user.artist.profile_picture else None
         }
 
+    # Plan info
+    plan            = getattr(user, 'plan', 'free')
+    plan_expires_at = getattr(user, 'plan_expires_at', None)
+    allowed, reason, limit, current = can_post(user) if user.is_authenticated else (False, 'unauthenticated', 0, 0)
+
     return Response({
         "user": {
-            "id": user.id,
+            "id":       user.id,
             "username": user.username,
-            "email": user.email,
+            "email":    user.email,
         },
-        "artist": artist
+        "artist": artist,
+        "plan": {
+            "name":        plan,
+            "posts_used":  current,
+            "posts_limit": limit,
+            "can_post":    allowed,
+            "reason":      reason,
+            "expires_at":  plan_expires_at,
+            "is_first_month": is_first_month(user) if user.is_authenticated else False,
+        }
     })
-
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
 
@@ -521,11 +536,13 @@ class SubscriptionPlanViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
 
-from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, mint_nft
+from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, create_lazy_voucher
+from .limits import can_post
 from django.utils import timezone
+import time
 
 class PostViewSet(viewsets.ModelViewSet):
-    serializer_class = PostSerializer
+    serializer_class   = PostSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
@@ -542,12 +559,42 @@ class PostViewSet(viewsets.ModelViewSet):
         return Response(serializer.data)
 
     def create(self, request, *args, **kwargs):
+
+        # ── Plan gate ─────────────────────────────────────────────
+        allowed, reason, limit, current = can_post(request.user)
+        if not allowed:
+            messages = {
+                'free_limit': (
+                    f'You have used all {limit} free posts this month. '
+                    'Upgrade to keep posting.'
+                ),
+                'free_renewal_limit': (
+                    'Free plan allows 1 post per month after your first month. '
+                    'Upgrade for more.'
+                ),
+                'monthly_limit': (
+                    f'You have posted {current}/{limit} times this month. '
+                    'Upgrade to Pro for unlimited posts.'
+                ),
+            }
+            return Response({
+                'error':       'Post limit reached.',
+                'detail':      messages.get(reason, 'Upgrade your plan to post more.'),
+                'current':     current,
+                'limit':       limit,
+                'plan':        getattr(request.user, 'plan', 'free'),
+                'reason':      reason,
+                'upgrade_url': '/pricing',
+            }, status=403)
+
+        # ── Inputs ────────────────────────────────────────────────
         title       = request.data.get('title', '').strip()
         description = request.data.get('description', '').strip()
         art_type    = request.data.get('art_type', '')
+        price       = request.data.get('price', '0.001')
         blockchain  = request.data.get('blockchain', 'ethereum')
-        is_nft      = str(request.data.get('is_nft', 'false')).lower() == 'true'
-        is_for_sale = str(request.data.get('is_for_sale', 'true')).lower() == 'true'
+        is_nft      = str(request.data.get('is_nft',     'false')).lower() == 'true'
+        is_for_sale = str(request.data.get('is_for_sale', 'true')).lower()  == 'true'
         files       = request.FILES.getlist('images')
 
         if not title:
@@ -555,47 +602,67 @@ class PostViewSet(viewsets.ModelViewSet):
         if not files:
             return Response({'error': 'At least one image is required.'}, status=400)
 
-        # ✅ Don't pass token_id on create — column may not exist yet
-        # ✅ Don't pass image=files[0] — use PostImage for all images
+        # ── Save post ─────────────────────────────────────────────
         post = Post.objects.create(
-            user=request.user,
-            title=title,
-            content=description,
-            art_type=art_type,
-            blockchain=blockchain,
-            is_nft=is_nft,
-            is_for_sale=is_for_sale,
-            mint_status='pending',
+            user        = request.user,
+            title       = title,
+            content     = description,
+            art_type    = art_type,
+            blockchain  = blockchain,
+            is_nft      = is_nft,
+            is_for_sale = is_for_sale,
+            mint_status = 'pending',
         )
 
         for i, f in enumerate(files):
             PostImage.objects.create(post=post, image=f, order=i)
 
+        # ── Lazy mint if NFT ──────────────────────────────────────
         if is_nft:
             try:
                 image_url = pin_image_to_ipfs(files[0])
                 token_uri = pin_metadata_to_ipfs(
-                    title=title,
-                    description=description,
-                    image_url=image_url,
-                    artist_username=request.user.username,
-                    art_type=art_type,
+                    title           = title,
+                    description     = description,
+                    image_url       = image_url,
+                    artist_username = request.user.username,
+                    art_type        = art_type,
                 )
-                mint_result = mint_nft(token_uri)
-                post.blockchain_address = mint_result['contract_address']
-                post.transaction_id     = mint_result['tx_hash']
-                post.token_id           = mint_result['token_id']
-                post.mint_date          = timezone.now()
-                post.mint_status        = 'minted'
+                artist_wallet = getattr(request.user, 'wallet_address', None) \
+                                or settings.PLATFORM_WALLET_ADDRESS
+                nonce   = int(time.time())
+                voucher = create_lazy_voucher(
+                    token_uri     = token_uri,
+                    artist_wallet = artist_wallet,
+                    min_price_eth = float(price) if price else 0.001,
+                    nonce         = nonce,
+                )
+                post.token_uri          = token_uri
+                post.voucher_signature  = voucher['signature']
+                post.voucher_nonce      = nonce
+                post.min_price_eth      = voucher['minPrice']
+                post.blockchain_address = settings.NFT_CONTRACT_ADDRESS
+                post.mint_status        = 'voucher_ready'
                 post.save()
+
             except Exception as e:
                 post.mint_status = 'failed'
                 post.save()
                 serializer = PostSerializer(post, context={'request': request})
-                return Response({**serializer.data, 'mint_error': str(e)}, status=201)
+                return Response({
+                    **serializer.data,
+                    'mint_error': str(e)
+                }, status=201)
 
         serializer = PostSerializer(post, context={'request': request})
         return Response(serializer.data, status=201)
+
+    def destroy(self, request, *args, **kwargs):
+        post = self.get_object()
+        if post.user != request.user:
+            return Response({'error': 'Not your post.'}, status=403)
+        post.delete()
+        return Response(status=204)
 
 class CinematographyGalleryViewSet(viewsets.ModelViewSet):
     queryset = CinematographyGallery.objects.all()
