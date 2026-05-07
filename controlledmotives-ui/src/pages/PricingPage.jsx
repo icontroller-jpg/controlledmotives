@@ -199,11 +199,12 @@ export default function PricingPage() {
 
       console.log("Stripe response:", response);
 
-      if (response?.url) {
-        window.location.href = response.url;
-      } else {
-        alert("No checkout URL returned.");
-      }
+    if (response?.checkout_url) {
+      window.location.href = response.checkout_url;
+    } else {
+      console.error(response);
+      alert("No checkout URL returned.");
+    }
     } catch (err) {
       console.error(err);
       alert("Subscription failed.");
