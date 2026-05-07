@@ -312,7 +312,7 @@ class PostSerializer(serializers.ModelSerializer):
     class Meta:
         model = Post
         fields = ['id', 'user', 'title', 'caption', 'image_url', 'images', 'like_count', 'created_at','art_type', 'blockchain', 'is_nft', 'is_for_sale',
-            'blockchain_address', 'transaction_id', 'token_id',
+            'blockchain_address', 'transaction_id', 'token_id', 'price',
             'mint_date', 'mint_status', 'voucher_signature', 'voucher_nonce', 'min_price_eth',]
 
 

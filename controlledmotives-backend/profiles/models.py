@@ -1161,6 +1161,7 @@ class Post(models.Model):
     caption = models.TextField(blank=True, null=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     image = models.ImageField(upload_to='images/', blank=True, null=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     flowers = models.PositiveIntegerField(default=0)
     in_feed = models.BooleanField(default=False)
