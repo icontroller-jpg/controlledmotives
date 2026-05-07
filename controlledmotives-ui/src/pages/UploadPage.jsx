@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { api } from '../api';
 import './UploadPage.css';
 
@@ -19,8 +19,15 @@ const IconX = ({ size = 8 }) => (
 );
 
 const IconChevron = () => (
-  <svg width="10" height="6" viewBox="0 0 10 6" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg width="10" height="6" viewBox="0 0 10 6" fill="none">
     <path d="M1 1l4 4 4-4" stroke="#ccc" strokeWidth="1.2" strokeLinecap="round" />
+  </svg>
+);
+
+const IconLock = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <rect x="3" y="11" width="18" height="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
   </svg>
 );
 
@@ -80,33 +87,21 @@ const AI_CAPTIONS = [
 /* ── Tag Input ────────────────────────────────────────────────── */
 function TagInput({ tags, onChange }) {
   const [input, setInput] = useState('');
-
   const add = (val) => {
     const clean = val.trim().toLowerCase().replace(/\s+/g, '-');
-    if (clean && !tags.includes(clean) && tags.length < 12) {
-      onChange([...tags, clean]);
-    }
+    if (clean && !tags.includes(clean) && tags.length < 12) onChange([...tags, clean]);
     setInput('');
   };
-
   const handleKey = (e) => {
-    if (['Enter', ',', ' '].includes(e.key)) {
-      e.preventDefault();
-      add(input);
-    }
-    if (e.key === 'Backspace' && !input && tags.length) {
-      onChange(tags.slice(0, -1));
-    }
+    if (['Enter', ',', ' '].includes(e.key)) { e.preventDefault(); add(input); }
+    if (e.key === 'Backspace' && !input && tags.length) onChange(tags.slice(0, -1));
   };
-
   return (
     <div className="up-tag-field">
-      {tags.map((t) => (
+      {tags.map(t => (
         <span key={t} className="up-tag">
           {t}
-          <button type="button" onClick={() => onChange(tags.filter(x => x !== t))}>
-            <IconX />
-          </button>
+          <button type="button" onClick={() => onChange(tags.filter(x => x !== t))}><IconX /></button>
         </span>
       ))}
       <input
@@ -123,14 +118,39 @@ function TagInput({ tags, onChange }) {
 }
 
 /* ── Toggle Row ───────────────────────────────────────────────── */
-function ToggleRow({ label, sub, value, onChange }) {
+function ToggleRow({ label, sub, value, onChange, disabled }) {
   return (
-    <div className="up-toggle-row" onClick={() => onChange(!value)}>
+    <div className={`up-toggle-row ${disabled ? 'is-disabled' : ''}`}
+      onClick={() => !disabled && onChange(!value)}>
       <div>
         <div className="up-toggle-label">{label}</div>
         <div className="up-toggle-sub">{sub}</div>
       </div>
-      <div className={`up-toggle ${value ? 'is-on' : ''}`} />
+      <div className={`up-toggle ${value ? 'is-on' : ''} ${disabled ? 'is-disabled' : ''}`} />
+    </div>
+  );
+}
+
+/* ── Plan Gate Banner ─────────────────────────────────────────── */
+function PlanGateBanner({ plan, onUpgrade }) {
+  if (!plan || plan.can_post) return null;
+
+  const messages = {
+    free_limit:         `You've used all ${plan.posts_limit} free posts this month.`,
+    free_renewal_limit: 'Free plan: 1 post per month after your first month.',
+    monthly_limit:      `You've used ${plan.posts_used}/${plan.posts_limit} posts this month.`,
+  };
+
+  return (
+    <div className="up-plan-gate">
+      <div className="up-plan-gate-icon"><IconLock /></div>
+      <div className="up-plan-gate-body">
+        <p className="up-plan-gate-title">Post limit reached</p>
+        <p className="up-plan-gate-msg">{messages[plan.reason] || 'Upgrade to keep posting.'}</p>
+      </div>
+      <button className="up-plan-gate-btn" onClick={onUpgrade}>
+        Upgrade
+      </button>
     </div>
   );
 }
@@ -151,16 +171,28 @@ export default function UploadPage() {
   const [isSale, setIsSale]         = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted]   = useState(false);
-  const [contractAddr, setContractAddr] = useState('');
-  const [txId, setTxId]             = useState('');
-  const [tokenId, setTokenId]       = useState('');
-  const [mintDate, setMintDate]     = useState('');
   const [error, setError]           = useState('');
   const [dragging, setDragging]     = useState(false);
-  const fileRef = useRef();
+
+  // ── Real minting data from API response ──────────────────────
+  const [mintResult, setMintResult] = useState(null);
+
+  // ── Plan info ─────────────────────────────────────────────────
+  const [plan, setPlan]             = useState(null);
+  const [planLoading, setPlanLoading] = useState(true);
+
+  const fileRef         = useRef();
   const captionTimerRef = useRef();
 
-  /* AI caption generation */
+  // ── Load plan info on mount ───────────────────────────────────
+  useEffect(() => {
+    api.getMyPlan()
+      .then(data => setPlan(data.plan))
+      .catch(() => setPlan(null))
+      .finally(() => setPlanLoading(false));
+  }, []);
+
+  // ── AI caption ───────────────────────────────────────────────
   useEffect(() => {
     if (description.length > 20) {
       setCaption('Generating…');
@@ -189,61 +221,89 @@ export default function UploadPage() {
   const onDrop = (e) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    handleFile(file);
+    handleFile(e.dataTransfer.files[0]);
   };
 
-const handleSubmit = async (e) => {
-  e.preventDefault();
-  if (!title.trim())  { setError('A title is required.'); return; }
-  if (!imgFile)       { setError('An image is required.'); return; }
-  if (!price)         { setError('Please set a price.'); return; }
-  if (!artType)       { setError('Please select an art type.'); return; }
-  setError('');
-  setSubmitting(true);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-  try {
-    const formData = new FormData();
-    formData.append('title', title);
-    formData.append('description', description);
-    formData.append('images', imgFile);
-    formData.append('price', price);
-    formData.append('art_type', artType);
-    formData.append('blockchain', chain.toLowerCase());
-    formData.append('is_nft', 'true');
+    // ── Client-side plan check ────────────────────────────────
+    if (plan && !plan.can_post) {
+      window.location.href = '/pricing';
+      return;
+    }
 
-    formData.append('is_for_sale', isSale);
+    if (!title.trim()) { setError('A title is required.'); return; }
+    if (!imgFile)      { setError('An image is required.'); return; }
+    if (!price)        { setError('Please set a price.'); return; }
+    if (!artType)      { setError('Please select an art type.'); return; }
 
-    const result = await api.createPost(formData);
+    setError('');
+    setSubmitting(true);
 
-    const now = new Date();
-    setContractAddr('0x7f4e…a3c1');
-    setTxId('0xb2f9…8d44');
-    setTokenId('#' + Math.floor(Math.random() * 9000 + 1000));
-    setMintDate(now.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
-    setSubmitted(true);
-  } catch (err) {
-    setError(err.message || 'Something went wrong. Please try again.');
-  } finally {
-    setSubmitting(false);
-  }
-};
+    try {
+      const formData = new FormData();
+      formData.append('title',       title);
+      formData.append('description', description);
+      formData.append('images',      imgFile);
+      formData.append('price',       price);
+      formData.append('art_type',    artType);
+      formData.append('blockchain',  chain.toLowerCase());
+      formData.append('is_nft',      isNFT ? 'true' : 'false');
+      formData.append('is_for_sale', isSale ? 'true' : 'false');
+
+      const result = await api.createPost(formData);
+
+      // ── Use real minting data from backend ────────────────
+      setMintResult({
+        contractAddr: result.blockchain_address || '—',
+        txId:         result.transaction_id     || '—',
+        tokenId:      result.token_id           || '—',
+        mintDate:     result.mint_date
+          ? new Date(result.mint_date).toLocaleDateString('en-GB', {
+              day: 'numeric', month: 'short', year: 'numeric'
+            })
+          : '—',
+        mintStatus:   result.mint_status        || 'pending',
+        tokenUri:     result.token_uri          || null,
+        mintError:    result.mint_error         || null,
+      });
+
+      setSubmitted(true);
+
+    } catch (err) {
+      // ── Plan limit 403 ────────────────────────────────────
+      if (err.message?.includes('403')) {
+        setError('Post limit reached. Redirecting to pricing…');
+        setTimeout(() => { window.location.href = '/pricing'; }, 1500);
+        return;
+      }
+      setError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const reset = () => {
     setImgLoaded(false); setImgFile(null); setImgUrl('');
     setTitle(''); setDesc(''); setCaption(''); setArtType('');
     setPrice(''); setTags([]); setChain('Ethereum');
     setIsNFT(false); setIsSale(true); setSubmitted(false);
-    setContractAddr(''); setTxId(''); setTokenId(''); setMintDate('');
+    setMintResult(null); setError('');
+    // Refresh plan count
+    api.getMyPlan().then(d => setPlan(d.plan)).catch(() => {});
   };
 
-  /* Art type label for feed preview */
+  /* Art type label */
   const artTypeLabel = {
-    fine_arts: 'Fine Arts', painting: 'Painting', drawing_illustration: 'Drawing & Illustration',
-    sculpture: 'Sculpture', printmaking: 'Printmaking', ceramics_pottery: 'Ceramics & Pottery',
-    digital_art: 'Digital Art', graphic_design: 'Graphic Design', '3d_art_rendering': '3D Art & Rendering',
-    animation_motion_graphics: 'Animation & Motion', nft_crypto_art: 'NFT & Crypto Art',
-    generative_ai_art: 'Generative AI Art', photography_cinematics: 'Photography & Cinematics',
+    fine_arts: 'Fine Arts', painting: 'Painting',
+    drawing_illustration: 'Drawing & Illustration',
+    sculpture: 'Sculpture', printmaking: 'Printmaking',
+    ceramics_pottery: 'Ceramics & Pottery', digital_art: 'Digital Art',
+    graphic_design: 'Graphic Design', '3d_art_rendering': '3D Art & Rendering',
+    animation_motion_graphics: 'Animation & Motion',
+    nft_crypto_art: 'NFT & Crypto Art', generative_ai_art: 'Generative AI Art',
+    photography_cinematics: 'Photography & Cinematics',
     film_video: 'Film & Video', visual_effects_vfx: 'Visual Effects (VFX)',
     abstract_art: 'Abstract Art', conceptual_mixed_media: 'Conceptual & Mixed Media',
     installation_art: 'Installation Art', performance_art: 'Performance Art',
@@ -251,14 +311,58 @@ const handleSubmit = async (e) => {
     folk_traditional_art: 'Folk & Traditional Art',
   }[artType] || '— select art type —';
 
-  const parsedPrice = parseFloat(price);
+  const parsedPrice  = parseFloat(price);
   const priceDisplay = isNaN(parsedPrice) ? '$—' : '$' + parsedPrice.toFixed(2);
+  const canPost      = !plan || plan.can_post;
 
-  if (submitted) return (
+  /* ── Success screen ── */
+  if (submitted && mintResult) return (
     <div className="up-success">
       <div className="up-success-icon">✦</div>
-      <p className="up-success-title">Listed.</p>
-      <p className="up-success-sub">Your artwork is live.<br />Blockchain confirmation in ~30 seconds.</p>
+      <p className="up-success-title">
+        {mintResult.mintStatus === 'voucher_ready' ? 'Listed.' : 'Published.'}
+      </p>
+      <p className="up-success-sub">
+        {mintResult.mintStatus === 'voucher_ready'
+          ? 'Your artwork is live. NFT mints when a collector buys.'
+          : mintResult.mintStatus === 'minted'
+          ? 'Your artwork is live and minted on-chain.'
+          : 'Your artwork is live.'}
+      </p>
+
+      {/* ── Real minting data ── */}
+      <div className="up-success-meta">
+        {[
+          { label: 'Contract',    value: mintResult.contractAddr },
+          { label: 'Token ID',    value: mintResult.tokenId },
+          { label: 'Status',      value: mintResult.mintStatus },
+          { label: 'IPFS',        value: mintResult.tokenUri
+              ? <a href={mintResult.tokenUri} target="_blank" rel="noreferrer">View metadata ↗</a>
+              : '—' },
+        ].map(({ label, value }) => (
+          <div key={label} className="up-success-row">
+            <span className="up-success-label">{label}</span>
+            <span className="up-success-val">{value || '—'}</span>
+          </div>
+        ))}
+      </div>
+
+      {mintResult.mintError && (
+        <p className="up-mint-error">
+          ⚠️ Voucher note: {mintResult.mintError}
+        </p>
+      )}
+
+      {/* ── Plan usage ── */}
+      {plan && plan.posts_limit && (
+        <p className="up-success-plan">
+          {plan.posts_used} / {plan.posts_limit} posts used this month
+          {plan.name === 'free' && (
+            <span> · <a href="/pricing">Upgrade for more</a></span>
+          )}
+        </p>
+      )}
+
       <button className="up-btn-ghost" onClick={reset}>List another piece</button>
     </div>
   );
@@ -269,6 +373,30 @@ const handleSubmit = async (e) => {
 
         <p className="up-eyebrow">New artwork</p>
         <h1 className="up-page-title">List your piece</h1>
+
+        {/* ── Plan gate banner ── */}
+        {!planLoading && (
+          <PlanGateBanner
+            plan={plan}
+            onUpgrade={() => window.location.href = '/pricing'}
+          />
+        )}
+
+        {/* ── Plan usage indicator ── */}
+        {plan && plan.posts_limit && canPost && (
+          <div className="up-plan-usage">
+            <span className="up-plan-name">{plan.name} plan</span>
+            <span className="up-plan-count">
+              {plan.posts_used} / {plan.posts_limit} posts
+            </span>
+            <div className="up-plan-bar">
+              <div
+                className="up-plan-bar-fill"
+                style={{ width: `${(plan.posts_used / plan.posts_limit) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         <form className="up-form" onSubmit={handleSubmit}>
 
@@ -282,67 +410,45 @@ const handleSubmit = async (e) => {
               onDrop={onDrop}
               onClick={() => fileRef.current.click()}
             >
-              {imgLoaded ? (
-                <p className="up-dz-loaded">Image uploaded · click to change</p>
-              ) : (
-                <>
-                  <div className="up-dz-ic"><IconImage /></div>
-                  <p className="up-dz-lb">Drop your artwork here</p>
-                  <p className="up-dz-sb">JPG, PNG, GIF, MP4 · High resolution recommended</p>
-                </>
-              )}
+              {imgLoaded
+                ? <p className="up-dz-loaded">Image uploaded · click to change</p>
+                : <>
+                    <div className="up-dz-ic"><IconImage /></div>
+                    <p className="up-dz-lb">Drop your artwork here</p>
+                    <p className="up-dz-sb">JPG, PNG, GIF · High resolution recommended</p>
+                  </>}
             </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*,video/mp4"
-              style={{ display: 'none' }}
-              onChange={e => handleFile(e.target.files[0])}
-            />
+            <input ref={fileRef} type="file" accept="image/*,video/mp4"
+              style={{ display: 'none' }} onChange={e => handleFile(e.target.files[0])} />
           </div>
 
           {/* ── Title ── */}
           <div className="up-seg">
             <p className="up-lbl">Title <span className="up-req">*</span></p>
-            <input
-              className="up-inp"
-              type="text"
-              value={title}
+            <input className="up-inp" type="text" value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="Name your piece"
-              maxLength={255}
-            />
+              placeholder="Name your piece" maxLength={255} />
           </div>
 
           {/* ── Description ── */}
           <div className="up-seg">
-            <p className="up-lbl">Description <span className="up-req">*</span></p>
+            <p className="up-lbl">Description</p>
             <div className="up-field-wrap">
-              <textarea
-                className="up-inp up-textarea"
-                value={description}
+              <textarea className="up-inp up-textarea" value={description}
                 onChange={e => setDesc(e.target.value)}
                 placeholder="Medium, process, concept — let the work speak…"
-                maxLength={800}
-                rows={4}
-              />
+                maxLength={800} rows={4} />
               <span className="up-char-count">{description.length}/800</span>
             </div>
           </div>
 
           {/* ── AI Caption ── */}
           <div className="up-seg">
-            <p className="up-lbl">
-              Caption
-              <span className="up-auto-badge">✦ AI generated</span>
-            </p>
-            <textarea
-              className="up-inp up-textarea up-caption-field"
+            <p className="up-lbl">Caption <span className="up-auto-badge">✦ AI generated</span></p>
+            <textarea className="up-inp up-textarea up-caption-field"
               value={caption}
-              placeholder="Auto-generated from your title and description…"
-              rows={2}
-              readOnly
-            />
+              placeholder="Auto-generated from your description…"
+              rows={2} readOnly />
           </div>
 
           {/* ── Art Type + Price ── */}
@@ -350,11 +456,7 @@ const handleSubmit = async (e) => {
             <div>
               <p className="up-lbl">Art type <span className="up-req">*</span></p>
               <div className="up-select-wrap">
-                <select
-                  className="up-sel"
-                  value={artType}
-                  onChange={e => setArtType(e.target.value)}
-                >
+                <select className="up-sel" value={artType} onChange={e => setArtType(e.target.value)}>
                   <option value="">Select category</option>
                   <optgroup label="Fine & Traditional">
                     <option value="fine_arts">Fine Arts</option>
@@ -396,15 +498,9 @@ const handleSubmit = async (e) => {
               <p className="up-lbl">Price (USD) <span className="up-req">*</span></p>
               <div className="up-price-wrap">
                 <span className="up-price-pre">$</span>
-                <input
-                  className="up-inp up-price-inp"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={price}
-                  onChange={e => setPrice(e.target.value)}
-                  placeholder="0.00"
-                />
+                <input className="up-inp up-price-inp" type="number"
+                  min="0" step="0.01" value={price}
+                  onChange={e => setPrice(e.target.value)} placeholder="0.00" />
               </div>
             </div>
           </div>
@@ -416,7 +512,6 @@ const handleSubmit = async (e) => {
             <p className="up-hint">{tags.length} / 12 tags</p>
           </div>
 
-          {/* ── Divider ── */}
           <div className="up-divider" />
           <p className="up-section-title">Blockchain &amp; NFT</p>
 
@@ -425,11 +520,9 @@ const handleSubmit = async (e) => {
             <p className="up-lbl">Network</p>
             <div className="up-chain-row">
               {CHAINS.map(c => (
-                <div
-                  key={c.name}
+                <div key={c.name}
                   className={`up-chain-opt ${chain === c.name ? 'is-active' : ''}`}
-                  onClick={() => setChain(c.name)}
-                >
+                  onClick={() => setChain(c.name)}>
                   <div className="up-ch-dot" style={{ background: c.bg }}>{c.icon}</div>
                   <span>{c.name}</span>
                 </div>
@@ -441,7 +534,7 @@ const handleSubmit = async (e) => {
           <div className="up-seg up-toggle-stack">
             <ToggleRow
               label="Mint as NFT"
-              sub="Creates an on-chain token for this artwork"
+              sub="Signs a lazy voucher — mints on-chain when sold, zero gas now"
               value={isNFT}
               onChange={setIsNFT}
             />
@@ -456,15 +549,15 @@ const handleSubmit = async (e) => {
           {/* ── Auto-populated blockchain fields ── */}
           <div className="up-seg">
             <p className="up-lbl">
-              Auto-populated on mint
-              <span className="up-auto-badge">✦ Blockchain assigned</span>
+              Minting data
+              <span className="up-auto-badge">✦ Assigned on publish</span>
             </p>
             <div className="up-auto-grid">
               {[
-                { label: 'Contract address', value: contractAddr, pending: 'Assigned after mint' },
-                { label: 'Transaction ID',   value: txId,         pending: 'Assigned after mint' },
-                { label: 'Token ID',         value: tokenId,      pending: 'Assigned after mint' },
-                { label: 'Mint date',        value: mintDate,     pending: 'On publish' },
+                { label: 'Contract address', value: null, pending: isNFT ? settings?.NFT_CONTRACT_ADDRESS || 'Assigned on publish' : 'Enable NFT above' },
+                { label: 'Token ID',         value: null, pending: isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
+                { label: 'IPFS metadata',    value: null, pending: isNFT ? 'Pinned on publish'     : 'Enable NFT above' },
+                { label: 'Status',           value: null, pending: isNFT ? 'Voucher signed'        : '—' },
               ].map(({ label, value, pending }) => (
                 <div key={label} className="up-auto-field">
                   <div className="up-auto-field-label">{label}</div>
@@ -476,7 +569,6 @@ const handleSubmit = async (e) => {
             </div>
           </div>
 
-          {/* ── Divider + Feed Preview ── */}
           <div className="up-divider" />
           <p className="up-section-title">Feed preview</p>
 
@@ -518,14 +610,21 @@ const handleSubmit = async (e) => {
             <p className="up-footer-note">
               {imgLoaded ? 'Image ready' : 'No image'} · {tags.length} tag{tags.length !== 1 ? 's' : ''} · {isSale ? 'For sale' : 'Not for sale'}
               <br />
-              Network: {chain}{isNFT ? ' · Minting as NFT' : ''}
+              Network: {chain}{isNFT ? ' · Lazy mint enabled' : ''}
+              {plan && plan.posts_limit && (
+                <> · {plan.posts_used}/{plan.posts_limit} posts</>
+              )}
             </p>
             <button
               type="submit"
-              className={`up-btn-pub ${submitting ? 'is-loading' : ''}`}
-              disabled={submitting}
+              className={`up-btn-pub ${submitting ? 'is-loading' : ''} ${!canPost ? 'is-locked' : ''}`}
+              disabled={submitting || !canPost}
             >
-              {submitting ? <span className="up-spinner" /> : 'Publish & mint'}
+              {submitting
+                ? <span className="up-spinner" />
+                : !canPost
+                ? <><IconLock /> Upgrade to post</>
+                : 'Publish & mint'}
             </button>
           </div>
 

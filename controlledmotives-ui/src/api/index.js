@@ -178,7 +178,11 @@ export const api = {
 getUserPosts: (username) => get(`/api/users/${username}/posts/`, true),
   deletePost: (id)       => del(`/api/delete-post/${id}/`),
 
+    //Subs
+    subscribe:   (plan) => post('/api/subscribe/', { plan }),
+cancelPlan:  ()     => post('/api/cancel-plan/', {}),
 
+getMyPlan:    () => get('/api/my-plan/', true),
 
   // Search
   search: (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
