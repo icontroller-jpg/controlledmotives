@@ -116,7 +116,7 @@ def my_profile(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def me(request):
-    from .limits import can_post, get_lifetime_post_count, get_monthly_post_count, is_first_month
+    from .limits import can_post, get_monthly_post_count, is_first_month
 
     user = request.user
 
