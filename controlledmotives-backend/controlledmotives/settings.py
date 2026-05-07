@@ -12,6 +12,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config('SECRET_KEY', default='skdummy123')
 DEBUG = True
 
+FRONTEND_URL = os.environ.get(
+    "FRONTEND_URL",
+    "https://controlledmotives.com"
+)
+
 
 ALLOWED_HOSTS = [
     'controlledmotives-jpg.onrender.com',
