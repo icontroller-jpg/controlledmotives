@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import BuyArtwork from './Buyartwork';
 import './CollectorCard.css';
-import './BuyArtwork.css';
+import './Buyartwork.css';
 
 const CHAIN_COLORS = {
   ethereum: '#7F77DD',
