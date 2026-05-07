@@ -88,11 +88,9 @@ function Modal({ artwork, allImages, onClose }) {
     ? `${edition_number} of ${edition_total}`
     : is_nft ? '1 of 1' : null;
 
-  const isSold      = purchased || (!is_for_sale && price);
-  const isForSale   = !isSold && is_for_sale && price;
-  const canBuy = !isSold && is_for_sale
-  const canBuyNFT   = !isSold && is_for_sale && voucher_signature && mint_status === 'voucher_ready';
-  const canInquire  = !isSold && is_for_sale && !voucher_signature;
+    const isSold    = purchased || (!is_for_sale && price);
+    const isForSale = !isSold && is_for_sale && price;
+    const canBuy    = !isSold && is_for_sale;
 
   const remainingCount = edition_total && edition_number
     ? edition_total - edition_number : null;
@@ -236,24 +234,23 @@ function Modal({ artwork, allImages, onClose }) {
               {/* NFT with lazy voucher — MoonPay flow */}
               {/* REMOVE the three separate blocks and replace with: */}
 
-            {canBuy && (
-              <BuyArtwork
-                post={artwork}
-                onSuccess={() => setPurchased(true)}
-              />
-            )}
-
-            {isSold && (
-              <button className="cc__cta cc__cta--disabled" disabled>
-                No longer available
-              </button>
-            )}
-
-            {!isSold && !is_for_sale && (
-              <button className="cc__cta cc__cta--disabled" disabled>
-                Not for sale
-              </button>
-            )}
+          <div onClick={e => e.stopPropagation()}>
+              {canBuy && (
+                <BuyArtwork
+                  post={artwork}
+                  onSuccess={() => setPurchased(true)}
+                />
+              )}
+              {isSold && (
+                <button className="cc__cta cc__cta--disabled" disabled>
+                  No longer available
+                </button>
+              )}
+              {!isSold && !is_for_sale && (
+                <button className="cc__cta cc__cta--disabled" disabled>
+                  Not for sale
+                </button>
+              )}
             </div>
 
           </div>
@@ -329,10 +326,10 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     ? `${edition_number} of ${edition_total}`
     : is_nft ? '1 of 1' : null;
 
-  const isSold     = purchased || (!is_for_sale && price);
-  const isForSale  = !isSold && is_for_sale && price;
-  const canBuyNFT  = !isSold && is_for_sale && voucher_signature && mint_status === 'voucher_ready';
-  const canInquire = !isSold && is_for_sale && !voucher_signature;
+    // ✅ New
+    const isSold    = purchased || (!is_for_sale && price);
+    const isForSale = !isSold && is_for_sale && price;
+    const canBuy    = !isSold && is_for_sale;
 
   const remainingCount = edition_total && edition_number
     ? edition_total - edition_number : null;
@@ -469,23 +466,18 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
 
                 {/* ── Acquire button (card flipped state) ── */}
                 <div onClick={e => e.stopPropagation()}>
-                  {canBuyNFT && (
+                  {canBuy && (
                     <BuyArtwork
                       post={artwork}
                       onSuccess={() => setPurchased(true)}
                     />
-                  )}
-                  {canInquire && (
-                    <button className="cc__cta">
-                      Inquire to Acquire
-                    </button>
                   )}
                   {isSold && (
                     <button className="cc__cta cc__cta--disabled" disabled>
                       No longer available
                     </button>
                   )}
-                  {!isSold && !isForSale && !canBuyNFT && !canInquire && (
+                  {!isSold && !is_for_sale && (
                     <button className="cc__cta cc__cta--disabled" disabled>
                       Not for sale
                     </button>
