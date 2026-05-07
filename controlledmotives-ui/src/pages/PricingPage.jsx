@@ -156,7 +156,11 @@ function PlanCard({ plan, billing, onSubscribe, loading }) {
 
       <button
         className={`plan-btn plan-btn--${plan.btnClass}`}
-        onClick={() => onSubscribe(plan.name.toLowerCase())}
+        onClick={() =>
+          onSubscribe(
+            `${plan.name.toLowerCase()}_${billing}`
+          )
+        }
         disabled={loading}
       >
         {loading ? "Loading..." : plan.btnLabel}
