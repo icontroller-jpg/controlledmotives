@@ -672,6 +672,7 @@ def get_moonpay_url(request):
         'baseCurrencyCode': 'usd',
         'baseCurrencyAmount': currency_amount,
         'externalTransactionId': str(post_id),
+
     }
 
     query_string = urllib.parse.urlencode(params)
@@ -690,9 +691,14 @@ def get_moonpay_url(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def confirm_purchase(request):
+    import uuid
+
     """
-    Called by frontend after redeemVoucher() succeeds.
-    Marks post as sold and saves on-chain data.
+    Initial purchase confirmation.
+
+    This does NOT confirm blockchain minting yet.
+    It only marks the artwork as reserved/pending
+    until MoonPay webhook confirms the real mint.
     """
 
     post_id          = request.data.get('post_id')
@@ -703,27 +709,113 @@ def confirm_purchase(request):
     try:
         post = Post.objects.get(id=post_id)
     except Post.DoesNotExist:
-        return Response({'error': 'Post not found.'}, status=404)
-
-    if not transaction_hash:
         return Response(
-            {"error": "Missing transaction_hash"},
+            {'error': 'Post not found.'},
+            status=404
+        )
+
+    # Prevent double purchases
+    if not post.is_for_sale:
+        return Response(
+            {'error': 'Artwork is no longer available.'},
             status=400
         )
 
+    # Temporary pending tx until MoonPay webhook updates it
+    if not transaction_hash:
+        transaction_hash = f"pending_{uuid.uuid4().hex}"
+        mint_status = "pending"
+    else:
+        mint_status = "minted"
+
     post.transaction_id = transaction_hash
-    post.token_id       = token_id
+    post.token_id       = token_id or "pending"
     post.mint_date      = timezone.now()
-    post.mint_status    = 'minted'
+    post.mint_status    = mint_status
     post.is_for_sale    = False
+
+    # optional future field
+    if buyer_wallet:
+        post.owner_wallet = buyer_wallet
 
     post.save()
 
     return Response({
-        'detail':           'Purchase confirmed.',
-        'transaction_hash': transaction_hash,
-        'token_id':         token_id,
+        'detail':           'Purchase recorded.',
+        'post_id':          post.id,
+        'transaction_hash': post.transaction_id,
+        'token_id':         post.token_id,
+        'mint_status':      post.mint_status,
     })
+
+@csrf_exempt
+@api_view(['POST'])
+def moonpay_webhook(request):
+    import json
+
+    print("=== MOONPAY WEBHOOK HIT ===")
+    print("METHOD:", request.method)
+    print("RAW DATA:")
+    print(json.dumps(request.data, indent=2))
+
+    try:
+        # MoonPay sometimes nests payload inside "data"
+        data = request.data.get("data", request.data)
+
+        # IMPORTANT:
+        # This comes from externalTransactionId
+        # that you attached in get_moonpay_url()
+        post_id = data.get("externalTransactionId")
+
+        # MoonPay commonly uses camelCase
+        tx_hash = data.get("transactionHash")
+        token_id = data.get("tokenId")
+
+        print("POST ID:", post_id)
+        print("TX HASH:", tx_hash)
+        print("TOKEN ID:", token_id)
+
+        if not post_id:
+            return Response(
+                {"error": "Missing externalTransactionId"},
+                status=400
+            )
+
+        try:
+            post = Post.objects.get(id=post_id)
+        except Post.DoesNotExist:
+            return Response(
+                {"error": "Post not found"},
+                status=404
+            )
+
+        # Update real blockchain data
+        if tx_hash:
+            post.transaction_id = tx_hash
+
+        if token_id:
+            post.token_id = token_id
+
+        post.mint_status = "minted"
+
+        post.save()
+
+        print("POST UPDATED SUCCESSFULLY")
+
+        return Response({
+            "ok": True,
+            "post_id": post.id,
+            "transaction_id": post.transaction_id,
+            "mint_status": post.mint_status,
+        })
+
+    except Exception as e:
+        print("WEBHOOK ERROR:", str(e))
+
+        return Response({
+            "error": str(e)
+        }, status=500)
+
 
 class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):
     queryset = VirtualInteractiveArt.objects.all()
