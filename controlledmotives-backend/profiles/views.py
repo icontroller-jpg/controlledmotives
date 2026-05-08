@@ -671,49 +671,52 @@ def update_wallet(request):
 
 import hashlib
 import hmac
-import urllib.parse
 import base64
+from urllib.parse import urlencode, quote
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def get_moonpay_url(request):
 
-    wallet_address  = request.data.get('wallet_address')
+    wallet_address = request.data.get('wallet_address')
     currency_amount = request.data.get('currency_amount', '0.01')
-    post_id         = request.data.get('post_id')
+    post_id = request.data.get('post_id')
 
-    base_url = 'https://buy-sandbox.moonpay.com/v2/buy'
+    base_url = "https://buy-sandbox.moonpay.com/v2/buy"
 
-    params = {
-        'apiKey': settings.MOONPAY_API_KEY,
-        'currencyCode': 'eth',
-        'walletAddress': wallet_address,
-        'baseCurrencyCode': 'usd',
-        'baseCurrencyAmount': currency_amount,
-        'externalTransactionId': str(post_id),
+    query_params = {
+        "apiKey": settings.MOONPAY_API_KEY,
+        "currencyCode": "eth",
+        "walletAddress": wallet_address,
+        "baseCurrencyCode": "usd",
+        "baseCurrencyAmount": currency_amount,
+        "externalTransactionId": str(post_id),
     }
 
-    query_string = urllib.parse.urlencode(params)
+    query = urlencode(query_params)
 
-    unsigned_url = f"{base_url}?{query_string}"
+    url_to_sign = f"{base_url}?{query}"
 
-    secret = settings.MOONPAY_SECRET_KEY.encode('utf-8')
+    secret_key = settings.MOONPAY_SECRET_KEY.encode()
 
-    signature = base64.b64encode(
-        hmac.new(
-            secret,
-            unsigned_url.encode('utf-8'),
-            hashlib.sha256
-        ).digest()
-    ).decode()
+    signature = hmac.new(
+        secret_key,
+        msg=url_to_sign.encode(),
+        digestmod=hashlib.sha256
+    ).digest()
 
-    signature = urllib.parse.quote(signature)
+    signature = base64.b64encode(signature).decode()
 
-    signed_url = f"{unsigned_url}&signature={signature}"
+    final_url = f"{url_to_sign}&signature={quote(signature)}"
+
+    print("SIGNED URL:")
+    print(final_url)
 
     return Response({
-        'url': signed_url,
+        "url": final_url
     })
+
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
