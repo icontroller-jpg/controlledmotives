@@ -33,44 +33,53 @@ export default function BuyArtwork({ post, onSuccess }) {
   const [txHash, setTxHash]   = useState('')
   const [tokenId, setTokenId] = useState('')
 
-  const handleBuy = async () => {
-    if (!post.voucher_signature) {
-      setError('This artwork has no voucher.')
-      return
+const handleBuy = async () => {
+      setStep('moonpay')
+      setError('')
+
+      try {
+        if (!window.ethereum) throw new Error('MetaMask not found. Please install MetaMask.')
+
+        const provider        = new ethers.BrowserProvider(window.ethereum)
+        await provider.send('eth_requestAccounts', [])
+        const signer          = await provider.getSigner()
+        const collectorWallet = await signer.getAddress()
+
+        const amount = post.min_price_eth
+          ? ethers.formatEther(post.min_price_eth)
+          : post.price || '0.01'
+
+        const { url } = await api.getMoonPayUrl({
+          wallet_address:  collectorWallet,
+          currency_amount: amount,
+          post_id:         post.id,
+        })
+
+        const popup = window.open(url, 'moonpay', 'width=500,height=700,left=200,top=100')
+
+        const pollTimer = setInterval(async () => {
+          if (popup?.closed) {
+            clearInterval(pollTimer)
+            if (post.voucher_signature) {
+              await redeemVoucher(signer, collectorWallet)
+            } else {
+              await api.confirmPurchase({
+                post_id:          post.id,
+                transaction_hash: null,
+                token_id:         null,
+                buyer_wallet:     collectorWallet,
+              })
+              setStep('done')
+              onSuccess?.({})
+            }
+          }
+        }, 1000)
+
+      } catch (err) {
+        setStep('error')
+        setError(err.message || 'Something went wrong.')
+      }
     }
-    setStep('moonpay')
-    setError('')
-
-    try {
-      if (!window.ethereum) throw new Error('MetaMask not found. Please install MetaMask.')
-
-      const provider       = new ethers.BrowserProvider(window.ethereum)
-      await provider.send('eth_requestAccounts', [])
-      const signer         = await provider.getSigner()
-      const collectorWallet = await signer.getAddress()
-      const minPriceEth    = ethers.formatEther(post.min_price_eth || '0')
-
-      const { url } = await api.getMoonPayUrl({
-        wallet_address:  collectorWallet,
-        currency_amount: minPriceEth,
-        post_id:         post.id,
-      })
-
-      const popup = window.open(url, 'moonpay', 'width=500,height=700,left=200,top=100')
-
-      const pollTimer = setInterval(async () => {
-        if (popup?.closed) {
-          clearInterval(pollTimer)
-          await redeemVoucher(signer, collectorWallet)
-        }
-      }, 1000)
-
-    } catch (err) {
-      setStep('error')
-      setError(err.message || 'Something went wrong.')
-    }
-  }
-
   const redeemVoucher = async (signer, collectorWallet) => {
     setStep('redeeming')
     try {
