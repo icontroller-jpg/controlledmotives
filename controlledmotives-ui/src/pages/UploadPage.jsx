@@ -173,7 +173,17 @@ export default function UploadPage() {
   const [submitted, setSubmitted]   = useState(false);
   const [error, setError]           = useState('');
   const [dragging, setDragging]     = useState(false);
-    const [walletAddress, setWalletAddress] = useState('');
+   const [walletAddress, setWalletAddress] = useState(() => {
+  const token = localStorage.getItem('access_token');
+      if (!token) return '';
+      try {
+        // Decode JWT payload to get user id
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        return localStorage.getItem(`wallet_${payload.user_id}`) || '';
+      } catch {
+        return '';
+      }
+    });
 
   // ── Real minting data from API response ──────────────────────
   const [mintResult, setMintResult] = useState(null);
@@ -226,7 +236,7 @@ export default function UploadPage() {
   };
 
 
-    const connectWallet = async () => {
+const connectWallet = async () => {
   try {
     if (!window.ethereum) {
       alert('Please install MetaMask.');
@@ -239,12 +249,16 @@ export default function UploadPage() {
     });
 
     const address = accounts[0];
-
     setWalletAddress(address);
 
-    // optional: save to backend
-    await api.updateWalletAddress(address);
+    // Save scoped to this user
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      localStorage.setItem(`wallet_${payload.user_id}`, address);
+    }
 
+    await api.updateWalletAddress(address);
     return address;
 
   } catch (err) {
@@ -253,7 +267,6 @@ export default function UploadPage() {
     return null;
   }
 };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
 
