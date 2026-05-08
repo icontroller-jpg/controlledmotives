@@ -1,4 +1,5 @@
 const BASE = import.meta.env.VITE_API_URL || 'https://controlledmotives-jpg.onrender.com';
+
 // ── Auth token ─────────────────────────────────────────────────────────────
 
 const getAuthHeaders = () => {
@@ -76,8 +77,6 @@ const post = async (path, body, auth = true, _retry = true) => {
   return res.json();
 };
 
-
-
 const del = async (path) => {
   const res = await fetch(`${BASE}${path}`, {
     method: 'DELETE',
@@ -149,25 +148,17 @@ export const api = {
   toggleFlower:  (artworkId)   => post(`/api/artworks/${artworkId}/toggle_flower/`, {}),
 
   updateWalletAddress: async (walletAddress) => {
-    const res = await fetch('/api/update-wallet/', {
+    const res = await fetch(`${BASE}/api/update-wallet/`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('token')}`,
+        Authorization: `Bearer ${localStorage.getItem('access_token')}`,
       },
-      body: JSON.stringify({
-        wallet_address: walletAddress
-      }),
+      body: JSON.stringify({ wallet_address: walletAddress }),
     });
-
-    if (!res.ok) {
-      throw new Error('Failed to save wallet');
-    }
-
+    if (!res.ok) throw new Error('Failed to save wallet');
     return res.json();
   },
-
-};
 
   // Artists
   getArtists: ()   => get('/api/artists/'),
@@ -185,25 +176,23 @@ export const api = {
   getMyProfile:      ()       => get('/api/me/', true),
   getSuggestedUsers: ()       => get('/api/suggested-users/', true),
   toggleFollow:      (userId) => post(`/api/follow/${userId}/`, {}),
-
-    getUserProfile:  (username) => get(`/api/users/${username}/`, true),
-    getUserArtworks: (username) => get(`/api/users/${username}/artworks/`, true),
+  getUserProfile:    (username) => get(`/api/users/${username}/`, true),
+  getUserArtworks:   (username) => get(`/api/users/${username}/artworks/`, true),
 
   // Pexels
   getPexelsVideos: (query, page = 1) =>
     get(`/api/pexels/videos/?query=${encodeURIComponent(query)}&per_page=10&page=${page}`),
 
   // Posts
-  getPosts:   ()         => get('/api/posts/', true),
-  createPost: (formData) => uploadFile('/api/posts/', formData),
-getUserPosts: (username) => get(`/api/users/${username}/posts/`, true),
-  deletePost: (id)       => del(`/api/delete-post/${id}/`),
+  getPosts:    ()         => get('/api/posts/', true),
+  createPost:  (formData) => uploadFile('/api/posts/', formData),
+  getUserPosts:(username) => get(`/api/users/${username}/posts/`, true),
+  deletePost:  (id)       => del(`/api/delete-post/${id}/`),
 
-    //Subs
-    subscribe:   (plan) => post('/api/subscribe/', { plan }),
-cancelPlan:  ()     => post('/api/cancel-plan/', {}),
-
-getMyPlan:    () => get('/api/my-plan/', true),
+  // Subs
+  subscribe:  (plan) => post('/api/subscribe/', { plan }),
+  cancelPlan: ()     => post('/api/cancel-plan/', {}),
+  getMyPlan:  ()     => get('/api/my-plan/', true),
 
   // Search
   search: (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
@@ -226,10 +215,9 @@ getMyPlan:    () => get('/api/my-plan/', true),
   markStoryViewed: (id)       => post(`/api/stories/${id}/view/`, {}),
   deleteStory:     (id)       => del(`/api/stories/${id}/delete/`),
 
-
-getSavedPosts:   () => get('/api/saved-artworks/', true),
-toggleSavePost:  (id) => post(`/api/artworks/${id}/save/`, {}),
-
+  // Saved
+  getSavedPosts:  () => get('/api/saved-artworks/', true),
+  toggleSavePost: (id) => post(`/api/artworks/${id}/save/`, {}),
 
   // Auth
   login,
