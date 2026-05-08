@@ -269,6 +269,20 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
   const [purchased, setPurchased] = useState(false);
   const navigate = useNavigate();
 
+    useEffect(() => {
+    console.log('DEBUG artwork:', {
+      is_for_sale_raw:          artwork?.is_for_sale,
+      is_for_sale_type:         typeof artwork?.is_for_sale,
+      is_for_sale_strict_true:  artwork?.is_for_sale === true,
+      is_for_sale_strict_false: artwork?.is_for_sale === false,
+      is_for_sale_string_true:  artwork?.is_for_sale === 'true',
+      is_for_sale_string_false: artwork?.is_for_sale === 'false',
+      is_for_sale_truthy:       !!artwork?.is_for_sale,
+      derived_isSold:           !artwork?.is_for_sale && artwork?.price,
+      derived_canBuy:           artwork?.is_for_sale,
+    });
+  }, [artwork]);
+
   if (!artwork || !artwork.id) return null;
 
   const {
