@@ -1,9 +1,13 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { api } from '../api'
 
 export default function BuyArtwork({ post, onSuccess }) {
   const [step, setStep]   = useState('idle')
   const [error, setError] = useState('')
+  const pollTimer         = useRef(null)
+  const popupRef          = useRef(null)
+
+  useEffect(() => () => clearInterval(pollTimer.current), [])
 
   const handleBuy = async () => {
     setStep('moonpay')
@@ -16,26 +20,41 @@ export default function BuyArtwork({ post, onSuccess }) {
         post_id:         post.id,
       })
 
-      const popup = window.open(url, 'moonpay', 'width=500,height=700,left=200,top=100')
+      popupRef.current = window.open(url, 'moonpay', 'width=500,height=700,left=200,top=100')
 
-      const pollTimer = setInterval(async () => {
-        if (popup?.closed) {
-          clearInterval(pollTimer)
-          try {
-            await api.confirmPurchase({
-              post_id:          post.id,
-              transaction_hash: null,
-              token_id:         null,
-              buyer_wallet:     null,
-            })
+      // Poll the post every 3s — only the webhook can flip mint_status to "minted"
+      pollTimer.current = setInterval(async () => {
+        try {
+          const updated = await api.getPost(post.id)
+
+          // ✅ Payment confirmed by webhook
+          if (updated.mint_status === 'minted' && !updated.is_for_sale) {
+            clearInterval(pollTimer.current)
+            popupRef.current?.close()
             setStep('done')
-            onSuccess?.({})
-          } catch {
-            setStep('error')
-            setError('Purchase could not be confirmed. Please contact support.')
+            onSuccess?.(updated)
+            return
           }
+
+          // ✅ Payment failed/cancelled by webhook — re-enable buy button
+          if (updated.mint_status === 'failed' || updated.mint_status === 'cancelled') {
+            clearInterval(pollTimer.current)
+            popupRef.current?.close()
+            setStep('error')
+            setError('Payment was not completed. Please try again.')
+            return
+          }
+
+          // User closed popup but webhook hasn't fired yet — just reset UI
+          if (popupRef.current?.closed && updated.is_for_sale) {
+            clearInterval(pollTimer.current)
+            setStep('idle')
+          }
+
+        } catch {
+          // network blip — keep polling
         }
-      }, 1000)
+      }, 3000)
 
     } catch (err) {
       setStep('error')
