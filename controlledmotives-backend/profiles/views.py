@@ -649,41 +649,42 @@ def subscription_webhook(request):
 
     return JsonResponse({'status': 'ok'})
 
-import hmac, hashlib, urllib.parse
-from django.utils import timezone
+import hashlib
+import hmac
+import urllib.parse
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def get_moonpay_url(request):
-    """
-    Signs a MoonPay URL so the widget opens pre-filled
-    for the collector's wallet.
-    """
+
     wallet_address  = request.data.get('wallet_address')
     currency_amount = request.data.get('currency_amount', '0.01')
     post_id         = request.data.get('post_id')
 
-    base_url = 'https://buy-sandbox.moonpay.com'  # switch to buy.moonpay.com for production
+    base_url = 'https://buy-sandbox.moonpay.com'
 
     params = {
-        'apiKey':          settings.MOONPAY_API_KEY,
-        'currencyCode':    'eth',
-        'walletAddress':   wallet_address,
+        'apiKey': settings.MOONPAY_API_KEY,
+        'currencyCode': 'eth',
+        'walletAddress': wallet_address,
         'baseCurrencyCode': 'usd',
         'baseCurrencyAmount': currency_amount,
         'externalTransactionId': str(post_id),
-
     }
 
     query_string = urllib.parse.urlencode(params)
+
     unsigned_url = f"{base_url}?{query_string}"
 
-    # Sign the URL with secret key
-    import hmac as hmac_lib
     secret = settings.MOONPAY_SECRET_KEY.encode('utf-8')
-    sig = hmac_lib.new(secret, query_string.encode('utf-8'), hashlib.sha256).hexdigest()
 
-    signed_url = f"{unsigned_url}&signature={sig}"
+    signature = hmac.new(
+        secret,
+        unsigned_url.encode('utf-8'),
+        hashlib.sha256
+    ).hexdigest()
+
+    signed_url = f"{unsigned_url}&signature={signature}"
 
     return Response({'url': signed_url})
 
