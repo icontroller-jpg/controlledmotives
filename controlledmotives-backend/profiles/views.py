@@ -685,8 +685,11 @@ def get_moonpay_url(request):
     ).hexdigest()
 
     signed_url = f"{unsigned_url}&signature={signature}"
-
-    return Response({'url': signed_url})
+    return Response({
+        'url': signed_url,
+        'debug_base_url': base_url,
+        'debug_unsigned_url': unsigned_url,
+    })
 
 
 @api_view(['POST'])
