@@ -168,20 +168,19 @@ export default function Profile() {
           posts.length > 0 ? (
             <div className="ig-profile__grid">
               {posts.map((post, i) => (
-                <CollectorCard
-                  key={post.id}
-                  index={i}
-                  expandable={true}
-                  artwork={{
-                    id:          post.id,
-                    title:       post.title,
-                    artist:      post.user?.username || post.artist,
-                    image_url:   post.image_url,
-                    images:      post.images,
-                    description: post.caption || post.description,
-                    mint_date:   post.created_at,
-                  }}
-                />
+
+                  <CollectorCard
+                      key={post.id}
+                      index={i}
+                      expandable={true}
+                      artwork={{
+                        ...post,
+                        artist:      post.user?.username || post.artist,
+                        description: post.caption || post.description,
+                        mint_date:   post.created_at,
+                      }}
+                    />
+
               ))}
             </div>
           ) : (
