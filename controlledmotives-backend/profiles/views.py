@@ -678,8 +678,9 @@ def get_moonpay_url(request):
     unsigned_url = f"{base_url}?{query_string}"
 
     # Sign the URL with secret key
+    import hmac as hmac_lib
     secret = settings.MOONPAY_SECRET_KEY.encode('utf-8')
-    sig    = hmac.new(secret, query_string.encode('utf-8'), hashlib.sha256).hexdigest()
+    sig = hmac_lib.new(secret, query_string.encode('utf-8'), hashlib.sha256).hexdigest()
 
     signed_url = f"{unsigned_url}&signature={sig}"
 

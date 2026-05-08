@@ -308,6 +308,8 @@ class PostSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
     images = PostImageSerializer(many=True, read_only=True, source='post_images')
     like_count = serializers.SerializerMethodField()
+    is_for_sale = serializers.BooleanField()
+    is_nft = serializers.BooleanField()
 
     class Meta:
         model = Post
