@@ -47,7 +47,7 @@ from .views import (
     create_subscription,
     subscription_webhook,
     get_moonpay_url,
-    confirm_purchase,
+
     pexels_videos,
     my_plan,
     user_profile_by_username,
