@@ -509,64 +509,118 @@ def my_plan(request):
     })
 
 @csrf_exempt
-@api_view(['POST'])
-@permission_classes([AllowAny])
 def subscription_webhook(request):
-    """
-    Stripe webhook — activates/deactivates plan on payment events.
-    Set endpoint in Stripe dashboard to: /api/webhooks/stripe/
-    """
-    payload    = request.body
+
+    payload = request.body
     sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
-    secret     = getattr(settings, 'STRIPE_WEBHOOK_SECRET', '')
+    secret = os.environ.get('STRIPE_WEBHOOK_SECRET')
 
     try:
-        event = stripe.Webhook.construct_event(payload, sig_header, secret)
+        event = stripe.Webhook.construct_event(
+            payload,
+            sig_header,
+            secret
+        )
+
     except ValueError:
         return JsonResponse({'error': 'Invalid payload'}, status=400)
+
     except stripe.error.SignatureVerificationError:
         return JsonResponse({'error': 'Invalid signature'}, status=400)
 
-    # ── Payment succeeded → activate plan ────────────────────────
+    print("STRIPE EVENT:", event['type'])
+
+    # ============================================================
+    # CHECKOUT COMPLETED
+    # ============================================================
+
     if event['type'] == 'checkout.session.completed':
+
         session = event['data']['object']
+
         user_id = session.get('metadata', {}).get('user_id')
-        plan    = session.get('metadata', {}).get('plan')
+        plan = session.get('metadata', {}).get('plan')
 
         if user_id and plan:
-            try:
-                user      = CustomUser.objects.get(id=user_id)
-                user.plan = plan
-                user.plan_expires_at = timezone.now() + timedelta(days=30)
-                user.save()
-                print(f"[Stripe] ✅ Plan activated: {user.username} → {plan}")
-            except CustomUser.DoesNotExist:
-                print(f"[Stripe] ❌ User not found: {user_id}")
 
-    # ── Subscription renewed → extend expiry ─────────────────────
-    elif event['type'] == 'invoice.payment_succeeded':
-        invoice     = event['data']['object']
-        customer_id = invoice.get('customer')
-        if customer_id:
             try:
-                user = CustomUser.objects.get(stripe_customer_id=customer_id)
-                user.plan_expires_at = timezone.now() + timedelta(days=30)
+
+                user = CustomUser.objects.get(id=user_id)
+
+                # Save simplified plan
+                if 'starter' in plan:
+                    user.plan = 'starter'
+
+                elif 'pro' in plan:
+                    user.plan = 'pro'
+
+                # Expiry
+                if 'annual' in plan:
+                    user.plan_expires_at = timezone.now() + timedelta(days=365)
+                else:
+                    user.plan_expires_at = timezone.now() + timedelta(days=30)
+
                 user.save()
-                print(f"[Stripe] ✅ Plan renewed: {user.username}")
+
+                print(f"PLAN ACTIVATED: {user.username} -> {user.plan}")
+
+            except CustomUser.DoesNotExist:
+
+                print("USER NOT FOUND:", user_id)
+
+    # ============================================================
+    # SUBSCRIPTION RENEWED
+    # ============================================================
+
+    elif event['type'] == 'invoice.payment_succeeded':
+
+        invoice = event['data']['object']
+
+        customer_id = invoice.get('customer')
+
+        if customer_id:
+
+            try:
+
+                user = CustomUser.objects.get(
+                    stripe_customer_id=customer_id
+                )
+
+                user.plan_expires_at = timezone.now() + timedelta(days=30)
+
+                user.save()
+
+                print(f"PLAN RENEWED: {user.username}")
+
             except CustomUser.DoesNotExist:
                 pass
 
-    # ── Subscription cancelled → drop to free ────────────────────
-    elif event['type'] in ('customer.subscription.deleted',
-                           'invoice.payment_failed'):
+    # ============================================================
+    # SUBSCRIPTION CANCELLED
+    # ============================================================
+
+    elif event['type'] in (
+        'customer.subscription.deleted',
+        'invoice.payment_failed'
+    ):
+
         customer_id = event['data']['object'].get('customer')
+
         if customer_id:
+
             try:
-                user             = CustomUser.objects.get(stripe_customer_id=customer_id)
-                user.plan        = 'free'
+
+                user = CustomUser.objects.get(
+                    stripe_customer_id=customer_id
+                )
+
+                user.plan = 'free'
                 user.plan_expires_at = None
+
                 user.save()
-                print(f"[Stripe] ⚠️ Plan dropped to free: {user.username}")
+
+                print(f"PLAN CANCELLED: {user.username}")
+
             except CustomUser.DoesNotExist:
                 pass
 
