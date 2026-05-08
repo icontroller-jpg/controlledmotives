@@ -708,65 +708,8 @@ def get_moonpay_url(request):
 
 
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-def confirm_purchase(request):
-    import uuid
 
-    """
-    Initial purchase confirmation.
-
-    This does NOT confirm blockchain minting yet.
-    It only marks the artwork as reserved/pending
-    until MoonPay webhook confirms the real mint.
-    """
-
-    post_id          = request.data.get('post_id')
-    transaction_hash = request.data.get('transaction_hash')
-    token_id         = request.data.get('token_id')
-    buyer_wallet     = request.data.get('buyer_wallet')
-
-    try:
-        post = Post.objects.get(id=post_id)
-    except Post.DoesNotExist:
-        return Response(
-            {'error': 'Post not found.'},
-            status=404
-        )
-
-    # Prevent double purchases
-    if not post.is_for_sale:
-        return Response(
-            {'error': 'Artwork is no longer available.'},
-            status=400
-        )
-
-    # Temporary pending tx until MoonPay webhook updates it
-    if not transaction_hash:
-        transaction_hash = f"pending_{uuid.uuid4().hex}"
-        mint_status = "pending"
-    else:
-        mint_status = "minted"
-
-    post.transaction_id = transaction_hash
-    post.token_id       = token_id or "pending"
-    post.mint_date      = timezone.now()
-    post.mint_status    = mint_status
-    post.is_for_sale    = False
-
-    # optional future field
-    if buyer_wallet:
-        post.owner_wallet = buyer_wallet
-
-    post.save()
-
-    return Response({
-        'detail':           'Purchase recorded.',
-        'post_id':          post.id,
-        'transaction_hash': post.transaction_id,
-        'token_id':         post.token_id,
-        'mint_status':      post.mint_status,
-    })
+from urllib.parse import urlencode, quote
 
 @csrf_exempt
 @api_view(['POST'])
@@ -779,62 +722,85 @@ def moonpay_webhook(request):
     print(json.dumps(request.data, indent=2))
 
     try:
-        # MoonPay sometimes nests payload inside "data"
+        # MoonPay wraps payload inside "data" key
         data = request.data.get("data", request.data)
 
-        # IMPORTANT:
-        # This comes from externalTransactionId
-        # that you attached in get_moonpay_url()
         post_id = data.get("externalTransactionId")
-
-        # MoonPay commonly uses camelCase
         tx_hash = data.get("transactionHash")
         token_id = data.get("tokenId")
+        status = data.get("status")  # ← the key field you were missing
 
         print("POST ID:", post_id)
         print("TX HASH:", tx_hash)
         print("TOKEN ID:", token_id)
+        print("STATUS:", status)
 
         if not post_id:
-            return Response(
-                {"error": "Missing externalTransactionId"},
-                status=400
-            )
+            return Response({"error": "Missing externalTransactionId"}, status=400)
 
         try:
             post = Post.objects.get(id=post_id)
         except Post.DoesNotExist:
-            return Response(
-                {"error": "Post not found"},
-                status=404
-            )
+            return Response({"error": "Post not found"}, status=404)
 
-        # Update real blockchain data
-        if tx_hash:
-            post.transaction_id = tx_hash
+        # ── Map MoonPay status → mint_status ──────────────────────────
+        # MoonPay statuses: waitingPayment, pending, waitingAuthorization,
+        #                   completed, failed, cancelled
 
-        if token_id:
-            post.token_id = token_id
+        STATUS_MAP = {
+            "waitingPayment": "pending",
+            "pending": "pending",
+            "waitingAuthorization": "pending",
+            "completed": "minted",
+            "failed": "failed",
+            "cancelled": "cancelled",
+        }
 
-        post.mint_status = "minted"
+        mapped_status = STATUS_MAP.get(status)
 
-        post.save()
+        if not mapped_status:
+            # Unknown status — log and return 200 so MoonPay doesn't retry
+            print(f"UNKNOWN STATUS RECEIVED: {status} — ignoring")
+            return Response({"ok": True, "ignored": True, "status": status})
+
+        # ── Only update blockchain fields on completion ───────────────
+        if mapped_status == "minted":
+            if tx_hash:
+                post.transaction_id = tx_hash
+            if token_id:
+                post.token_id = token_id
+            post.mint_date = timezone.now()
+            post.mint_status = "minted"
+            post.is_for_sale = False  # ✅ ONLY here — payment confirmed
+            post.save()
+            print("POST MARKED AS SOLD")
+
+        elif mapped_status in ("failed", "cancelled"):
+            # Payment failed/cancelled — make sure artwork is still for sale
+            post.mint_status = mapped_status
+            post.is_for_sale = True  # ✅ Re-enable sale if it was prematurely disabled
+            post.save()
+            print(f"PAYMENT {mapped_status.upper()} — artwork re-listed")
+
+        elif mapped_status == "pending":
+            # Payment in progress — don't touch is_for_sale yet
+            post.mint_status = "pending"
+            post.save()
+            print("PAYMENT PENDING — no sale status change")
 
         print("POST UPDATED SUCCESSFULLY")
 
         return Response({
             "ok": True,
             "post_id": post.id,
-            "transaction_id": post.transaction_id,
+            "status": status,
             "mint_status": post.mint_status,
+            "is_for_sale": post.is_for_sale,
         })
 
     except Exception as e:
         print("WEBHOOK ERROR:", str(e))
-
-        return Response({
-            "error": str(e)
-        }, status=500)
+        return Response({"error": str(e)}, status=500)
 
 
 class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):

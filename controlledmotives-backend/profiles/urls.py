@@ -196,7 +196,6 @@ urlpatterns = [
     path('api/my-plan/', views.my_plan, name='my_plan'),
 
     path('api/moonpay-url/',      views.get_moonpay_url,  name='moonpay_url'),
-    path('api/confirm-purchase/', views.confirm_purchase,  name='confirm_purchase'),
     # ── Wallet / Ethereum ─────────────────────────────────────────────────────
     path('api/wallet/',                  views.wallet_page,            name='wallet_page'),
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
