@@ -2,9 +2,8 @@ import { useState } from 'react'
 import { api } from '../api'
 
 export default function BuyArtwork({ post, onSuccess }) {
-  const [step, setStep]     = useState('idle')
-  const [error, setError]   = useState('')
-  const [txHash, setTxHash] = useState('')
+  const [step, setStep]   = useState('idle')
+  const [error, setError] = useState('')
 
   const handleBuy = async () => {
     setStep('moonpay')
@@ -49,16 +48,6 @@ export default function BuyArtwork({ post, onSuccess }) {
       <span className="buy-done-mark">✦</span>
       <p className="buy-done-title">You own this piece.</p>
       <p className="buy-done-sub">A receipt has been sent to your email.</p>
-      {txHash && (
-
-          className="buy-etherscan"
-          href={`https://sepolia.etherscan.io/tx/${txHash}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          View on Etherscan ↗
-        </a>
-      )}
     </div>
   )
 
