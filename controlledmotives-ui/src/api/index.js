@@ -148,6 +148,27 @@ export const api = {
   uploadArtwork: (formData)    => uploadFile('/api/artworks/', formData),
   toggleFlower:  (artworkId)   => post(`/api/artworks/${artworkId}/toggle_flower/`, {}),
 
+  updateWalletAddress: async (walletAddress) => {
+    const res = await fetch('/api/update-wallet/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${localStorage.getItem('token')}`,
+      },
+      body: JSON.stringify({
+        wallet_address: walletAddress
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error('Failed to save wallet');
+    }
+
+    return res.json();
+  },
+
+};
+
   // Artists
   getArtists: ()   => get('/api/artists/'),
   getArtist:  (id) => get(`/api/artists/${id}/`),

@@ -224,6 +224,35 @@ export default function UploadPage() {
     handleFile(e.dataTransfer.files[0]);
   };
 
+
+    const connectWallet = async () => {
+  try {
+    if (!window.ethereum) {
+      alert('Please install MetaMask.');
+      window.open('https://metamask.io/download/', '_blank');
+      return null;
+    }
+
+    const accounts = await window.ethereum.request({
+      method: 'eth_requestAccounts',
+    });
+
+    const address = accounts[0];
+
+    setWalletAddress(address);
+
+    // optional: save to backend
+    await api.updateWalletAddress(address);
+
+    return address;
+
+  } catch (err) {
+    console.error(err);
+    setError('Wallet connection failed.');
+    return null;
+  }
+};
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -536,7 +565,27 @@ export default function UploadPage() {
               label="Mint as NFT"
               sub="Signs a lazy voucher — mints on-chain when sold, zero gas now"
               value={isNFT}
-              onChange={setIsNFT}
+              onChange={async (next) => {
+
+                // turning OFF
+                if (!next) {
+                  setIsNFT(false);
+                  return;
+                }
+
+                // already connected
+                if (walletAddress) {
+                  setIsNFT(true);
+                  return;
+                }
+
+                // connect metamask
+                const address = await connectWallet();
+
+                if (address) {
+                  setIsNFT(true);
+                }
+              }}
             />
             <ToggleRow
               label="List for sale"
