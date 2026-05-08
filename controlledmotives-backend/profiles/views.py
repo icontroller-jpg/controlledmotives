@@ -1,7 +1,7 @@
 from rest_framework import serializers, viewsets
 from .models import (
     Artwork, FineArt, Artist, ThriftStoreItem, Painting, DrawingArtwork, AbstractArtwork,
-    AestheticMoment, Notification, SubscriptionPlan, UserSubscription, BlockchainWallet,
+    AestheticMoment, Notification, SubscriptionPlan,  BlockchainWallet,
     EthereumTransaction, Post, Like, Feedback, CinematographyGallery, PhotographyContent,
     ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
     ExhibitionPlan, UserSubscription, PostImage
@@ -539,34 +539,57 @@ def subscription_webhook(request):
         session = event['data']['object']
 
         user_id = session.get('metadata', {}).get('user_id')
-        plan = session.get('metadata', {}).get('plan')
+        plan_name = session.get('metadata', {}).get('plan')
 
-        if user_id and plan:
+        if user_id and plan_name:
 
             try:
 
                 user = CustomUser.objects.get(id=user_id)
 
-                # Save simplified plan
-                if 'starter' in plan:
-                    user.plan = 'starter'
+                # Find plan in database
+                plan_obj = SubscriptionPlan.objects.get(
+                    name=plan_name
+                )
 
-                elif 'pro' in plan:
-                    user.plan = 'pro'
+                # Create or update user subscription
+                subscription, created = UserSubscription.objects.get_or_create(
+                    user=user
+                )
 
-                # Expiry
-                if 'annual' in plan:
-                    user.plan_expires_at = timezone.now() + timedelta(days=365)
-                else:
-                    user.plan_expires_at = timezone.now() + timedelta(days=30)
+                subscription.plan = plan_obj
+                subscription.is_active = True
+                subscription.start_date = timezone.now()
 
-                user.save()
+                subscription.end_date = (
+                        timezone.now() +
+                        timedelta(days=plan_obj.duration_days)
+                )
 
-                print(f"PLAN ACTIVATED: {user.username} -> {user.plan}")
+                subscription.stripe_checkout_session_id = session.get('id')
+
+                subscription.stripe_subscription_id = session.get(
+                    'subscription'
+                )
+
+                subscription.save()
+
+                print(
+                    f"SUBSCRIPTION ACTIVATED: "
+                    f"{user.username} -> {plan_obj.name}"
+                )
 
             except CustomUser.DoesNotExist:
 
-                print("USER NOT FOUND:", user_id)
+                print("USER NOT FOUND")
+
+            except SubscriptionPlan.DoesNotExist:
+
+                print("PLAN NOT FOUND:", plan_name)
+
+            except Exception as e:
+
+                print("WEBHOOK ERROR:", str(e))
 
     # ============================================================
     # SUBSCRIPTION RENEWED

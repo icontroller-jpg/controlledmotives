@@ -2,10 +2,14 @@ from django.contrib import admin
 from .models import (
     Artwork, DrawingArt, Artist, Flower, ArtType,
     AestheticMoment, Like, Notification, Rating,
-    VirtualInteractiveArt, Feedback, PostImage, Post, Follow
+    VirtualInteractiveArt, Feedback, PostImage, Post, Follow,  Plan, SubscriptionPlan, UserSubscription,
 )
 from .models import CustomUser
 
+admin.site.register(Plan)
+admin.site.register(SubscriptionPlan)
+
+admin.site.register(UserSubscription)
 admin.site.register(PostImage)
 admin.site.register(Post)
 admin.site.register(Follow)
