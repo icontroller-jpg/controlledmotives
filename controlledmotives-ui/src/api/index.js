@@ -187,6 +187,10 @@ getMyPlan:    () => get('/api/my-plan/', true),
   // Search
   search: (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
 
+  // Purchases
+  getMoonPayUrl:   (data) => post('/api/moonpay-url/', data),
+  confirmPurchase: (data) => post('/api/confirm-purchase/', data),
+
   // Notifications
   getNotifications:         ()   => get('/api/notifications/', true),
   getUnreadCount:           ()   => get('/api/notifications/unread-count/', true),
