@@ -649,6 +649,26 @@ def subscription_webhook(request):
 
     return JsonResponse({'status': 'ok'})
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def update_wallet(request):
+
+    wallet = request.data.get('wallet_address')
+
+    if not wallet:
+        return Response(
+            {'error': 'Wallet required'},
+            status=400
+        )
+
+    request.user.wallet_address = wallet
+    request.user.save()
+
+    return Response({
+        'success': True,
+        'wallet_address': request.user.wallet_address
+    })
+
 import hashlib
 import hmac
 import urllib.parse

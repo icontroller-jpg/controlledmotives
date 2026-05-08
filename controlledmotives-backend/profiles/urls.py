@@ -41,6 +41,7 @@ from .views import (
     IngestView,
     IngestStatusView,
     google_auth,
+    update_wallet,
     me,
     cancel_plan,
     create_subscription,
@@ -179,7 +180,7 @@ urlpatterns = [
 
     # ── Profile edit ──────────────────────────────────────────────────────────
     path('api/', include('profiles.profile_urls')),
-
+    path('api/update-wallet/', views.update_wallet),
     # ── Posts ─────────────────────────────────────────────────────────────────
     path('api/create-post/',               views.create_post,  name='create_post'),
     path('api/delete-post/<int:post_id>/', views.delete_post,  name='delete_post'),
