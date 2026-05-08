@@ -672,6 +672,7 @@ def update_wallet(request):
 import hashlib
 import hmac
 import urllib.parse
+import base64
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -698,19 +699,21 @@ def get_moonpay_url(request):
 
     secret = settings.MOONPAY_SECRET_KEY.encode('utf-8')
 
-    signature = hmac.new(
-        secret,
-        unsigned_url.encode('utf-8'),
-        hashlib.sha256
-    ).hexdigest()
+    signature = base64.b64encode(
+        hmac.new(
+            secret,
+            unsigned_url.encode('utf-8'),
+            hashlib.sha256
+        ).digest()
+    ).decode()
+
+    signature = urllib.parse.quote(signature)
 
     signed_url = f"{unsigned_url}&signature={signature}"
+
     return Response({
         'url': signed_url,
-        'debug_base_url': base_url,
-        'debug_unsigned_url': unsigned_url,
     })
-
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
