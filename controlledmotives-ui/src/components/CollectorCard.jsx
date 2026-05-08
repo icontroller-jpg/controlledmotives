@@ -492,3 +492,4 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     </>
   );
 }
+)
