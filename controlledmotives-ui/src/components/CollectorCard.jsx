@@ -282,7 +282,7 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
       derived_canBuy:           artwork?.is_for_sale,
     });
   }, [artwork]);
-
+    console.log('DEBUG keys:', Object.keys(artwork));
   if (!artwork || !artwork.id) return null;
 
   const {
