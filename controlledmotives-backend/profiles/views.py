@@ -694,6 +694,7 @@ def confirm_purchase(request):
     Called by frontend after redeemVoucher() succeeds.
     Marks post as sold and saves on-chain data.
     """
+
     post_id          = request.data.get('post_id')
     transaction_hash = request.data.get('transaction_hash')
     token_id         = request.data.get('token_id')
@@ -704,11 +705,18 @@ def confirm_purchase(request):
     except Post.DoesNotExist:
         return Response({'error': 'Post not found.'}, status=404)
 
+    if not transaction_hash:
+        return Response(
+            {"error": "Missing transaction_hash"},
+            status=400
+        )
+
     post.transaction_id = transaction_hash
     post.token_id       = token_id
     post.mint_date      = timezone.now()
     post.mint_status    = 'minted'
-    post.is_for_sale    = False   # sold — remove from sale
+    post.is_for_sale    = False
+
     post.save()
 
     return Response({
@@ -716,7 +724,6 @@ def confirm_purchase(request):
         'transaction_hash': transaction_hash,
         'token_id':         token_id,
     })
-
 
 class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):
     queryset = VirtualInteractiveArt.objects.all()
