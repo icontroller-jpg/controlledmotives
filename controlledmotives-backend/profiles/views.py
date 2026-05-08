@@ -684,6 +684,7 @@ def get_moonpay_url(request):
 
     base_url = "https://buy-sandbox.moonpay.com/v2/buy"
 
+
     query_params = {
         "apiKey": settings.MOONPAY_API_KEY,
         "currencyCode": "eth",
@@ -691,6 +692,9 @@ def get_moonpay_url(request):
         "baseCurrencyCode": "usd",
         "baseCurrencyAmount": str(currency_amount),
         "externalTransactionId": str(post_id),
+        "paymentMethod": "credit_debit_card",  # ← forces card UI
+        "lockAmount": "true",  # ← locks the amount so user can't change it
+        "colorCode": "%23ffffff",  # ← optional: match your app's dark theme
     }
 
     query_string = urlencode(query_params)
