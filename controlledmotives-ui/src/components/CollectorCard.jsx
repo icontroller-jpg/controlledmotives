@@ -269,8 +269,6 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
   const [purchased, setPurchased] = useState(false);
   const navigate = useNavigate();
 
-    useEffect(() => {
-
   if (!artwork || !artwork.id) return null;
 
   const {
@@ -492,4 +490,3 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     </>
   );
 }
-)
