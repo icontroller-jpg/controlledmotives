@@ -668,6 +668,13 @@ def update_wallet(request):
         'success': True,
         'wallet_address': request.user.wallet_address
     })
+
+
+import hmac
+import hashlib
+import base64
+from urllib.parse import urlencode, quote
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def get_moonpay_url(request):
