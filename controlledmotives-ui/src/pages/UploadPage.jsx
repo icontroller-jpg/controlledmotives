@@ -173,6 +173,7 @@ export default function UploadPage() {
   const [submitted, setSubmitted]   = useState(false);
   const [error, setError]           = useState('');
   const [dragging, setDragging]     = useState(false);
+    const [walletAddress, setWalletAddress] = useState('');
 
   // ── Real minting data from API response ──────────────────────
   const [mintResult, setMintResult] = useState(null);
