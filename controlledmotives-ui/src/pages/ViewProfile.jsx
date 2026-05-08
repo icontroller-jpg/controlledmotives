@@ -223,20 +223,17 @@ export default function ViewProfile() {
             <div className="ig-profile__grid">
               {artworks.map((post, i) => (
                 <CollectorCard
-                  key={post.id}
-                  index={i}
-                  expandable={true}
-                  artwork={{
-                    id:          post.id,
-                    title:       post.title || 'Untitled',
-                    image_url:   post.image_url,
-                    images:      post.images,
-                    artist:      post.user?.username,
-                    description: post.caption || null,
-                    is_for_sale: false,
-                    mint_date:   post.created_at,
-                  }}
-                />
+                      key={post.id}
+                      index={i}
+                      expandable={true}
+                      artwork={{
+                        ...post,
+                        artist:      post.user?.username || post.artist,
+                        description: post.caption || post.description,
+                        mint_date:   post.created_at,
+                      }}
+                    />
+
               ))}
             </div>
           ) : (
