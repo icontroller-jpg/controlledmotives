@@ -668,16 +668,9 @@ def update_wallet(request):
         'success': True,
         'wallet_address': request.user.wallet_address
     })
-
-import hashlib
-import hmac
-import base64
-from urllib.parse import urlencode, quote
-
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def get_moonpay_url(request):
-
     wallet_address = request.data.get('wallet_address')
     currency_amount = request.data.get('currency_amount', '0.01')
     post_id = request.data.get('post_id')
@@ -689,32 +682,29 @@ def get_moonpay_url(request):
         "currencyCode": "eth",
         "walletAddress": wallet_address,
         "baseCurrencyCode": "usd",
-        "baseCurrencyAmount": currency_amount,
+        "baseCurrencyAmount": str(currency_amount),
         "externalTransactionId": str(post_id),
     }
 
-    query = urlencode(query_params)
+    query_string = urlencode(query_params)
 
-    url_to_sign = f"{base_url}?{query}"
+    # ✅ Sign ONLY the query string with leading "?"
+    message_to_sign = f"?{query_string}"
 
     secret_key = settings.MOONPAY_SECRET_KEY.encode()
 
     signature = hmac.new(
         secret_key,
-        msg=url_to_sign.encode(),
+        msg=message_to_sign.encode(),  # ← was: url_to_sign.encode()
         digestmod=hashlib.sha256
     ).digest()
 
-    signature = base64.b64encode(signature).decode()
+    signature_b64 = base64.b64encode(signature).decode()
 
-    final_url = f"{url_to_sign}&signature={quote(signature)}"
+    # ✅ URL-encode the signature before appending
+    final_url = f"{base_url}?{query_string}&signature={quote(signature_b64)}"
 
-    print("SIGNED URL:")
-    print(final_url)
-
-    return Response({
-        "url": final_url
-    })
+    return Response({"url": final_url})
 
 
 
