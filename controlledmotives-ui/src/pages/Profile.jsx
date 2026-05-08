@@ -174,11 +174,14 @@ export default function Profile() {
                       index={i}
                       expandable={true}
                       artwork={{
-                        ...post,
-                        artist:      post.user?.username || post.artist,
-                        description: post.caption || post.description,
-                        mint_date:   post.created_at,
-                      }}
+                          ...post,
+                          artist: post.user?.username || post.artist,
+                          description: post.caption || post.description,
+                          mint_date: post.created_at,
+                          is_for_sale: post.is_for_sale,
+                          price: post.price,
+                          mint_status: post.mint_status,
+                        }}
                     />
 
               ))}
