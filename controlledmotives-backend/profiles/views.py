@@ -661,7 +661,7 @@ def get_moonpay_url(request):
     currency_amount = request.data.get('currency_amount', '0.01')
     post_id         = request.data.get('post_id')
 
-    base_url = 'https://buy-sandbox.moonpay.com'
+    base_url = 'https://buy-sandbox.moonpay.com/v2/buy'
 
     params = {
         'apiKey': settings.MOONPAY_API_KEY,
