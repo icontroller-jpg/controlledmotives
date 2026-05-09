@@ -9,7 +9,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 function buildOAuthUrl() {
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
-    redirect_uri: "https://controlledmotives-jpg.onrender.com/auth/callback",
+    redirect_uri: "https://api.controlledmotives.com/auth/callback",
     response_type: 'code',
     scope: 'openid email profile',
     access_type: 'offline',
