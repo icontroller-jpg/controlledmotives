@@ -24,6 +24,7 @@ ALLOWED_HOSTS = [
     'localhost',
     '127.0.0.1',
     'https://controlledmotives.com',
+'api.controlledmotives.com',
 ]
 
 MEDIA_URL = '/media/'
@@ -35,6 +36,7 @@ CSRF_TRUSTED_ORIGINS = [
     'https://controlledmotives-ui.onrender.com',
     'https://controlledmotives-jpg.onrender.com',
     'https://controlledmotives.com',
+    'api.controlledmotives.com',
 ]
 
 SESSION_COOKIE_SAMESITE = 'None'
@@ -71,6 +73,7 @@ CORS_ALLOWED_ORIGINS = [
     'http://localhost:3000',
     'http://localhost:5173',
     'https://controlledmotives.com',
+    'api.controlledmotives.com',
 ]
 CORS_ALLOW_CREDENTIALS = True
 CORS_URLS_REGEX = r"^/.*$"
@@ -251,6 +254,7 @@ NFT_CONTRACT_ADDRESS        = os.environ.get('NFT_CONTRACT_ADDRESS')
 # settings.py
 import os
 
+RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 MOONPAY_API_KEY = os.getenv("MOONPAY_API_KEY")
 MOONPAY_SECRET_KEY = os.getenv("MOONPAY_SECRET_KEY")
 MOONPAY_WEBHOOK_KEY = os.getenv("MOONPAY_WEBHOOK_KEY")

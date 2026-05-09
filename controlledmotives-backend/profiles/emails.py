@@ -1,19 +1,19 @@
 # profiles/emails.py
-import sendgrid
-from sendgrid.helpers.mail import Mail
+import resend
 from django.conf import settings
+
+resend.api_key = settings.RESEND_API_KEY
 
 
 def send_welcome_email(user):
-    sg = sendgrid.SendGridAPIClient(api_key=settings.SENDGRID_API_KEY)
-
     name = user.first_name or user.username
 
-    message = Mail(
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to_emails=user.email,
-        subject="You're in — Controlled Motives",
-        html_content=f"""
+    try:
+        resend.Emails.send({
+            "from": settings.DEFAULT_FROM_EMAIL,
+            "to": [user.email],
+            "subject": "You're in — Controlled Motives",
+            "html": f"""
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -132,18 +132,13 @@ def send_welcome_email(user):
 
 </body>
 </html>
-        """
-    )
-
-    try:
-        sg.send(message)
+            """,
+        })
     except Exception as e:
         print(f"Welcome email failed: {e}")
 
 
 def send_payment_status_email(user, post, status):
-    sg = sendgrid.SendGridAPIClient(api_key=settings.SENDGRID_API_KEY)
-
     name = user.first_name or user.username
     artwork_title = post.title or "Untitled"
     artwork_price = f"${float(post.price):,.2f}" if post.price else ""
@@ -176,11 +171,12 @@ def send_payment_status_email(user, post, status):
     cta_label = "Try Again" if is_failed else "View Artwork"
     cta_url   = "https://controlledmotives.com/gallery"
 
-    message = Mail(
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to_emails=user.email,
-        subject=subject,
-        html_content=f"""
+    try:
+        resend.Emails.send({
+            "from": settings.DEFAULT_FROM_EMAIL,
+            "to": [user.email],
+            "subject": subject,
+            "html": f"""
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -294,15 +290,10 @@ def send_payment_status_email(user, post, status):
 
 </body>
 </html>
-        """
-    )
-
-    try:
-        sg.send(message)
+            """,
+        })
     except Exception as e:
         print(f"Payment status email failed: {e}")
-
-
 
 
 # ── Certificate PDF generator ─────────────────────────────────────
@@ -474,7 +465,6 @@ def generate_certificate_pdf(user, post):
 # ── Purchase confirmation email with certificate ──────────────────
 def send_purchase_confirmation_email(user, post):
     import base64
-    sg = sendgrid.SendGridAPIClient(api_key=settings.SENDGRID_API_KEY)
 
     name          = user.first_name or user.username
     artwork_title = post.title or "Untitled"
@@ -484,24 +474,16 @@ def send_purchase_confirmation_email(user, post):
     mint_date     = post.mint_date.strftime("%B %d, %Y") if post.mint_date else "—"
 
     # ── Generate certificate PDF ──────────────────────────────────
-    pdf_buffer  = generate_certificate_pdf(user, post)
-    pdf_b64     = base64.b64encode(pdf_buffer.read()).decode()
-    cert_name   = f"Certificate_{artwork_title.replace(' ', '_')}.pdf"
+    pdf_buffer = generate_certificate_pdf(user, post)
+    pdf_b64    = base64.b64encode(pdf_buffer.read()).decode()
+    cert_name  = f"Certificate_{artwork_title.replace(' ', '_')}.pdf"
 
-    from sendgrid.helpers.mail import Attachment, FileContent, FileName, FileType, Disposition
-
-    attachment = Attachment(
-        file_content    = FileContent(pdf_b64),
-        file_name       = FileName(cert_name),
-        file_type       = FileType("application/pdf"),
-        disposition     = Disposition("attachment"),
-    )
-
-    message = Mail(
-        from_email   = settings.DEFAULT_FROM_EMAIL,
-        to_emails    = user.email,
-        subject      = f"You now own — {artwork_title}",
-        html_content = f"""
+    try:
+        resend.Emails.send({
+            "from": settings.DEFAULT_FROM_EMAIL,
+            "to": [user.email],
+            "subject": f"You now own — {artwork_title}",
+            "html": f"""
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -676,37 +658,34 @@ def send_purchase_confirmation_email(user, post):
 
 </body>
 </html>
-        """
-    )
-
-    message.attachment = attachment
-
-    try:
-        sg.send(message)
+            """,
+            "attachments": [
+                {
+                    "filename": cert_name,
+                    "content": pdf_b64,
+                }
+            ],
+        })
     except Exception as e:
         print(f"Purchase confirmation email failed: {e}")
 
 
 def send_collector_welcome_email(user, post):
-    sg = sendgrid.SendGridAPIClient(api_key=settings.SENDGRID_API_KEY)
-
     name          = user.first_name or user.username
     artwork_title = post.title or "Untitled"
     collector_url = f"https://controlledmotives.com/collector/{user.username}"
 
-    message = Mail(
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        to_emails=user.email,
-        subject=f"You're now a collector — {artwork_title}",
-        html_content=f"""
-        <!-- same dark styling as your existing email -->
-        <p>Welcome, {name}. You just became a collector.</p>
-        <p>Your collection lives here:</p>
-        <a href="{collector_url}">{collector_url}</a>
-        """
-    )
-
     try:
-        sg.send(message)
+        resend.Emails.send({
+            "from": settings.DEFAULT_FROM_EMAIL,
+            "to": [user.email],
+            "subject": f"You're now a collector — {artwork_title}",
+            "html": f"""
+            <!-- same dark styling as your existing email -->
+            <p>Welcome, {name}. You just became a collector.</p>
+            <p>Your collection lives here:</p>
+            <a href="{collector_url}">{collector_url}</a>
+            """,
+        })
     except Exception as e:
         print(f"Collector welcome email failed: {e}")
