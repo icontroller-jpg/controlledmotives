@@ -19,6 +19,10 @@ import Search from './pages/Search';
 import SplashScreen from './components/SplashScreen';
 import './index.css';
 import AuthCallback from "./components/AuthCallback";
+import WalletDashboard    from './pages/WalletDashboard';
+import SendInternal       from './pages/SendInternal';
+import SendOnChain        from './pages/SendOnChain';
+import TransactionHistory from './pages/TransactionHistory';
 
 
 const Moments = lazy(() => import('./pages/Moments'));
@@ -108,6 +112,10 @@ export default function App() {
               <Route path="profile/edit" element={<ProfileEdit />} />
               <Route path="profile/:username" element={<ViewProfile />} />
               <Route path="search" element={<Search />} />
+              <Route path="/wallet"              element={<WalletDashboard />} />
+                <Route path="/wallet/send"         element={<SendInternal />} />
+                <Route path="/wallet/send-onchain" element={<SendOnChain />} />
+                <Route path="/wallet/history"      element={<TransactionHistory />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Route>

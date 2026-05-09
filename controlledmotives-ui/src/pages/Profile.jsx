@@ -17,6 +17,14 @@ const SavedIcon = () => (
   </svg>
 );
 
+const WalletIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="7" width="20" height="14" rx="2"/>
+    <path d="M16 3H8a2 2 0 00-2 2v2h12V5a2 2 0 00-2-2z"/>
+    <circle cx="17" cy="14" r="1" fill="currentColor" stroke="none"/>
+  </svg>
+);
+
 export default function Profile() {
   const [user,       setUser]       = useState(null);
   const [posts,      setPosts]      = useState([]);
@@ -113,7 +121,9 @@ export default function Profile() {
             <h1 className="ig-profile__username">{name}</h1>
             <div className="ig-profile__actions">
               <Link to="/profile/edit" className="ig-btn ig-btn--secondary">Edit profile</Link>
-              {/* ✅ Always show + button, not conditional on posts.length */}
+              <Link to="/wallet" className="ig-btn ig-btn--icon" aria-label="My wallet">
+                <WalletIcon />
+              </Link>
               <Link to="/upload" className="ig-btn ig-btn--icon" aria-label="Add post">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
                   strokeLinecap="round" strokeLinejoin="round" width="18" height="18">
@@ -168,22 +178,20 @@ export default function Profile() {
           posts.length > 0 ? (
             <div className="ig-profile__grid">
               {posts.map((post, i) => (
-
-                  <CollectorCard
-                      key={post.id}
-                      index={i}
-                      expandable={true}
-                      artwork={{
-                          ...post,
-                          artist: post.user?.username || post.artist,
-                          description: post.caption || post.description,
-                          mint_date: post.created_at,
-                          is_for_sale: post.is_for_sale,
-                          price: post.price,
-                          mint_status: post.mint_status,
-                        }}
-                    />
-
+                <CollectorCard
+                  key={post.id}
+                  index={i}
+                  expandable={true}
+                  artwork={{
+                    ...post,
+                    artist: post.user?.username || post.artist,
+                    description: post.caption || post.description,
+                    mint_date: post.created_at,
+                    is_for_sale: post.is_for_sale,
+                    price: post.price,
+                    mint_status: post.mint_status,
+                  }}
+                />
               ))}
             </div>
           ) : (

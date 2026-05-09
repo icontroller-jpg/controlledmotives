@@ -173,9 +173,9 @@ export const api = {
   getCategories: () => get('/api/categories/', true),
 
   // Profile / Users
-  getMyProfile:      ()       => get('/api/me/', true),
-  getSuggestedUsers: ()       => get('/api/suggested-users/', true),
-  toggleFollow:      (userId) => post(`/api/follow/${userId}/`, {}),
+  getMyProfile:      ()         => get('/api/me/', true),
+  getSuggestedUsers: ()         => get('/api/suggested-users/', true),
+  toggleFollow:      (userId)   => post(`/api/follow/${userId}/`, {}),
   getUserProfile:    (username) => get(`/api/users/${username}/`, true),
   getUserArtworks:   (username) => get(`/api/users/${username}/artworks/`, true),
 
@@ -184,10 +184,10 @@ export const api = {
     get(`/api/pexels/videos/?query=${encodeURIComponent(query)}&per_page=10&page=${page}`),
 
   // Posts
-  getPosts:    ()         => get('/api/posts/', true),
-  createPost:  (formData) => uploadFile('/api/posts/', formData),
-  getUserPosts:(username) => get(`/api/users/${username}/posts/`, true),
-  deletePost:  (id)       => del(`/api/delete-post/${id}/`),
+  getPosts:     ()         => get('/api/posts/', true),
+  createPost:   (formData) => uploadFile('/api/posts/', formData),
+  getUserPosts: (username) => get(`/api/users/${username}/posts/`, true),
+  deletePost:   (id)       => del(`/api/delete-post/${id}/`),
 
   // Subs
   subscribe:  (plan) => post('/api/subscribe/', { plan }),
@@ -195,7 +195,8 @@ export const api = {
   getMyPlan:  ()     => get('/api/my-plan/', true),
 
   // Search
-  search: (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
+  search:      (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
+  searchUsers: (query) => get(`/api/users/search/?q=${encodeURIComponent(query)}`, true),
 
   // Purchases
   getMoonPayUrl:   (data) => post('/api/moonpay-url/', data),
@@ -216,8 +217,24 @@ export const api = {
   deleteStory:     (id)       => del(`/api/stories/${id}/delete/`),
 
   // Saved
-  getSavedPosts:  () => get('/api/saved-artworks/', true),
+  getSavedPosts:  ()   => get('/api/saved-artworks/', true),
   toggleSavePost: (id) => post(`/api/artworks/${id}/save/`, {}),
+
+  // Wallet
+  getWallet:        ()     => get('/api/wallet/', true),
+  getOnChainBalance:()     => get('/api/wallet/balance/onchain/', true),
+  getTransactions:  (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return get(`/api/wallet/transactions/${qs ? '?' + qs : ''}`, true);
+  },
+  getUrl: (url) => {
+    // Strip BASE prefix if present so we can use the core get() helper
+    const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
+    return get(path, true);
+  },
+  sendInternal: (body) => post('/api/wallet/transfer/internal/', body),
+  estimateGas:  (body) => post('/api/wallet/gas/estimate/', body),
+  sendOnChain:  (body) => post('/api/wallet/transfer/onchain/', body),
 
   // Auth
   login,
