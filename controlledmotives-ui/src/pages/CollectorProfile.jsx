@@ -23,11 +23,11 @@ function formatDate(dateStr) {
   if (!dateStr) return "—";
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "long",
-    year: "numeric",
+    year:  "numeric",
   });
 }
 
-// ── Sub-components ─────────────────────────────────────────────
+// ── Icons ──────────────────────────────────────────────────────
 function VerifiedIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -46,17 +46,24 @@ function CertificateIcon() {
   );
 }
 
+// ── Artwork card ───────────────────────────────────────────────
 function ArtworkCard({ post }) {
-  const image =
-    post.images?.[0]?.image_url ?? post.image_url ?? null;
+  const [loaded, setLoaded] = useState(false);
+  const image = post.images?.[0]?.image_url ?? post.image_url ?? null;
   const placeholderNum = String(post.id).padStart(3, "0");
 
   return (
     <div className="cp-card">
       {image ? (
-        <img src={image} alt={post.title} className="cp-card-img" />
+        <img
+          src={image}
+          alt={post.title}
+          className="cp-card-img"
+          onLoad={() => setLoaded(true)}
+          style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.4s ease' }}
+        />
       ) : (
-        <div className="cp-card-placeholder" style={{ background: "#eae7e1" }}>
+        <div className="cp-card-placeholder">
           <span>no. {placeholderNum}</span>
         </div>
       )}
@@ -79,21 +86,21 @@ function ArtworkCard({ post }) {
   );
 }
 
+// ── Following item ─────────────────────────────────────────────
 function FollowingItem({ artist }) {
   const name =
     artist.user?.first_name ||
-    artist.user?.username ||
-    artist.username ||
+    artist.user?.username    ||
+    artist.username          ||
     "Artist";
 
   return (
     <div className="cp-following-item">
       <div className="cp-following-avatar">
-        {artist.profile_picture ? (
-          <img src={artist.profile_picture} alt={name} />
-        ) : (
-          initials(name)
-        )}
+        {artist.profile_picture
+          ? <img src={artist.profile_picture} alt={name} />
+          : initials(name)
+        }
       </div>
       <p className="cp-following-name">{name}</p>
       <p className="cp-following-cat">{artist.category || "Artist"}</p>
@@ -101,15 +108,16 @@ function FollowingItem({ artist }) {
   );
 }
 
+// ── Loading skeleton ───────────────────────────────────────────
 function LoadingSkeleton() {
   return (
     <div className="cp-root">
-      <div className="cp-header">
+      <header className="cp-header">
         <span className="cp-wordmark">Controlled Motives</span>
         <span className="cp-verified-badge">
           <VerifiedIcon /> Verified Collector
         </span>
-      </div>
+      </header>
       <div className="cp-hero">
         <div className="cp-avatar cp-skeleton" style={{ border: "none" }} />
         <div className="cp-hero-text">
@@ -121,10 +129,10 @@ function LoadingSkeleton() {
   );
 }
 
-// ── Main component ─────────────────────────────────────────────
+// ── Main ───────────────────────────────────────────────────────
 export default function CollectorProfile() {
   const { username } = useParams();
-  const navigate = useNavigate();
+  const navigate     = useNavigate();
 
   const [profile,    setProfile]    = useState(null);
   const [collection, setCollection] = useState([]);
@@ -137,7 +145,7 @@ export default function CollectorProfile() {
   useEffect(() => {
     if (!username) return;
 
-    const token = localStorage.getItem("access");
+    const token   = localStorage.getItem("access_token");
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
 
     setLoading(true);
@@ -148,26 +156,24 @@ export default function CollectorProfile() {
         if (!r.ok) throw new Error("Collector not found");
         return r.json();
       })
-      .then((profileData) => {
-        setProfile(profileData);
-        setCollection(profileData.collection ?? []);
-        setFollowing(profileData.following_artists ?? []);
+      .then((data) => {
+        setProfile(data);
+        setCollection(data.collection        ?? []);
+        setFollowing(data.following_artists  ?? []);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-
   }, [username, API]);
 
-  // ── Copy profile link ────────────────────────────────────────
   function handleShare() {
     const url = `${window.location.origin}/collector/${username}`;
     navigator.clipboard
       .writeText(url)
-      .then(() => alert("Collector link copied to clipboard."))
+      .then(() => alert("Collector link copied."))
       .catch(() => {});
   }
 
-  // ── Computed stats ───────────────────────────────────────────
+  // ── Computed ─────────────────────────────────────────────────
   const totalInvested = collection.reduce(
     (sum, p) => sum + (parseFloat(p.price) || 0),
     0
@@ -180,15 +186,15 @@ export default function CollectorProfile() {
         ).mint_date
       : null;
 
-  // ── Render states ────────────────────────────────────────────
+  // ── States ───────────────────────────────────────────────────
   if (loading) return <LoadingSkeleton />;
 
   if (error) {
     return (
       <div className="cp-root">
-        <div className="cp-header">
+        <header className="cp-header">
           <span className="cp-wordmark">Controlled Motives</span>
-        </div>
+        </header>
         <div className="cp-empty">
           {error === "Collector not found"
             ? "This collector profile doesn't exist."
@@ -228,18 +234,17 @@ export default function CollectorProfile() {
       {/* ── Hero ──────────────────────────────────────────────── */}
       <section className="cp-hero">
         <div className="cp-avatar">
-          {profilePicture ? (
-            <img src={profilePicture} alt={displayName} />
-          ) : (
-            avatarInitials
-          )}
+          {profilePicture
+            ? <img src={profilePicture} alt={displayName} />
+            : avatarInitials
+          }
         </div>
 
         <div className="cp-hero-text">
           <p className="cp-collector-label">Collector</p>
           <h1 className="cp-name">{displayName}</h1>
           <p className="cp-meta">
-            {collectorUrl}&nbsp;·&nbsp;Member since {memberSince}
+            {collectorUrl}&ensp;·&ensp;Member since {memberSince}
           </p>
         </div>
       </section>
@@ -270,7 +275,7 @@ export default function CollectorProfile() {
         </div>
       </div>
 
-      {/* ── Collection grid ───────────────────────────────────── */}
+      {/* ── Collection ────────────────────────────────────────── */}
       <div className="cp-section-header">
         <span className="cp-section-title">The Collection</span>
         <span className="cp-section-sub">{collection.length} works</span>
@@ -295,7 +300,7 @@ export default function CollectorProfile() {
       {/* ── Following ─────────────────────────────────────────── */}
       {following.length > 0 && (
         <>
-          <div className="cp-divider" style={{ marginTop: 40 }} />
+          <div className="cp-divider" style={{ marginTop: 48 }} />
 
           <div className="cp-section-header">
             <span className="cp-section-title">Following</span>
@@ -305,19 +310,13 @@ export default function CollectorProfile() {
           </div>
 
           <div className="cp-following">
-            <div
-              className="cp-following-list"
-              role="list"
-              aria-label="Followed artists"
-            >
+            <div className="cp-following-list" role="list" aria-label="Followed artists">
               {following.map((artist, i) => (
                 <div
                   key={artist.id ?? i}
                   role="listitem"
                   onClick={() =>
-                    navigate(
-                      `/profile/${artist.user?.username ?? artist.username}`
-                    )
+                    navigate(`/profile/${artist.user?.username ?? artist.username}`)
                   }
                 >
                   <FollowingItem artist={artist} />
@@ -355,7 +354,7 @@ export default function CollectorProfile() {
               "_blank"
             )
           }
-          aria-label="View first transaction on blockchain"
+          aria-label="View on blockchain"
         >
           View on blockchain →
         </button>
@@ -363,7 +362,7 @@ export default function CollectorProfile() {
         <button
           className="cp-share-btn"
           onClick={handleShare}
-          aria-label="Copy collector profile link"
+          aria-label="Share collection"
         >
           Share Collection
         </button>
