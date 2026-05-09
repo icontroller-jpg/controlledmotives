@@ -9,6 +9,7 @@ urlpatterns = [
     path('api/', include('profiles.urls')),
     path('api/stories/', include('stories.urls')),
     path('api/', include('profiles.profile_urls')),
+    path('api/wallet/', include('wallet.urls')),
 ]
 
 # Serve media in development or on Render

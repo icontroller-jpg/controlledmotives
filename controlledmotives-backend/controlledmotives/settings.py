@@ -36,7 +36,7 @@ CSRF_TRUSTED_ORIGINS = [
     'https://controlledmotives-ui.onrender.com',
     'https://controlledmotives-jpg.onrender.com',
     'https://controlledmotives.com',
-    'api.controlledmotives.com',
+    'https://api.controlledmotives.com',
 ]
 
 SESSION_COOKIE_SAMESITE = 'None'
@@ -61,9 +61,34 @@ CSP_IMG_SRC = (
 )
 
 # ── REST Framework ─────────────────────────────────────────────────────────
+
 REST_FRAMEWORK = {
-    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
-    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework_simplejwt.authentication.JWTAuthentication'],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+
+    # ------------------------------------------------------------------ #
+    # Throttling                                                         #
+    # ------------------------------------------------------------------ #
+
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+
+    "DEFAULT_THROTTLE_RATES": {
+        # General authenticated API usage
+        "user": "200/hour",
+
+        # OTP request endpoint
+        "otp": "5/hour",
+
+        # Withdrawal endpoint
+        "withdrawal": "7/hour",
+    },
 }
 
 # ── CORS ───────────────────────────────────────────────────────────────────
@@ -73,7 +98,7 @@ CORS_ALLOWED_ORIGINS = [
     'http://localhost:3000',
     'http://localhost:5173',
     'https://controlledmotives.com',
-    'api.controlledmotives.com',
+    'https://api.controlledmotives.com',
 ]
 CORS_ALLOW_CREDENTIALS = True
 CORS_URLS_REGEX = r"^/.*$"
@@ -101,6 +126,7 @@ INSTALLED_APPS = [
     'stories',
     'django_q',
     'django_extensions',
+    "wallet.apps.WalletConfig",
 ]
 
 MIDDLEWARE = [
@@ -254,6 +280,7 @@ NFT_CONTRACT_ADDRESS        = os.environ.get('NFT_CONTRACT_ADDRESS')
 # settings.py
 import os
 
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 MOONPAY_API_KEY = os.getenv("MOONPAY_API_KEY")
 MOONPAY_SECRET_KEY = os.getenv("MOONPAY_SECRET_KEY")
