@@ -169,7 +169,7 @@ def google_auth(request):
 
     token = request.data.get("token")
     code = request.data.get("code")
-    redirect_uri = "https://controlledmotives-jpg.onrender.com/auth/callback"
+    redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
     client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
@@ -257,7 +257,7 @@ def google_callback(request):
 
     client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
-    redirect_uri  = "https://controlledmotives-jpg.onrender.com/auth/callback"
+    redirect_uri  = "https://api.controlledmotives.com/auth/callback"
 
     token_res = pyrequests.post(
         "https://oauth2.googleapis.com/token",
