@@ -14,7 +14,7 @@ import ProfileEdit from './components/ProfileEdit';
 import ViewProfile from './pages/ViewProfile';
 import PricingPage from './pages/PricingPage';
 import CollectorProfile from './pages/CollectorProfile';
-
+import ViewCollectorProfile from './pages/ViewCollectorProfile';
 import Search from './pages/Search';
 import SplashScreen from './components/SplashScreen';
 import './index.css';
@@ -103,6 +103,7 @@ export default function App() {
               <Route path="upload" element={<UploadPage />} />
               <Route path="profile" element={<Profile />} />
               <Route path="/collector/:username" element={<CollectorProfile />} />
+              <Route path="/collector/:username" element={<ViewCollectorProfile />} />
               <Route path="pricing" element={<PricingPage />} />
               <Route path="profile/edit" element={<ProfileEdit />} />
               <Route path="profile/:username" element={<ViewProfile />} />
