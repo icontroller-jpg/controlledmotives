@@ -1,14 +1,13 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
 from rest_framework.routers import DefaultRouter
 from django.contrib.auth import views as auth_views
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from django.views.decorators.csrf import csrf_exempt
 from django.http import HttpResponse, JsonResponse
 import requests as req
-from django.urls import re_path
 from django.views.generic import TemplateView
 
 from . import views
@@ -47,7 +46,6 @@ from .views import (
     create_subscription,
     subscription_webhook,
     get_moonpay_url,
-
     pexels_videos,
     my_plan,
     user_profile_by_username,
@@ -60,6 +58,7 @@ from .views import (
 from dj_rest_auth.registration.views import RegisterView
 
 
+# ── Proxies ────────────────────────────────────────────────────────────────
 @csrf_exempt
 def met_proxy(request):
     object_id = request.GET.get('id')
@@ -116,6 +115,7 @@ def image_proxy(request):
         return HttpResponse(status=504)
 
 
+# ── Router ─────────────────────────────────────────────────────────────────
 app_name = 'profiles'
 
 router = DefaultRouter()
@@ -142,90 +142,110 @@ router.register(r'fashion-art',        FashionWearableArtViewSet,    basename='f
 router.register(r'fine-arts-type',     FineArtsViewSet,              basename='fine-arts')
 
 
+# ── URL patterns ───────────────────────────────────────────────────────────
 urlpatterns = [
 
-    # ── Admin ─────────────────────────────────────────────────────────────────
+    # ── Admin ─────────────────────────────────────────────────────────────
     path('admin/', admin.site.urls),
-    path("auth/callback", google_callback),
+    path('auth/callback', google_callback),
 
-    # ── Auth ──────────────────────────────────────────────────────────────────
+    # ── Auth ──────────────────────────────────────────────────────────────
     path('api/auth/google/',        google_auth,                   name='google-auth'),
     path('api/google_auth/',        google_auth,                   name='google_auth'),
     path('api/google-signup/',      views.google_signup,           name='google-signup'),
     path('api/token/',              TokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/',      TokenRefreshView.as_view(),    name='token_refresh'),
     path('login/',                  LoginView.as_view(),           name='login'),
-    path('api/saved-artworks/',                  saved_artworks,       name='saved-artworks'),
-    path('api/artworks/<str:artwork_id>/save/',  toggle_save_artwork,  name='toggle-save-artwork'),
     path('api/artist-login/',       ArtistLoginView.as_view(),     name='artist_login'),
     path('api/logout/',             auth_views.LogoutView.as_view(next_page='/'), name='logout'),
     path('api/signup/',             RegisterArtistView.as_view(),  name='register-artist'),
     path('auth/registration/',      RegisterView.as_view(),        name='rest_register'),
-    path('api/auth/', include('dj_rest_auth.urls')),
+    path('api/auth/',               include('dj_rest_auth.urls')),
     path('accounts/',               include('allauth.urls')),
 
-    # ── User / Profile ────────────────────────────────────────────────────────
-    path('api/me/',                              me,                           name='me'),
-    path('api/my-profile/',                      views.my_profile,             name='my_profile'),
-    path('api/artist-profile/<int:artist_id>/',  views.artist_profile,         name='artist_profile'),
-    path('api/artist-dashboard/',                views.artist_dashboard,       name='artist_dashboard'),
-    path('api/artists/',                         AllArtistsAPIView.as_view(),  name='api-all-artists'),
-    path('api/suggested-users/',                 views.suggested_users,        name='suggested_users'),
-    path('api/follow/<int:user_id>/',            views.toggle_follow,          name='toggle_follow'),
+    # ── User / Profile ─────────────────────────────────────────────────────
+    path('api/me/',                             me,                           name='me'),
+    path('api/my-profile/',                     views.my_profile,             name='my_profile'),
+    path('api/artist-profile/<int:artist_id>/', views.artist_profile,         name='artist_profile'),
+    path('api/artist-dashboard/',               views.artist_dashboard,       name='artist_dashboard'),
+    path('api/artists/',                        AllArtistsAPIView.as_view(),  name='api-all-artists'),
+    path('api/suggested-users/',                views.suggested_users,        name='suggested_users'),
+    path('api/follow/<int:user_id>/',           views.toggle_follow,          name='toggle_follow'),
 
-    # ✅ user_posts_by_username now correctly wired to /posts/ endpoint
-    path('api/users/<str:username>/',            views.user_profile_by_username, name='user_profile_by_username'),
-    path('api/users/<str:username>/posts/',      views.user_posts_by_username,   name='user_posts_by_username'),
-    path('api/users/<str:username>/artworks/',   views.user_artworks_by_username, name='user_artworks_by_username'),
+    re_path(r'^api/users/(?P<username>[\w.@+-]+)/$',
+            views.user_profile_by_username,  name='user_profile_by_username'),
+    re_path(r'^api/users/(?P<username>[\w.@+-]+)/posts/$',
+            views.user_posts_by_username,    name='user_posts_by_username'),
+    re_path(r'^api/users/(?P<username>[\w.@+-]+)/artworks/$',
+            views.user_artworks_by_username, name='user_artworks_by_username'),
 
-    # ── Profile edit ──────────────────────────────────────────────────────────
+    # ── Collector ──────────────────────────────────────────────────────────
+    re_path(r'^api/collector/(?P<username>[\w.@+-]+)/$',
+            views.collector_profile, name='collector_profile'),
+
+    # ── Saved artworks ─────────────────────────────────────────────────────
+    path('api/saved-artworks/',                 saved_artworks,       name='saved-artworks'),
+    path('api/artworks/<str:artwork_id>/save/', toggle_save_artwork,  name='toggle-save-artwork'),
+
+    # ── Profile edit ───────────────────────────────────────────────────────
     path('api/', include('profiles.profile_urls')),
-    path('api/update-wallet/', views.update_wallet),
-    # ── Posts ─────────────────────────────────────────────────────────────────
+    path('api/update-wallet/',                  views.update_wallet,  name='update_wallet'),
+
+    # ── Posts ──────────────────────────────────────────────────────────────
     path('api/create-post/',               views.create_post,  name='create_post'),
     path('api/delete-post/<int:post_id>/', views.delete_post,  name='delete_post'),
     path('api/flower-post/<int:post_id>/', views.flower_post,  name='flower_post'),
 
-    # ── Artworks ──────────────────────────────────────────────────────────────
+    # ── Artworks ───────────────────────────────────────────────────────────
     path('api/artworks/<int:artwork_id>/toggle_flower/', views.toggle_flower, name='toggle_flower'),
 
-    # ── Payments / Subscriptions ──────────────────────────────────────────────
-      path('api/subscribe/', views.create_subscription, name='create_subscription'),
-      path('api/cancel-plan/', views.cancel_plan, name='cancel_plan'),
-      path('api/webhooks/stripe/', views.subscription_webhook, name='stripe_webhook'),
-    path('api/my-plan/', views.my_plan, name='my_plan'),
+    # ── Payments / Subscriptions ───────────────────────────────────────────
+    path('api/subscribe/',        views.create_subscription,  name='create_subscription'),
+    path('api/cancel-plan/',      views.cancel_plan,          name='cancel_plan'),
+    path('api/webhooks/stripe/',  views.subscription_webhook, name='stripe_webhook'),
+    path('api/my-plan/',          views.my_plan,              name='my_plan'),
+    path('api/moonpay-url/',      views.get_moonpay_url,      name='moonpay_url'),
+    path('api/webhooks/moonpay/', views.moonpay_webhook,      name='moonpay_webhook'),
 
-    path('api/moonpay-url/',      views.get_moonpay_url,  name='moonpay_url'),
-    # ── Wallet / Ethereum ─────────────────────────────────────────────────────
+    # ── Wallet / Ethereum ──────────────────────────────────────────────────
     path('api/wallet/',                  views.wallet_page,            name='wallet_page'),
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
     path('api/save-wallet/',             views.save_wallet,            name='save_wallet'),
     path('api/send-eth/',                views.send_eth_view,          name='send_eth'),
 
-    # ── Catalogue / Ingest ────────────────────────────────────────────────────
+    # ── Catalogue / Ingest ─────────────────────────────────────────────────
     path('api/catalogue/',                  CatalogueView.as_view(),    name='catalogue'),
     path('api/catalogue/<str:artwork_id>/', CatalogueView.as_view(),    name='catalogue-detail'),
     path('api/ingest/',                     IngestView.as_view(),       name='ingest'),
     path('api/ingest/status/',              IngestStatusView.as_view(), name='ingest_status'),
 
-    # ── Proxies ───────────────────────────────────────────────────────────────
-    path('api/met/objects/',  met_proxy,         name='met_object'),
-    path('api/met/search/',   met_search_proxy,  name='met_search'),
-    path('api/image-proxy/',  image_proxy,       name='image_proxy'),
+    # ── Proxies ────────────────────────────────────────────────────────────
+    path('api/met/objects/',  met_proxy,        name='met_object'),
+    path('api/met/search/',   met_search_proxy, name='met_search'),
+    path('api/image-proxy/',  image_proxy,      name='image_proxy'),
     path('api/behance/',      views.get_behance_artworks),
 
-    # ── Misc ──────────────────────────────────────────────────────────────────
-    path('api/pexels/videos/',    pexels_videos,         name='pexels_videos'),
-    path('api/home/',             views.home,            name='api_home'),
-    path('api/about/',            views.about_page,      name='about'),
-    path('api/search/',           views.search,          name='search'),
-    path('api/submit-feedback/',  views.submit_feedback, name='submit_feedback'),
+    # ── Misc ───────────────────────────────────────────────────────────────
+    path('api/pexels/videos/',   pexels_videos,         name='pexels_videos'),
+    path('api/home/',            views.home,            name='api_home'),
+    path('api/about/',           views.about_page,      name='about'),
+    path('api/search/',          views.search,          name='search'),
+    path('api/submit-feedback/', views.submit_feedback, name='submit_feedback'),
 
-    # ── Stories ───────────────────────────────────────────────────────────────
+    # ── Stories ────────────────────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),
 
+    # ── Router ─────────────────────────────────────────────────────────────
     path('api/', include(router.urls)),
-    re_path(r'^(?!api/|admin/|auth/|accounts/|webhook/|media/|static/).*$',
-            TemplateView.as_view(template_name='index.html')),
 
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+
+# ── Catch-all for frontend — production only ───────────────────────────────
+if not settings.DEBUG:
+    urlpatterns += [
+        re_path(
+            r'^(?!api/|admin/|auth/|accounts/|webhook/|media/|static/).*$',
+            TemplateView.as_view(template_name='index.html'),
+        ),
+    ]

@@ -34,3 +34,5 @@ tzdata==2025.2
 web3==7.11.0
 eth-account==0.13.7
 bitpay==7.0.3
+sendgrid
+reportlab

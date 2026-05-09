@@ -22,6 +22,7 @@ class CustomUser(AbstractUser):
     profile_image_url = models.URLField(null=True, blank=True)
     is_artist         = models.BooleanField(default=False)
     wallet_address    = models.CharField(max_length=42, blank=True, null=True)
+    is_collector = models.BooleanField(default=False, blank=True, null=True)
 
     # ── Plan ──────────────────────────────────────────────────────
     PLAN_FREE    = 'free'
@@ -1170,6 +1171,12 @@ class Post(models.Model):
                                           help_text="Blockchain wallet address for this post")
     transaction_id = models.CharField(max_length=100, blank=True, help_text="Transaction ID for NFT minting")
     token_id = models.CharField(max_length=100, blank=True, null=True)
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='purchased_posts'
+    )
     mint_date = models.DateTimeField(blank=True, null=True)
     blockchain = models.CharField(max_length=50, blank=True, default='ethereum')
     is_nft = models.BooleanField(default=False)

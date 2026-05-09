@@ -39,8 +39,19 @@ def get_file_url(file_field, request=None):
 class CustomUserSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'is_artist']
-
+        fields = [
+            'id',
+            'username',
+            'email',
+            'first_name',
+            'last_name',
+            'is_artist',
+            'is_collector',
+            'plan',
+            'plan_expires_at',
+            'profile_image_url',
+            'wallet_address',
+        ]
 
 class SignupSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, style={'input_type': 'password'})

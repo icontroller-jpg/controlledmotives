@@ -139,6 +139,7 @@ def me(request):
             "id":       user.id,
             "username": user.username,
             "email":    user.email,
+            "is_collector": user.is_collector,
         },
         "artist": artist,
         "plan": {
@@ -156,6 +157,7 @@ NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
 
 from rest_framework.permissions import AllowAny
 from rest_framework.decorators import api_view, permission_classes
+from .emails import send_welcome_email, send_payment_status_email
 
 @csrf_exempt
 @api_view(["POST"])
@@ -214,7 +216,7 @@ def google_auth(request):
         return Response({"error": traceback.format_exc()}, status=500)
 
     email = idinfo.get("email")
-    name = idinfo.get("name", "")
+    name  = idinfo.get("name", "")
 
     if not email:
         return Response({"error": "No email in token"}, status=400)
@@ -234,6 +236,11 @@ def google_auth(request):
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
         )
+        # ✅ Welcome email — only for brand new users
+        try:
+            send_welcome_email(user)
+        except Exception as e:
+            print(f"Welcome email error: {e}")
 
     refresh = RefreshToken.for_user(user)
     return Response({
@@ -252,7 +259,6 @@ def google_callback(request):
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
     redirect_uri  = "https://controlledmotives-jpg.onrender.com/auth/callback"
 
-    # Exchange code for tokens directly — no HTTP call to self
     token_res = pyrequests.post(
         "https://oauth2.googleapis.com/token",
         data={
@@ -298,6 +304,11 @@ def google_callback(request):
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
         )
+        # ✅ Welcome email — only for brand new users
+        try:
+            send_welcome_email(user)
+        except Exception as e:
+            print(f"Welcome email error: {e}")
 
     refresh = RefreshToken.for_user(user)
     return redirect(
@@ -306,7 +317,48 @@ def google_callback(request):
     )
 
 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def collector_profile(request, username):
+    try:
+        user = CustomUser.objects.get(username=username)
+    except CustomUser.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
 
+    if not user.is_collector:
+        return Response({'error': 'This collector profile doesn\'t exist.'}, status=404)
+
+    owned = Post.objects.filter(
+        buyer=user,
+        mint_status="minted"
+    ).order_by('-mint_date').select_related('user').prefetch_related('post_images')
+
+    artist = Artist.objects.filter(user=user).first()
+
+    following_artists = Artist.objects.filter(
+        user__in=Follow.objects.filter(follower=user).values('following')
+    ).select_related('user')[:12]
+
+    profile_picture = None
+    if artist and artist.profile_picture:
+        try:
+            url = artist.profile_picture.url
+            profile_picture = request.build_absolute_uri(url) if not url.startswith('http') else url
+        except Exception:
+            profile_picture = None
+
+    return Response({
+        'username':          user.username,
+        'first_name':        user.first_name,
+        'last_name':         user.last_name,
+        'is_collector':      True,
+        'profile_picture':   profile_picture,
+        'collection':        PostSerializer(owned, many=True, context={'request': request}).data,
+        'total_collected':   owned.count(),
+        'following_count':   Follow.objects.filter(follower=user).count(),
+        'followers_count':   Follow.objects.filter(following=user).count(),
+        'following_artists': ArtistSerializer(following_artists, many=True, context={'request': request}).data,
+    })
 
 def get_behance_artworks(request):
     file_path = os.path.join("media", "behance_artworks.json")
@@ -674,45 +726,49 @@ import hmac
 import hashlib
 import base64
 from urllib.parse import urlencode, quote
-
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def get_moonpay_url(request):
-    wallet_address = request.data.get('wallet_address')
+    wallet_address  = request.data.get('wallet_address')
     currency_amount = request.data.get('currency_amount', '0.01')
-    post_id = request.data.get('post_id')
+    post_id         = request.data.get('post_id')
+
+    # ✅ Record the buyer before redirecting to MoonPay
+    try:
+        post        = Post.objects.get(id=post_id)
+        post.buyer  = request.user
+        post.save()
+    except Post.DoesNotExist:
+        return Response({'error': 'Post not found'}, status=404)
 
     base_url = "https://buy-sandbox.moonpay.com/v2/buy"
 
-
     query_params = {
-        "apiKey": settings.MOONPAY_API_KEY,
-        "currencyCode": "eth",
-        "walletAddress": wallet_address,
-        "baseCurrencyCode": "usd",
-        "baseCurrencyAmount": str(currency_amount),
-        "externalTransactionId": str(post_id),
-        "paymentMethod": "credit_debit_card",  # ← forces card UI
-        "lockAmount": "true",  # ← locks the amount so user can't change it
-        "colorCode": "%23ffffff",  # ← optional: match your app's dark theme
+        "apiKey":                  settings.MOONPAY_API_KEY,
+        "currencyCode":            "eth",
+        "walletAddress":           wallet_address,
+        "baseCurrencyCode":        "usd",
+        "baseCurrencyAmount":      str(currency_amount),
+        "externalTransactionId":   str(post_id),
+        "paymentMethod":           "credit_debit_card",
+        "lockAmount":              "true",
+        "colorCode":               "%23ffffff",
     }
 
     query_string = urlencode(query_params)
 
-    # ✅ Sign ONLY the query string with leading "?"
     message_to_sign = f"?{query_string}"
 
     secret_key = settings.MOONPAY_SECRET_KEY.encode()
 
     signature = hmac.new(
         secret_key,
-        msg=message_to_sign.encode(),  # ← was: url_to_sign.encode()
+        msg=message_to_sign.encode(),
         digestmod=hashlib.sha256
     ).digest()
 
     signature_b64 = base64.b64encode(signature).decode()
 
-    # ✅ URL-encode the signature before appending
     final_url = f"{base_url}?{query_string}&signature={quote(signature_b64)}"
 
     return Response({"url": final_url})
@@ -721,11 +777,11 @@ def get_moonpay_url(request):
 
 
 from urllib.parse import urlencode, quote
-
 @csrf_exempt
 @api_view(['POST'])
 def moonpay_webhook(request):
     import json
+    from .emails import send_payment_status_email, send_purchase_confirmation_email, send_collector_welcome_email
 
     print("=== MOONPAY WEBHOOK HIT ===")
     print("METHOD:", request.method)
@@ -733,13 +789,11 @@ def moonpay_webhook(request):
     print(json.dumps(request.data, indent=2))
 
     try:
-        # MoonPay wraps payload inside "data" key
-        data = request.data.get("data", request.data)
-
-        post_id = data.get("externalTransactionId")
-        tx_hash = data.get("transactionHash")
+        data     = request.data.get("data", request.data)
+        post_id  = data.get("externalTransactionId")
+        tx_hash  = data.get("transactionHash")
         token_id = data.get("tokenId")
-        status = data.get("status")  # ← the key field you were missing
+        status   = data.get("status")
 
         print("POST ID:", post_id)
         print("TX HASH:", tx_hash)
@@ -754,57 +808,81 @@ def moonpay_webhook(request):
         except Post.DoesNotExist:
             return Response({"error": "Post not found"}, status=404)
 
-        # ── Map MoonPay status → mint_status ──────────────────────────
-        # MoonPay statuses: waitingPayment, pending, waitingAuthorization,
-        #                   completed, failed, cancelled
-
         STATUS_MAP = {
-            "waitingPayment": "pending",
-            "pending": "pending",
+            "waitingPayment":       "pending",
+            "pending":              "pending",
             "waitingAuthorization": "pending",
-            "completed": "minted",
-            "failed": "failed",
-            "cancelled": "cancelled",
+            "completed":            "minted",
+            "failed":               "failed",
+            "cancelled":            "cancelled",
         }
 
         mapped_status = STATUS_MAP.get(status)
 
         if not mapped_status:
-            # Unknown status — log and return 200 so MoonPay doesn't retry
             print(f"UNKNOWN STATUS RECEIVED: {status} — ignoring")
             return Response({"ok": True, "ignored": True, "status": status})
 
-        # ── Only update blockchain fields on completion ───────────────
         if mapped_status == "minted":
             if tx_hash:
                 post.transaction_id = tx_hash
             if token_id:
                 post.token_id = token_id
-            post.mint_date = timezone.now()
+            post.mint_date   = timezone.now()
             post.mint_status = "minted"
-            post.is_for_sale = False  # ✅ ONLY here — payment confirmed
+            post.is_for_sale = False
             post.save()
             print("POST MARKED AS SOLD")
 
+            # ── certify collector + send correct email ──
+            buyer = post.buyer
+            if buyer and buyer.email:
+                try:
+                    if not getattr(buyer, 'is_collector', False):
+                        # first purchase — certify + special welcome
+                        buyer.is_collector = True
+                        buyer.save()
+                        print(f"COLLECTOR CERTIFIED: {buyer.username}")
+                        send_collector_welcome_email(buyer, post)
+                    else:
+                        # repeat buyer — standard confirmation
+                        send_purchase_confirmation_email(buyer, post)
+                except Exception as e:
+                    print(f"Purchase email error: {e}")
+
         elif mapped_status in ("failed", "cancelled"):
-            # Payment failed/cancelled — make sure artwork is still for sale
             post.mint_status = mapped_status
-            post.is_for_sale = True  # ✅ Re-enable sale if it was prematurely disabled
+            post.is_for_sale = True
             post.save()
             print(f"PAYMENT {mapped_status.upper()} — artwork re-listed")
 
+            # ── notify buyer: payment failed ──
+            buyer = post.buyer
+            if buyer and buyer.email:
+                try:
+                    send_payment_status_email(buyer, post, mapped_status)
+                except Exception as e:
+                    print(f"Payment failed email error: {e}")
+
         elif mapped_status == "pending":
-            # Payment in progress — don't touch is_for_sale yet
             post.mint_status = "pending"
             post.save()
             print("PAYMENT PENDING — no sale status change")
 
+            # ── notify buyer: payment processing ──
+            buyer = post.buyer
+            if buyer and buyer.email:
+                try:
+                    send_payment_status_email(buyer, post, "pending")
+                except Exception as e:
+                    print(f"Payment pending email error: {e}")
+
         print("POST UPDATED SUCCESSFULLY")
 
         return Response({
-            "ok": True,
-            "post_id": post.id,
-            "status": status,
+            "ok":          True,
+            "post_id":     post.id,
+            "status":      status,
             "mint_status": post.mint_status,
             "is_for_sale": post.is_for_sale,
         })
@@ -812,6 +890,7 @@ def moonpay_webhook(request):
     except Exception as e:
         print("WEBHOOK ERROR:", str(e))
         return Response({"error": str(e)}, status=500)
+
 
 
 class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):
