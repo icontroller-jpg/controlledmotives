@@ -93,17 +93,6 @@ class ProfileSerializer(serializers.ModelSerializer):
     def get_profile_picture(self, obj):
         return get_file_url(obj.profile_picture, self.context.get('request'))
 
-
-# ── Mixin ──────────────────────────────────────────────────────────────────
-
-class ImageURLMixin(serializers.ModelSerializer):
-    """Adds a SerializerMethodField 'image' that returns the B2 presigned URL."""
-    image = serializers.SerializerMethodField()
-
-    def get_image(self, obj):
-        return get_file_url(getattr(obj, 'image', None), self.context.get('request'))
-
-
 # ── Artist ─────────────────────────────────────────────────────────────────
 
 class ArtistSerializer(serializers.ModelSerializer):
@@ -119,6 +108,18 @@ class ArtistSerializer(serializers.ModelSerializer):
 
     def get_profile_picture(self, obj):
         return get_file_url(obj.profile_picture, self.context.get('request'))
+
+
+
+# ── Mixin ──────────────────────────────────────────────────────────────────
+
+class ImageURLMixin(serializers.ModelSerializer):
+    """Adds a SerializerMethodField 'image' that returns the B2 presigned URL."""
+    image = serializers.SerializerMethodField()
+
+    def get_image(self, obj):
+        return get_file_url(getattr(obj, 'image', None), self.context.get('request'))
+
 
 
 # ── Artwork (main feed model) ──────────────────────────────────────────────
