@@ -20,6 +20,9 @@ const MEDIUM_OPTIONS = [
 
 const BLOCKCHAIN_OPTIONS = ['Ethereum', 'Polygon', 'Solana', 'Tezos'];
 
+// Networks that use Ethereum-style 0x addresses
+const ETH_STYLE_NETWORKS = ['Ethereum', 'Polygon'];
+
 // ── Token helper — tries refresh, falls back to stored token ──────────────
 async function getToken() {
   const refresh = localStorage.getItem('refresh_token');
@@ -37,7 +40,6 @@ async function getToken() {
       }
     } catch {}
   }
-  // Fall back to whatever is stored
   return localStorage.getItem('access_token');
 }
 
@@ -60,11 +62,11 @@ export default function ProfileEdit() {
   const navigate     = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [saving,     setSaving]     = useState(false);
-  const [saved,      setSaved]      = useState(false);
-  const [errors,     setErrors]     = useState({});
+  const [saving,      setSaving]      = useState(false);
+  const [saved,       setSaved]       = useState(false);
+  const [errors,      setErrors]      = useState({});
   const [serverError, setServerError] = useState('');
-  const [preview,    setPreview]    = useState(null);
+  const [preview,     setPreview]     = useState(null);
 
   const [form, setForm] = useState({
     first_name:         '',
@@ -114,7 +116,8 @@ export default function ProfileEdit() {
           bio:                u.bio                ?? '',
           artist_types:       Array.isArray(u.artist_types) ? u.artist_types : [],
           medium:             u.medium             ?? 'painting',
-          blockchain_address: u.blockchain_address ?? '',
+          // FIX: trim stored address on load to avoid hidden whitespace issues
+          blockchain_address: (u.blockchain_address ?? '').trim(),
           blockchain_network: u.blockchain_network ?? 'Ethereum',
           instagram:          u.instagram          ?? '',
           website:            u.website            ?? '',
@@ -155,12 +158,30 @@ export default function ProfileEdit() {
     setErrors(prev => ({ ...prev, profile_picture: '' }));
   }
 
+  // FIX: Network-aware address validation — Solana/Tezos addresses are not 0x style
   function validate() {
     const e = {};
     if (!form.username.trim()) e.username = 'Username is required';
-    if (form.blockchain_address && !/^0x[a-fA-F0-9]{40}$/.test(form.blockchain_address)) {
-      e.blockchain_address = 'Must be a valid Ethereum-style address (0x…)';
+
+    const addr = form.blockchain_address.trim();
+    if (addr) {
+      if (ETH_STYLE_NETWORKS.includes(form.blockchain_network)) {
+        if (!/^0x[a-fA-F0-9]{40}$/.test(addr)) {
+          e.blockchain_address = 'Must be a valid Ethereum-style address (0x…)';
+        }
+      } else if (form.blockchain_network === 'Solana') {
+        // Solana addresses: base58, 32–44 chars
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) {
+          e.blockchain_address = 'Must be a valid Solana address';
+        }
+      } else if (form.blockchain_network === 'Tezos') {
+        // Tezos addresses start with tz1, tz2, tz3, or KT1
+        if (!/^(tz[123]|KT1)[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr)) {
+          e.blockchain_address = 'Must be a valid Tezos address (tz1…, tz2…, tz3… or KT1…)';
+        }
+      }
     }
+
     if (form.website && !/^https?:\/\/.+/.test(form.website)) {
       e.website = 'Must start with http:// or https://';
     }
@@ -179,18 +200,24 @@ export default function ProfileEdit() {
       if (!token) { navigate('/login'); return; }
 
       const body = new FormData();
-      // Server enforces first_name and last_name — fall back to username if blank
       body.append('first_name', form.first_name.trim() || form.username.trim() || 'Artist');
       body.append('last_name',  form.last_name.trim()  || form.username.trim() || 'Artist');
-      body.append('username',           form.username);
-      if (form.bio)                body.append('bio',                form.bio);
-      if (form.medium)             body.append('medium',             form.medium);
-      if (form.blockchain_address) body.append('blockchain_address', form.blockchain_address);
-      if (form.blockchain_network) body.append('blockchain_network', form.blockchain_network);
-      if (form.instagram)          body.append('instagram',          form.instagram);
-      if (form.website)            body.append('website',            form.website);
-      if (form.twitter)            body.append('twitter',            form.twitter);
+      body.append('username',   form.username.trim());
+
+      if (form.bio)    body.append('bio',    form.bio);
+      if (form.medium) body.append('medium', form.medium);
+
+      // FIX: Always send blockchain fields unconditionally so the backend
+      // can save or clear them. Trim address to strip any copy-paste whitespace.
+      body.append('blockchain_address', form.blockchain_address.trim());
+      body.append('blockchain_network', form.blockchain_network);
+
+      if (form.instagram) body.append('instagram', form.instagram.trim());
+      if (form.website)   body.append('website',   form.website.trim());
+      if (form.twitter)   body.append('twitter',   form.twitter.trim());
+
       form.artist_types.forEach(t => body.append('artist_types', t));
+
       if (form.profile_picture instanceof File) {
         body.append('profile_picture', form.profile_picture);
       }
@@ -205,12 +232,10 @@ export default function ProfileEdit() {
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         console.error('Profile update failed:', res.status, data);
-        // Log each field error clearly
         Object.entries(data).forEach(([field, msgs]) =>
           console.error(`  ${field}:`, Array.isArray(msgs) ? msgs.join(', ') : msgs)
         );
 
-        // Show field-level errors if server returns them
         if (typeof data === 'object' && !data.detail) {
           setErrors(data);
           setServerError('Please fix the errors below.');
@@ -460,8 +485,15 @@ export default function ProfileEdit() {
           <input
             className={`pe-input pe-input-mono${errors.blockchain_address ? ' pe-input-error' : ''}`}
             value={form.blockchain_address}
-            onChange={e => set('blockchain_address', e.target.value)}
-            placeholder="0x..."
+            // FIX: trim on every keystroke to eliminate hidden whitespace
+            onChange={e => set('blockchain_address', e.target.value.trim())}
+            placeholder={
+              ETH_STYLE_NETWORKS.includes(form.blockchain_network)
+                ? '0x…'
+                : form.blockchain_network === 'Solana'
+                  ? 'Solana address…'
+                  : 'tz1… / KT1…'
+            }
           />
         </Field>
         <Field label="Network">
@@ -470,7 +502,12 @@ export default function ProfileEdit() {
               <button
                 key={net}
                 className={`pe-chip${form.blockchain_network === net ? ' pe-chip-on' : ''}`}
-                onClick={() => set('blockchain_network', net)}
+                onClick={() => {
+                  // FIX: when switching networks, clear any existing address
+                  // validation error so the wrong-format error disappears
+                  set('blockchain_network', net);
+                  setErrors(prev => ({ ...prev, blockchain_address: '' }));
+                }}
                 type="button"
               >
                 {net}
