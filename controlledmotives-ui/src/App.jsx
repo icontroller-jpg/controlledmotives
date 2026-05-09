@@ -14,7 +14,7 @@ import ProfileEdit from './components/ProfileEdit';
 import ViewProfile from './pages/ViewProfile';
 import PricingPage from './pages/PricingPage';
 import CollectorProfile from './pages/CollectorProfile';
-import ViewCollectorProfile from './components/ViewCollectorProfile';
+import ViewCollectorProfile from './pages/ViewCollectorProfile';
 import Search from './pages/Search';
 import SplashScreen from './components/SplashScreen';
 import './index.css';
