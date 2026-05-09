@@ -12,20 +12,29 @@ const normalize = (data) =>
 function UserCard({ user, index }) {
   const navigate = useNavigate();
 
-  const username = user.user?.username || user.username;
-  const avatar   = user.profile_picture || user.profile_image_url;
-  const bio      = user.bio;
-  const category = user.category;
-  const medium   = user.medium;
-  const name     = user.user?.first_name
+  const username   = user.user?.username || user.username;
+  const avatar     = user.profile_picture || user.profile_image_url;
+  const bio        = user.bio;
+  const category   = user.category;
+  const medium     = user.medium;
+  const isCollector = user.is_collector || user.user?.is_collector;
+  const name       = user.user?.first_name
     ? `${user.user.first_name} ${user.user.last_name}`.trim()
     : username;
+
+  const handleClick = () => {
+    if (isCollector) {
+      navigate(`/collector/${username}`);
+    } else {
+      navigate(`/profile/${username}`);
+    }
+  };
 
   return (
     <div
       className="sr-user"
       style={{ animationDelay: `${index * 0.05}s` }}
-      onClick={() => navigate(`/profile/${username}`)}
+      onClick={handleClick}
     >
       <div className="sr-user__avatar">
         {avatar
@@ -39,6 +48,9 @@ function UserCard({ user, index }) {
         {category && <p className="sr-user__category">{category}</p>}
         {medium   && <p className="sr-user__bio">{medium}</p>}
         {bio && !medium && <p className="sr-user__bio">{bio}</p>}
+        {isCollector && (
+          <span className="sr-user__collector-badge">Verified Collector</span>
+        )}
       </div>
       <div className="sr-user__arrow">→</div>
     </div>

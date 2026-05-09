@@ -6,11 +6,11 @@ export default defineConfig({
   base: '/',
   server: {
     proxy: {
-      '/api': {
+      '^/api/.*': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
-      '/auth': {
+      '^/auth/.*': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },

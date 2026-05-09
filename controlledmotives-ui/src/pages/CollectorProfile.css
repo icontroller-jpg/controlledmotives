@@ -1,0 +1,529 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Montserrat:wght@300;400;500&display=swap');
+
+/* ── Root ─────────────────────────────────────────────────────── */
+.cp-root {
+  background: #f5f3ef;
+  min-height: 100vh;
+  color: #1a1815;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+}
+
+/* ── Header ───────────────────────────────────────────────────── */
+.cp-header {
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+  padding: 28px 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f5f3ef;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.cp-wordmark {
+  font-size: 9px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.3);
+}
+
+.cp-verified-badge {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8a6a3a;
+  border: 0.5px solid rgba(138, 106, 58, 0.4);
+  padding: 5px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cp-verified-badge svg {
+  width: 11px;
+  height: 11px;
+  stroke: #8a6a3a;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── Hero ─────────────────────────────────────────────────────── */
+.cp-hero {
+  padding: 64px 40px 48px;
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+}
+
+.cp-avatar {
+  width: 88px;
+  height: 88px;
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  background: #ebe8e2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 32px;
+  font-weight: 300;
+  color: rgba(0, 0, 0, 0.35);
+  letter-spacing: 0.05em;
+  overflow: hidden;
+}
+
+.cp-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cp-hero-text {
+  flex: 1;
+}
+
+.cp-collector-label {
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #8a6a3a;
+  margin: 0 0 8px;
+}
+
+.cp-name {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 42px;
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: #1a1815;
+  margin: 0 0 10px;
+}
+
+.cp-meta {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.3);
+  letter-spacing: 0.1em;
+}
+
+/* ── Stats row ────────────────────────────────────────────────── */
+.cp-stats {
+  display: flex;
+  background: #f0ede7;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+}
+
+.cp-stat {
+  flex: 1;
+  padding: 24px 40px;
+  border-right: 0.5px solid rgba(0, 0, 0, 0.08);
+}
+
+.cp-stat:last-child {
+  border-right: none;
+}
+
+.cp-stat-label {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.3);
+  margin: 0 0 6px;
+}
+
+.cp-stat-value {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 28px;
+  font-weight: 300;
+  color: #1a1815;
+  margin: 0;
+  line-height: 1;
+}
+
+.cp-stat-value--sm {
+  font-size: 18px;
+  padding-top: 4px;
+}
+
+/* ── Section header ───────────────────────────────────────────── */
+.cp-section-header {
+  padding: 40px 40px 24px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.cp-section-title {
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.3);
+}
+
+.cp-section-sub {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.25);
+  letter-spacing: 0.05em;
+}
+
+/* ── Collection grid ──────────────────────────────────────────── */
+.cp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: rgba(0, 0, 0, 0.08);
+  border-top: 0.5px solid rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 768px) {
+  .cp-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .cp-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cp-card {
+  background: #f5f3ef;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.2s ease;
+}
+
+.cp-card:hover {
+  background: #edeae4;
+}
+
+.cp-card-img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+  filter: grayscale(15%);
+  transition: filter 0.3s ease;
+}
+
+.cp-card:hover .cp-card-img {
+  filter: grayscale(0%);
+}
+
+.cp-card-placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 13px;
+  font-style: italic;
+  color: rgba(0, 0, 0, 0.15);
+  letter-spacing: 0.05em;
+}
+
+.cp-card-info {
+  padding: 16px 20px 20px;
+}
+
+.cp-card-artist {
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.3);
+  margin: 0 0 4px;
+}
+
+.cp-card-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 16px;
+  font-weight: 300;
+  color: #1a1815;
+  margin: 0 0 8px;
+  line-height: 1.3;
+}
+
+.cp-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cp-card-price {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.3);
+  letter-spacing: 0.08em;
+}
+
+.cp-card-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #8a6a3a;
+  opacity: 0.6;
+}
+
+.cp-owned-tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  font-size: 8px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #8a6a3a;
+  background: rgba(245, 243, 239, 0.9);
+  border: 0.5px solid rgba(138, 106, 58, 0.3);
+  padding: 3px 8px;
+}
+
+/* ── Empty state ──────────────────────────────────────────────── */
+.cp-empty {
+  padding: 60px 40px;
+  text-align: center;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 18px;
+  font-style: italic;
+  color: rgba(0, 0, 0, 0.2);
+  letter-spacing: 0.03em;
+}
+
+/* ── Divider ──────────────────────────────────────────────────── */
+.cp-divider {
+  height: 0.5px;
+  background: rgba(0, 0, 0, 0.08);
+  margin: 0 40px;
+}
+
+/* ── Following ────────────────────────────────────────────────── */
+.cp-following {
+  padding: 0 40px 40px;
+}
+
+.cp-following-list {
+  display: flex;
+  gap: 1px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow-x: auto;
+}
+
+.cp-following-item {
+  flex: 1;
+  min-width: 110px;
+  background: #f5f3ef;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.cp-following-item:hover {
+  background: #edeae4;
+}
+
+.cp-following-avatar {
+  width: 36px;
+  height: 36px;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  background: #ebe8e2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.cp-following-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cp-following-name {
+  font-size: 11px;
+  color: rgba(0, 0, 0, 0.6);
+  letter-spacing: 0.06em;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-following-cat {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: rgba(0, 0, 0, 0.25);
+  text-transform: uppercase;
+  margin: 0;
+}
+
+/* ── Certificate ──────────────────────────────────────────────── */
+.cp-certificate {
+  margin: 0 40px 40px;
+  border: 0.5px solid rgba(138, 106, 58, 0.25);
+  padding: 24px 28px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: rgba(138, 106, 58, 0.04);
+}
+
+.cp-cert-icon {
+  width: 28px;
+  height: 28px;
+  stroke: #8a6a3a;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.cp-cert-text {
+  flex: 1;
+}
+
+.cp-cert-title {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8a6a3a;
+  margin: 0 0 4px;
+}
+
+.cp-cert-body {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.35);
+  margin: 0;
+  line-height: 1.6;
+  letter-spacing: 0.03em;
+}
+
+/* ── Footer ───────────────────────────────────────────────────── */
+.cp-footer {
+  padding: 32px 40px;
+  border-top: 0.5px solid rgba(0, 0, 0, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f0ede7;
+}
+
+.cp-footer-link {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.3);
+  text-decoration: none;
+  border-bottom: 0.5px solid rgba(0, 0, 0, 0.15);
+  padding-bottom: 2px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  background: none;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+}
+
+.cp-footer-link:hover {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.cp-share-btn {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.45);
+  background: transparent;
+  border: 0.5px solid rgba(0, 0, 0, 0.18);
+  padding: 10px 20px;
+  cursor: pointer;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+  transition: border-color 0.2s ease, color 0.2s ease;
+}
+
+.cp-share-btn:hover {
+  color: rgba(0, 0, 0, 0.7);
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+/* ── Loading skeleton ─────────────────────────────────────────── */
+.cp-skeleton {
+  background: linear-gradient(90deg, #ebe8e2 25%, #e3e0da 50%, #ebe8e2 75%);
+  background-size: 200% 100%;
+  animation: cp-shimmer 1.4s infinite;
+  border-radius: 2px;
+}
+
+@keyframes cp-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.cp-skeleton-name {
+  height: 42px;
+  width: 240px;
+  margin-bottom: 10px;
+}
+
+.cp-skeleton-meta {
+  height: 12px;
+  width: 320px;
+}
+
+/* ── Responsive ───────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .cp-hero {
+    padding: 40px 24px 32px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  .cp-header,
+  .cp-section-header,
+  .cp-following,
+  .cp-certificate,
+  .cp-footer,
+  .cp-divider {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .cp-certificate {
+    margin-left: 24px;
+    margin-right: 24px;
+  }
+
+  .cp-divider {
+    margin-left: 24px;
+    margin-right: 24px;
+  }
+
+  .cp-stats {
+    flex-wrap: wrap;
+  }
+
+  .cp-stat {
+    flex: 1 1 50%;
+    padding: 20px 24px;
+  }
+
+  .cp-name {
+    font-size: 32px;
+  }
+}

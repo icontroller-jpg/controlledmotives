@@ -380,7 +380,7 @@ export default function ProfileEdit() {
             className="pe-textarea"
             value={form.bio}
             onChange={e => set('bio', e.target.value)}
-            placeholder="Artist. Collector. Somewhere between chaos and canvas."
+            placeholder="Artist. Somewhere between chaos and canvas."
             rows={3}
           />
         </Field>
