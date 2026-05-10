@@ -32,11 +32,11 @@ const RefreshIcon = () => (
 
 function truncateAddress(addr) {
   if (!addr) return '';
-  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+  return addr.slice(0, 6) + '\u2026' + addr.slice(-4);
 }
 
 function fmtUSD(amount) {
-  if (amount == null) return '—';
+  if (amount == null) return '\u2014';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -51,8 +51,8 @@ function ethEquiv(usdAmount, ethPriceUsd) {
 }
 
 export default function WalletDashboard() {
-  const [wallet,     setWallet]     = useState(null);   // { address, usd_balance, eth_balance, eth_price_usd }
-  const [onChain,    setOnChain]    = useState(null);   // { balance_eth }
+  const [wallet,     setWallet]     = useState(null);
+  const [onChain,    setOnChain]    = useState(null);
   const [recentTxns, setRecentTxns] = useState([]);
   const [loading,    setLoading]    = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -120,47 +120,48 @@ export default function WalletDashboard() {
   return (
     <div className="wl-page">
 
-      {/* ── Balance header ── */}
+      {/* Balance header */}
       <div className="wl-hero">
         <div className="wl-hero__label">Your wallet</div>
 
         {wallet?.address && (
           <button className="wl-address" onClick={copyAddress} title="Copy full address">
             <span className="wl-address__text">{truncateAddress(wallet.address)}</span>
-            <span className={`wl-address__icon ${copied ? 'wl-address__icon--copied' : ''}`}>
-              {copied ? '✓' : <CopyIcon />}
+            <span className={'wl-address__icon' + (copied ? ' wl-address__icon--copied' : '')}>
+              {copied ? '\u2713' : <CopyIcon />}
             </span>
           </button>
         )}
 
         <div className="wl-balances">
+
           {/* Internal — USD primary */}
           <div className="wl-balance-card wl-balance-card--internal">
             <span className="wl-balance-card__label">Internal balance</span>
             <span className="wl-balance-card__amount">
-              {wallet?.usd_balance != null ? fmtUSD(wallet.usd_balance) : '—'}
+              {wallet?.usd_balance != null ? fmtUSD(wallet.usd_balance) : '\u2014'}
             </span>
             <span className="wl-balance-card__sublabel">
-              {ethEquivInternal != null
-                ? `≈ ${ethEquivInternal} ETH · `
-                : ''}Instant · no gas
+              {ethEquivInternal != null ? ('\u2248 ' + ethEquivInternal + ' ETH \u00b7 ') : ''}
+              Instant &middot; no gas
             </span>
           </div>
 
-          {/* On-chain — ETH primary, USD equiv secondary */}
+          {/* On-chain — ETH primary */}
           <div className="wl-balance-card wl-balance-card--onchain">
             <span className="wl-balance-card__label">On-chain balance</span>
             <span className="wl-balance-card__amount">
               {onChain?.balance_eth != null
-                ? `${parseFloat(onChain.balance_eth).toFixed(6)} ETH`
-                : <span className="wl-balance-card__fetching">Fetching…</span>}
+                ? (parseFloat(onChain.balance_eth).toFixed(6) + ' ETH')
+                : <span className="wl-balance-card__fetching">Fetching&hellip;</span>}
             </span>
             <span className="wl-balance-card__sublabel">
-              {ethEquivOnchain != null ? `≈ ${ethEquivOnchain} · ` : ''}
-              Live · Ethereum mainnet
+              {ethEquivOnchain != null ? ('\u2248 ' + ethEquivOnchain + ' \u00b7 ') : ''}
+              Live &middot; Ethereum mainnet
               {wallet?.address && (
+                <a
+                  href={'https://etherscan.io/address/' + wallet.address}
 
-                  href={`https://etherscan.io/address/${wallet.address}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="wl-etherscan-link"
@@ -171,10 +172,11 @@ export default function WalletDashboard() {
               )}
             </span>
           </div>
+
         </div>
       </div>
 
-      {/* ── Quick actions ── */}
+      {/* Quick actions */}
       <div className="wl-actions">
         <Link to="/wallet/send" className="wl-action-btn wl-action-btn--primary">
           <SendIcon /> Send to user
@@ -186,17 +188,17 @@ export default function WalletDashboard() {
           <HistoryIcon /> History
         </Link>
         <button
-          className={`wl-action-btn wl-action-btn--ghost ${refreshing ? 'wl-action-btn--spinning' : ''}`}
+          className={'wl-action-btn wl-action-btn--ghost' + (refreshing ? ' wl-action-btn--spinning' : '')}
           onClick={() => load(true)}
           disabled={refreshing}
           aria-label="Refresh balances"
         >
           <RefreshIcon />
-          {refreshing ? 'Refreshing…' : 'Refresh'}
+          {refreshing ? 'Refreshing\u2026' : 'Refresh'}
         </button>
       </div>
 
-      {/* ── Recent transactions ── */}
+      {/* Recent transactions */}
       <div className="wl-section">
         <div className="wl-section__header">
           <h2 className="wl-section__title">Recent activity</h2>
@@ -226,7 +228,6 @@ function TxnRow({ txn }) {
   const isOnChain  = txn.tx_hash != null;
   const amountSign = isCredit ? '+' : '-';
 
-  // Amount: prefer amount_usd, fall back to amount_eth/amount wei conversion
   const displayAmount = txn.amount_usd != null
     ? fmtUSD(txn.amount_usd)
     : txn.amount != null
@@ -235,20 +236,25 @@ function TxnRow({ txn }) {
 
   const label = txn.counterparty_username || txn.to_address
     ? (isCredit
-        ? `From ${txn.counterparty_username || truncateAddress(txn.from_address)}`
-        : `To ${txn.counterparty_username || truncateAddress(txn.to_address)}`)
+        ? ('From ' + (txn.counterparty_username || truncateAddress(txn.from_address)))
+        : ('To '   + (txn.counterparty_username || truncateAddress(txn.to_address))))
     : txn.description || (isOnChain ? 'On-chain transfer' : 'Internal transfer');
 
   return (
     <li className="wl-txn-row">
-      <div className={`wl-txn-row__icon ${isCredit ? 'wl-txn-row__icon--credit' : 'wl-txn-row__icon--debit'}`}>
-        {isCredit ? '↓' : '↑'}
+      <div className={'wl-txn-row__icon ' + (isCredit ? 'wl-txn-row__icon--credit' : 'wl-txn-row__icon--debit')}>
+        {isCredit ? '\u2193' : '\u2191'}
       </div>
       <div className="wl-txn-row__info">
         <span className="wl-txn-row__label">{label}</span>
         <span className="wl-txn-row__meta">
           {isOnChain ? (
-            <a href={`https://etherscan.io/tx/${txn.tx_hash}`} target="_blank" rel="noopener noreferrer" className="wl-txn-row__hash">
+            <a
+              href={'https://etherscan.io/tx/' + txn.tx_hash}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="wl-txn-row__hash"
+            >
               {truncateAddress(txn.tx_hash)} <ExternalIcon />
             </a>
           ) : (
@@ -262,7 +268,7 @@ function TxnRow({ txn }) {
         </span>
       </div>
       {displayAmount != null && (
-        <span className={`wl-txn-row__amount ${isCredit ? 'wl-txn-row__amount--credit' : 'wl-txn-row__amount--debit'}`}>
+        <span className={'wl-txn-row__amount ' + (isCredit ? 'wl-txn-row__amount--credit' : 'wl-txn-row__amount--debit')}>
           {amountSign}{displayAmount}
         </span>
       )}
