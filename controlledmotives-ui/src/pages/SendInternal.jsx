@@ -8,6 +8,7 @@ const ArrowLeftIcon = () => (
     <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
   </svg>
 );
+
 const SearchIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
@@ -25,17 +26,14 @@ function fmtUSD(amount) {
 }
 
 export default function SendInternal() {
-  const [balance,    setBalance]    = useState(null);   // usd_balance string
-  const [ethPrice,   setEthPrice]   = useState(null);   // eth_price_usd for secondary display
-
+  const [balance,    setBalance]    = useState(null);
+  const [ethPrice,   setEthPrice]   = useState(null);
   const [query,      setQuery]      = useState('');
   const [results,    setResults]    = useState([]);
   const [searching,  setSearching]  = useState(false);
   const [recipient,  setRecipient]  = useState(null);
-
-  const [amount,     setAmount]     = useState('');     // USD string
+  const [amount,     setAmount]     = useState('');
   const [note,       setNote]       = useState('');
-
   const [step,       setStep]       = useState('form');
   const [submitting, setSubmitting] = useState(false);
   const [error,      setError]      = useState('');
@@ -44,11 +42,9 @@ export default function SendInternal() {
   const searchTimer = useRef(null);
   const navigate    = useNavigate();
 
-  /* ── Auth + wallet load ── */
   useEffect(() => {
     const token = localStorage.getItem('access_token');
     if (!token) { navigate('/login'); return; }
-
     api.getWallet()
       .then(d => {
         setBalance(d?.usd_balance ?? null);
@@ -61,25 +57,22 @@ export default function SendInternal() {
     return () => { if (searchTimer.current) clearTimeout(searchTimer.current); };
   }, []);
 
-  /* ── Helpers ── */
   const getInitials = (u) => (u || '??').slice(0, 2).toUpperCase();
   const getColor = (u) => {
-    const colors = ['#F5D6E8','#D6F5EE','#E8D6F5','#F5EED6','#D6E8F5'];
+    const colors = ['#F5D6E8', '#D6F5EE', '#E8D6F5', '#F5EED6', '#D6E8F5'];
     return colors[(u?.charCodeAt(0) ?? 0) % colors.length];
   };
 
-  /* ── User search ── */
   const handleQueryChange = (value) => {
     setQuery(value);
     setRecipient(null);
     if (searchTimer.current) clearTimeout(searchTimer.current);
     if (!value.trim()) { setResults([]); return; }
-
     searchTimer.current = setTimeout(async () => {
       try {
         setSearching(true);
         const response = await api.searchUsers(value);
-        setResults(response?.results?.users || []);
+        setResults(response?.results?.users || response?.users || []);
       } catch (err) {
         console.error(err);
         setResults([]);
@@ -96,18 +89,14 @@ export default function SendInternal() {
     setError('');
   };
 
-  /* ── Validation ── */
   const validate = () => {
     if (!recipient) return 'Please select a recipient.';
-
     const amt = parseFloat(amount);
     if (!amount || isNaN(amt) || amt <= 0) return 'Enter a valid amount.';
     if (balance != null && amt > parseFloat(balance)) return 'Insufficient balance.';
-
     return '';
   };
 
-  /* ── Review ── */
   const handleReview = () => {
     const err = validate();
     if (err) { setError(err); return; }
@@ -115,14 +104,13 @@ export default function SendInternal() {
     setStep('confirm');
   };
 
-  /* ── Confirm send ── */
   const handleConfirm = async () => {
     setSubmitting(true);
     setError('');
     try {
       const result = await api.sendInternal({
         to_username: recipient.username,
-        amount_usd:  parseFloat(amount),   // ← backend expects amount_usd
+        amount_usd:  parseFloat(amount),
         note:        note || undefined,
       });
       setTxResult(result);
@@ -136,21 +124,21 @@ export default function SendInternal() {
     }
   };
 
-  /* ── Reset ── */
   const reset = () => {
-    setQuery(''); setRecipient(null);
-    setAmount(''); setNote('');
-    setStep('form'); setTxResult(null); setError('');
+    setQuery('');
+    setRecipient(null);
+    setAmount('');
+    setNote('');
+    setStep('form');
+    setTxResult(null);
+    setError('');
   };
 
-  /* ── ETH equivalent label (informational only) ── */
   const ethEquivLabel = amount && ethPrice && !isNaN(parseFloat(amount))
-    ? `≈ ${(parseFloat(amount) / parseFloat(ethPrice)).toFixed(6)} ETH`
+    ? ('≈ ' + (parseFloat(amount) / parseFloat(ethPrice)).toFixed(6) + ' ETH')
     : null;
 
-  /* ════════════════════════════════════════════
-     Success screen
-  ════════════════════════════════════════════ */
+  /* ── Success ── */
   if (step === 'success') {
     return (
       <div className="wl-page wl-page--centered">
@@ -159,7 +147,7 @@ export default function SendInternal() {
           <h2 className="wl-success__title">Sent!</h2>
           <p className="wl-success__body">
             <strong>{fmtUSD(amount)}</strong> sent to{' '}
-            <strong>@{recipient?.username}</strong> instantly.
+            <strong>{'@' + recipient?.username}</strong> instantly.
           </p>
           <p className="wl-success__sub">No fees — internal transfer.</p>
           <div className="wl-success__actions">
@@ -171,9 +159,7 @@ export default function SendInternal() {
     );
   }
 
-  /* ════════════════════════════════════════════
-     Confirm screen
-  ════════════════════════════════════════════ */
+  /* ── Confirm ── */
   if (step === 'confirm') {
     return (
       <div className="wl-page">
@@ -187,7 +173,7 @@ export default function SendInternal() {
         <div className="wl-confirm-card">
           <div className="wl-confirm-row">
             <span className="wl-confirm-row__label">To</span>
-            <span className="wl-confirm-row__value">@{recipient?.username}</span>
+            <span className="wl-confirm-row__value">{'@' + recipient?.username}</span>
           </div>
 
           <div className="wl-confirm-row wl-confirm-row--large">
@@ -227,9 +213,7 @@ export default function SendInternal() {
     );
   }
 
-  /* ════════════════════════════════════════════
-     Form screen
-  ════════════════════════════════════════════ */
+  /* ── Form ── */
   return (
     <div className="wl-page">
       <div className="wl-nav">
@@ -248,72 +232,88 @@ export default function SendInternal() {
 
       <div className="wl-form">
 
-    {/* Recipient */}
-    <div className="wl-field" style={{ position: 'relative' }}>
-      <label className="wl-field__label" htmlFor="recipient-search">Recipient</label>
-      <div className="wl-search-wrap">
-        <span className="wl-search-wrap__icon"><SearchIcon /></span>
-        <input
-          id="recipient-search"
-          className="wl-input wl-input--search"
-          type="text"
-          placeholder="Search by username…"
-          value={query}
-          onChange={(e) => handleQueryChange(e.target.value)}
-          autoComplete="off"
-        />
-        {searching && <span className="wl-search-wrap__spinner" />}
-      </div>
+        {/* ── Recipient ── */}
+        <div className="wl-field" style={{ position: 'relative' }}>
+          <label className="wl-field__label" htmlFor="recipient-search">Recipient</label>
 
-      {results.length > 0 && !recipient && (
-        <ul className="wl-user-dropdown">
-          {results.map((u) => (
-            <li key={u.id || u.username}>
-              <button type="button" className="wl-user-option" onClick={() => selectRecipient(u)}>
-                {u.profile_picture ? (
-                  <img src={u.profile_picture} alt={u.username} className="wl-user-option__avatar" />
-                ) : (
-                  <div
-                    className="wl-user-option__avatar wl-user-option__avatar--placeholder"
-                    style={{ backgroundColor: getColor(u.username) }}
+          <div className="wl-search-wrap">
+            <span className="wl-search-wrap__icon"><SearchIcon /></span>
+            <input
+              id="recipient-search"
+              className="wl-input wl-input--search"
+              type="text"
+              placeholder="Search by username…"
+              value={query}
+              onChange={(e) => handleQueryChange(e.target.value)}
+              autoComplete="off"
+            />
+            {searching && <span className="wl-search-wrap__spinner" />}
+          </div>
+
+          {results.length > 0 && !recipient && (
+            <ul className="wl-user-dropdown">
+              {results.map((u) => (
+                <li key={u.id || u.username}>
+                  <button
+                    type="button"
+                    className="wl-user-option"
+                    onClick={() => selectRecipient(u)}
                   >
-                    {getInitials(u.username)}
-                  </div>
-                )}
-                <div className="wl-user-option__meta">
-                  <span className="wl-user-option__name">@{u.username}</span>
-                  {u.display_name && (
-                    <span className="wl-user-option__display">{u.display_name}</span>
-                  )}
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+                    {u.profile_picture ? (
+                      <img
+                        src={u.profile_picture}
+                        alt={u.username}
+                        className="wl-user-option__avatar"
+                      />
+                    ) : (
+                      <div
+                        className="wl-user-option__avatar wl-user-option__avatar--placeholder"
+                        style={{ backgroundColor: getColor(u.username) }}
+                      >
+                        {getInitials(u.username)}
+                      </div>
+                    )}
+                    <div className="wl-user-option__meta">
+                      <span className="wl-user-option__name">{'@' + u.username}</span>
+                      {u.display_name && (
+                        <span className="wl-user-option__display">{u.display_name}</span>
+                      )}
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
-      {recipient && (
-        <div className="wl-selected-user">
-          {recipient.profile_picture ? (
-            <img src={recipient.profile_picture} alt={recipient.username} className="wl-user-option__avatar" />
-          ) : (
-            <div
-              className="wl-user-option__avatar wl-user-option__avatar--placeholder"
-              style={{ backgroundColor: getColor(recipient.username) }}
-            >
-              {getInitials(recipient.username)}
+          {recipient && (
+            <div className="wl-selected-user">
+              {recipient.profile_picture ? (
+                <img
+                  src={recipient.profile_picture}
+                  alt={recipient.username}
+                  className="wl-user-option__avatar"
+                />
+              ) : (
+                <div
+                  className="wl-user-option__avatar wl-user-option__avatar--placeholder"
+                  style={{ backgroundColor: getColor(recipient.username) }}
+                >
+                  {getInitials(recipient.username)}
+                </div>
+              )}
+              <span className="wl-user-option__name">{'@' + recipient.username}</span>
+              <button
+                type="button"
+                className="wl-selected-user__clear"
+                onClick={() => { setRecipient(null); setQuery(''); }}
+              >
+                ✕
+              </button>
             </div>
           )}
-          <span className="wl-user-option__name">@{recipient.username}</span>
-          <button type="button" className="wl-selected-user__clear"
-            onClick={() => { setRecipient(null); setQuery(''); }}>
-            ✕
-          </button>
         </div>
-      )}
-    </div>
 
-        {/* Amount — USD */}
+        {/* ── Amount ── */}
         <div className="wl-field">
           <label className="wl-field__label" htmlFor="amount">Amount (USD)</label>
           <div className="wl-amount-wrap">
@@ -328,19 +328,21 @@ export default function SendInternal() {
               onChange={(e) => { setAmount(e.target.value); setError(''); }}
             />
             {balance != null && (
-              <button type="button" className="wl-amount-max"
-                onClick={() => setAmount(parseFloat(balance).toFixed(2))}>
+              <button
+                type="button"
+                className="wl-amount-max"
+                onClick={() => setAmount(parseFloat(balance).toFixed(2))}
+              >
                 Max
               </button>
             )}
           </div>
-          {/* ETH equivalent hint */}
           {ethEquivLabel && (
             <span className="wl-field__hint">{ethEquivLabel}</span>
           )}
         </div>
 
-        {/* Note */}
+        {/* ── Note ── */}
         <div className="wl-field">
           <label className="wl-field__label" htmlFor="note">
             Note <span className="wl-field__optional">(optional)</span>
@@ -361,6 +363,7 @@ export default function SendInternal() {
         <button className="wl-submit-btn" onClick={handleReview}>
           Review transfer
         </button>
+
       </div>
     </div>
   );
