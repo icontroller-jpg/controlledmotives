@@ -13,4 +13,15 @@ urlpatterns = [
     path("transfer/", views.wallet_transfer,          name="wallet-transfer"),
     path("send/",     views.wallet_send_onchain,      name="wallet-send-onchain"),
     path("history/",  views.wallet_history,           name="wallet-history"),
+    path(
+        "quote/",
+        views.get_swap_quote,
+        name="wallet_quote",
+    ),
+
+    path(
+        "swap/",
+        views.execute_swap,
+        name="wallet_swap",
+    ),
 ]

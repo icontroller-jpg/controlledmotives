@@ -12,7 +12,7 @@ from django.db import models
 from django.conf import settings
 from django.utils import timezone
 from django.db import transaction as db_transaction
-
+from decimal import Decimal
 
 # --------------------------------------------------------------------------- #
 #  BlockchainWallet                                                            #
@@ -238,7 +238,7 @@ def transfer_internal(
 
 
 
-# wallet/models.py
+
 
 from django.utils import timezone
 from datetime import timedelta
@@ -272,3 +272,162 @@ class WithdrawalOTP(models.Model):
     @staticmethod
     def generate_code():
         return f"{random.randint(100000, 999999)}"
+
+
+class AssetBalance(models.Model):
+    """
+    Multi-asset internal balance ledger.
+
+    Examples:
+        ETH
+        USDT
+        BTC
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="asset_balances",
+    )
+
+    asset = models.CharField(
+        max_length=10,
+    )
+
+    balance = models.DecimalField(
+        max_digits=30,
+        decimal_places=18,
+        default=0,
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True,
+    )
+
+    class Meta:
+        unique_together = ("user", "asset")
+
+    def __str__(self):
+        return f"{self.user.username} {self.asset} {self.balance}"
+
+    # ------------------------------------------------------------ #
+    # Balance helpers
+    # ------------------------------------------------------------ #
+
+    def credit(self, amount):
+
+        amount = Decimal(amount)
+
+        self.balance += amount
+
+        self.save(
+            update_fields=[
+                "balance",
+                "updated_at",
+            ]
+        )
+
+    def debit(self, amount):
+
+        amount = Decimal(amount)
+
+        if self.balance < amount:
+            raise ValueError(
+                f"Insufficient {self.asset} balance."
+            )
+
+        self.balance -= amount
+
+        self.save(
+            update_fields=[
+                "balance",
+                "updated_at",
+            ]
+        )
+
+def get_or_create_balance(user, asset):
+    balance, _ = AssetBalance.objects.get_or_create(
+        user=user,
+        asset=asset,
+    )
+
+    return balance
+
+
+class PlatformTreasury(models.Model):
+
+    asset = models.CharField(
+        max_length=10,
+        unique=True,
+    )
+
+    balance = models.DecimalField(
+        max_digits=30,
+        decimal_places=18,
+        default=0,
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True,
+    )
+
+
+class SwapTransaction(models.Model):
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="swap_transactions",
+    )
+
+    from_asset = models.CharField(
+        max_length=10,
+    )
+
+    to_asset = models.CharField(
+        max_length=10,
+    )
+
+    amount_in = models.DecimalField(
+        max_digits=30,
+        decimal_places=18,
+    )
+
+    amount_out = models.DecimalField(
+        max_digits=30,
+        decimal_places=18,
+    )
+
+    market_price = models.DecimalField(
+        max_digits=30,
+        decimal_places=8,
+    )
+
+    executed_price = models.DecimalField(
+        max_digits=30,
+        decimal_places=8,
+    )
+
+    spread_percent = models.DecimalField(
+        max_digits=10,
+        decimal_places=4,
+    )
+
+    spread_profit = models.DecimalField(
+        max_digits=30,
+        decimal_places=18,
+        default=0,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"{self.user.username} "
+            f"{self.from_asset}->{self.to_asset}"
+        )

@@ -18,7 +18,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction as db_transaction
 
-
+from .binance import get_quote
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
@@ -36,6 +36,9 @@ from .models import (
     WalletTransaction,
     transfer_internal,
 )
+from .models import AssetBalance, get_or_create_balance
+from .binance import get_quote, get_market_price
+
 from .crypto import encrypt_key, decrypt_key
 from .serializers import WalletTransactionSerializer
 
@@ -461,4 +464,122 @@ def request_withdrawal_otp(request):
     return Response({
         "success": True,
         "message": "Verification code sent.",
+    })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def get_swap_quote(request):
+
+    symbol = request.GET.get(
+        "symbol",
+        "ETHUSDT",
+    )
+
+    side = request.GET.get(
+        "side",
+        "buy",
+    )
+
+    try:
+        quote = get_quote(
+            symbol=symbol,
+            side=side,
+            spread_percent=1.5,
+        )
+
+        return Response({
+            "success": True,
+            "quote": quote,
+        })
+
+    except Exception as e:
+
+        return Response(
+            {"error": str(e)},
+            status=500,
+        )
+
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def execute_swap(request):
+
+    from_asset = request.data.get("from_asset")
+    to_asset = request.data.get("to_asset")
+    amount = request.data.get("amount")
+
+    if not from_asset or not to_asset:
+        return Response(
+            {"error": "Missing assets"},
+            status=400,
+        )
+
+    try:
+        amount = Decimal(str(amount))
+
+        if amount <= 0:
+            raise ValueError
+
+    except Exception:
+        return Response(
+            {"error": "Invalid amount"},
+            status=400,
+        )
+
+    pair = f"{to_asset}{from_asset}"
+
+    try:
+        market_price = get_market_price(pair)
+
+    except Exception as e:
+        return Response(
+            {"error": f"Price fetch failed: {str(e)}"},
+            status=500,
+        )
+
+    spread_percent = Decimal("1.5")
+    spread_multiplier = spread_percent / Decimal("100")
+
+    effective_price = Decimal(
+        str(market_price)
+    ) * (
+          Decimal("1") + spread_multiplier
+  )
+
+    received_amount = amount / effective_price
+
+    try:
+
+        with db_transaction.atomic():
+
+            from_balance = get_or_create_balance(
+                request.user,
+                from_asset,
+            )
+
+            to_balance = get_or_create_balance(
+                request.user,
+                to_asset,
+            )
+
+            from_balance.debit(amount)
+
+            to_balance.credit(received_amount)
+
+    except ValueError as e:
+
+        return Response(
+            {"error": str(e)},
+            status=400,
+        )
+
+    return Response({
+        "success": True,
+        "from_asset": from_asset,
+        "to_asset": to_asset,
+        "spent": str(amount),
+        "received": str(round(received_amount, 8)),
+        "price": str(round(effective_price, 2)),
     })
