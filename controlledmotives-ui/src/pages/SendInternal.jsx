@@ -161,6 +161,7 @@ export default function WalletDashboard() {
               {wallet?.address && (
                 <a
                   href={'https://etherscan.io/address/' + wallet.address}
+
                   target="_blank"
                   rel="noopener noreferrer"
                   className="wl-etherscan-link"
