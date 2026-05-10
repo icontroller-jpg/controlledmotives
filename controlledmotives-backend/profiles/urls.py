@@ -209,7 +209,6 @@ urlpatterns = [
     path('api/webhooks/moonpay/', views.moonpay_webhook,      name='moonpay_webhook'),
 
     # ── Wallet / Ethereum ──────────────────────────────────────────────────
-    path('api/wallet/',                  views.wallet_page,            name='wallet_page'),
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
     path('api/save-wallet/',             views.save_wallet,            name='save_wallet'),
     path('api/send-eth/',                views.send_eth_view,          name='send_eth'),

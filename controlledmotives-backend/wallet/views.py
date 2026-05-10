@@ -64,22 +64,28 @@ def _get_w3() -> Web3:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def wallet_info(request):
-    """
-    Returns the user's custodial wallet address and internal ledger balance.
-    Never returns the private key.
-    """
     try:
         wallet = BlockchainWallet.objects.get(user=request.user)
     except BlockchainWallet.DoesNotExist:
-        # Auto-create if somehow missed at signup
         wallet = _create_wallet_for_user(request.user)
 
-    balance, _ = WalletBalance.objects.get_or_create(user=request.user)
+    # Primary: USD balance
+    usd_balance = get_or_create_balance(request.user, "USD")
+
+    # Secondary: ETH internal ledger
+    eth_balance, _ = WalletBalance.objects.get_or_create(user=request.user)
+
+    # Live ETH price for display conversion
+    try:
+        eth_price = get_market_price("ETHUSDT")
+    except Exception:
+        eth_price = None
 
     return Response({
-        "address":     wallet.address,
-        "balance_eth": round(balance.balance_eth, 8),
-        "balance_wei": balance.balance_wei,
+        "address": wallet.address,
+        "usd_balance": str(usd_balance.balance),  # "$42.00"
+        "eth_balance": eth_balance.balance_eth,  # secondary
+        "eth_price_usd": eth_price,  # for frontend conversion
     })
 
 
@@ -121,22 +127,16 @@ def wallet_balance_onchain(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def wallet_transfer(request):
-    """
-    Instant internal transfer between two users.
-    No gas. No blockchain. Pure DB ledger update.
+    to_username   = request.data.get("to_username", "").strip()
+    amount_usd    = request.data.get("amount_usd")   # ← USD now
+    note          = request.data.get("note", "")
 
-    Body:
-        to_username : str   — recipient's username
-        amount_eth  : str   — amount in ETH (e.g. "0.05")
-        note        : str   — optional memo
-    """
-    to_username = request.data.get("to_username", "").strip()
-    amount_eth_raw = request.data.get("amount_eth", "")
-    note = request.data.get("note", "")
-
-    # Validate recipient
-    if not to_username:
-        return Response({"error": "to_username is required."}, status=400)
+    try:
+        amount_usd = Decimal(str(amount_usd))
+        if amount_usd <= 0:
+            raise ValueError
+    except Exception:
+        return Response({"error": "Invalid amount."}, status=400)
 
     try:
         recipient = User.objects.get(username=to_username)
@@ -144,39 +144,19 @@ def wallet_transfer(request):
         return Response({"error": "Recipient not found."}, status=404)
 
     if recipient == request.user:
-        return Response({"error": "Cannot transfer to yourself."}, status=400)
+        return Response({"error": "Cannot send to yourself."}, status=400)
 
-    # Validate amount
-    try:
-        amount_eth = Decimal(str(amount_eth_raw))
-        if amount_eth <= 0:
-            raise ValueError
-    except Exception:
-        return Response({"error": "Invalid amount. Must be a positive number."}, status=400)
-
-    # Convert to wei (safe integer math)
-    amount_wei = int(amount_eth * Decimal("1000000000000000000"))  # 10^18
-
-    # Execute atomic transfer
-    try:
-        tx = transfer_internal(
-            from_user=request.user,
-            to_user=recipient,
-            amount_wei=amount_wei,
-            note=note,
-        )
-    except ValueError as e:
-        return Response({"error": str(e)}, status=400)
+    with db_transaction.atomic():
+        sender_bal    = get_or_create_balance(request.user, "USD")
+        receiver_bal  = get_or_create_balance(recipient, "USD")
+        sender_bal.debit(amount_usd)      # raises ValueError if broke
+        receiver_bal.credit(amount_usd)
 
     return Response({
-        "success":    True,
-        "tx_id":      tx.id,
-        "from":       request.user.username,
-        "to":         recipient.username,
-        "amount_eth": float(amount_eth),
-        "status":     tx.status,
+        "success":     True,
+        "to":          recipient.username,
+        "amount_usd":  str(amount_usd),
     })
-
 
 
 # --------------------------------------------------------------------------- #
