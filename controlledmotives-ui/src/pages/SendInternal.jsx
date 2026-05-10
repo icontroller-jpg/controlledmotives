@@ -1,22 +1,42 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import './Wallet.css';
 
-const ArrowLeftIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="19" y1="12" x2="5" y2="12" /><polyline points="12 19 5 12 12 5" />
+const CopyIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
+  </svg>
+);
+const SendIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+  </svg>
+);
+const HistoryIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="12 8 12 12 14 14"/><path d="M3.05 11a9 9 0 1 0 .5-4.5"/>
+    <polyline points="3 3 3 7 7 7"/>
+  </svg>
+);
+const ExternalIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+  </svg>
+);
+const RefreshIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
   </svg>
 );
 
-const SearchIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-  </svg>
-);
+function truncateAddress(addr) {
+  if (!addr) return '';
+  return addr.slice(0, 6) + '\u2026' + addr.slice(-4);
+}
 
 function fmtUSD(amount) {
-  if (amount == null) return '—';
+  if (amount == null) return '\u2014';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -25,346 +45,232 @@ function fmtUSD(amount) {
   }).format(parseFloat(amount));
 }
 
-export default function SendInternal() {
-  const [balance,    setBalance]    = useState(null);
-  const [ethPrice,   setEthPrice]   = useState(null);
-  const [query,      setQuery]      = useState('');
-  const [results,    setResults]    = useState([]);
-  const [searching,  setSearching]  = useState(false);
-  const [recipient,  setRecipient]  = useState(null);
-  const [amount,     setAmount]     = useState('');
-  const [note,       setNote]       = useState('');
-  const [step,       setStep]       = useState('form');
-  const [submitting, setSubmitting] = useState(false);
-  const [error,      setError]      = useState('');
-  const [txResult,   setTxResult]   = useState(null);
+function ethEquiv(usdAmount, ethPriceUsd) {
+  if (usdAmount == null || !ethPriceUsd) return null;
+  return (parseFloat(usdAmount) / parseFloat(ethPriceUsd)).toFixed(6);
+}
 
-  const searchTimer = useRef(null);
-  const navigate    = useNavigate();
+export default function WalletDashboard() {
+  const [wallet,     setWallet]     = useState(null);
+  const [onChain,    setOnChain]    = useState(null);
+  const [recentTxns, setRecentTxns] = useState([]);
+  const [loading,    setLoading]    = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [copied,     setCopied]     = useState(false);
+  const navigate = useNavigate();
+
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const [walletData, txnData] = await Promise.allSettled([
+        api.getWallet(),
+        api.getTransactions({ limit: 5 }),
+      ]);
+
+      if (walletData.status === 'fulfilled') {
+        setWallet(walletData.value);
+        api.getOnChainBalance()
+          .then(d => setOnChain(d))
+          .catch(() => setOnChain(null));
+      }
+
+      if (txnData.status === 'fulfilled') {
+        const raw = txnData.value;
+        setRecentTxns(Array.isArray(raw) ? raw : (raw?.results || []));
+      }
+    } catch (err) {
+      if (err?.message?.includes('401')) {
+        localStorage.removeItem('access_token');
+        navigate('/login');
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [navigate]);
 
   useEffect(() => {
     const token = localStorage.getItem('access_token');
     if (!token) { navigate('/login'); return; }
-    api.getWallet()
-      .then(d => {
-        setBalance(d?.usd_balance ?? null);
-        setEthPrice(d?.eth_price_usd ?? null);
-      })
-      .catch(console.error);
-  }, [navigate]);
+    load();
+  }, [load, navigate]);
 
-  useEffect(() => {
-    return () => { if (searchTimer.current) clearTimeout(searchTimer.current); };
-  }, []);
-
-  const getInitials = (u) => (u || '??').slice(0, 2).toUpperCase();
-  const getColor = (u) => {
-    const colors = ['#F5D6E8', '#D6F5EE', '#E8D6F5', '#F5EED6', '#D6E8F5'];
-    return colors[(u?.charCodeAt(0) ?? 0) % colors.length];
-  };
-
-  const handleQueryChange = (value) => {
-    setQuery(value);
-    setRecipient(null);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (!value.trim()) { setResults([]); return; }
-    searchTimer.current = setTimeout(async () => {
-      try {
-        setSearching(true);
-        const response = await api.searchUsers(value);
-        setResults(response?.results?.users || response?.users || []);
-      } catch (err) {
-        console.error(err);
-        setResults([]);
-      } finally {
-        setSearching(false);
-      }
-    }, 300);
-  };
-
-  const selectRecipient = (user) => {
-    setRecipient(user);
-    setQuery(user.username);
-    setResults([]);
-    setError('');
-  };
-
-  const validate = () => {
-    if (!recipient) return 'Please select a recipient.';
-    const amt = parseFloat(amount);
-    if (!amount || isNaN(amt) || amt <= 0) return 'Enter a valid amount.';
-    if (balance != null && amt > parseFloat(balance)) return 'Insufficient balance.';
-    return '';
-  };
-
-  const handleReview = () => {
-    const err = validate();
-    if (err) { setError(err); return; }
-    setError('');
-    setStep('confirm');
-  };
-
-  const handleConfirm = async () => {
-    setSubmitting(true);
-    setError('');
+  const copyAddress = async () => {
+    if (!wallet?.address) return;
     try {
-      const result = await api.sendInternal({
-        to_username: recipient.username,
-        amount_usd:  parseFloat(amount),
-        note:        note || undefined,
-      });
-      setTxResult(result);
-      setStep('success');
-    } catch (err) {
-      console.error(err);
-      setError(err?.message || 'Transfer failed. Please try again.');
-      setStep('form');
-    } finally {
-      setSubmitting(false);
-    }
+      await navigator.clipboard.writeText(wallet.address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
   };
 
-  const reset = () => {
-    setQuery('');
-    setRecipient(null);
-    setAmount('');
-    setNote('');
-    setStep('form');
-    setTxResult(null);
-    setError('');
-  };
+  if (loading) return (
+    <div className="wl-page">
+      <div className="wl-skel-balance" />
+      <div className="wl-skel-actions" />
+      <div className="wl-skel-list" />
+    </div>
+  );
 
-  const ethEquivLabel = amount && ethPrice && !isNaN(parseFloat(amount))
-    ? ('≈ ' + (parseFloat(amount) / parseFloat(ethPrice)).toFixed(6) + ' ETH')
+  const ethEquivInternal = ethEquiv(wallet?.usd_balance, wallet?.eth_price_usd);
+  const ethEquivOnchain  = onChain?.balance_eth != null && wallet?.eth_price_usd
+    ? fmtUSD(parseFloat(onChain.balance_eth) * parseFloat(wallet.eth_price_usd))
     : null;
 
-  /* ── Success ── */
-  if (step === 'success') {
-    return (
-      <div className="wl-page wl-page--centered">
-        <div className="wl-success">
-          <div className="wl-success__icon">✓</div>
-          <h2 className="wl-success__title">Sent!</h2>
-          <p className="wl-success__body">
-            <strong>{fmtUSD(amount)}</strong> sent to{' '}
-            <strong>{'@' + recipient?.username}</strong> instantly.
-          </p>
-          <p className="wl-success__sub">No fees — internal transfer.</p>
-          <div className="wl-success__actions">
-            <button className="wl-submit-btn" onClick={reset}>Send again</button>
-            <Link to="/wallet" className="ig-btn ig-btn--secondary">Back to wallet</Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  return (
+    <div className="wl-page">
 
-  /* ── Confirm ── */
-  if (step === 'confirm') {
-    return (
-      <div className="wl-page">
-        <div className="wl-nav">
-          <button className="wl-nav__back" onClick={() => setStep('form')}>
-            <ArrowLeftIcon />
+      {/* Balance header */}
+      <div className="wl-hero">
+        <div className="wl-hero__label">Your wallet</div>
+
+        {wallet?.address && (
+          <button className="wl-address" onClick={copyAddress} title="Copy full address">
+            <span className="wl-address__text">{truncateAddress(wallet.address)}</span>
+            <span className={'wl-address__icon' + (copied ? ' wl-address__icon--copied' : '')}>
+              {copied ? '\u2713' : <CopyIcon />}
+            </span>
           </button>
-          <h1 className="wl-nav__title">Confirm transfer</h1>
-        </div>
+        )}
 
-        <div className="wl-confirm-card">
-          <div className="wl-confirm-row">
-            <span className="wl-confirm-row__label">To</span>
-            <span className="wl-confirm-row__value">{'@' + recipient?.username}</span>
+        <div className="wl-balances">
+
+          {/* Internal — USD primary */}
+          <div className="wl-balance-card wl-balance-card--internal">
+            <span className="wl-balance-card__label">Internal balance</span>
+            <span className="wl-balance-card__amount">
+              {wallet?.usd_balance != null ? fmtUSD(wallet.usd_balance) : '\u2014'}
+            </span>
+            <span className="wl-balance-card__sublabel">
+              {ethEquivInternal != null ? ('\u2248 ' + ethEquivInternal + ' ETH \u00b7 ') : ''}
+              Instant &middot; no gas
+            </span>
           </div>
 
-          <div className="wl-confirm-row wl-confirm-row--large">
-            <span className="wl-confirm-row__label">Amount</span>
-            <span className="wl-confirm-row__value">
-              {fmtUSD(amount)}
-              {ethEquivLabel && (
-                <span className="wl-confirm-row__sub">{ethEquivLabel}</span>
+          {/* On-chain — ETH primary */}
+          <div className="wl-balance-card wl-balance-card--onchain">
+            <span className="wl-balance-card__label">On-chain balance</span>
+            <span className="wl-balance-card__amount">
+              {onChain?.balance_eth != null
+                ? (parseFloat(onChain.balance_eth).toFixed(6) + ' ETH')
+                : <span className="wl-balance-card__fetching">Fetching&hellip;</span>}
+            </span>
+            <span className="wl-balance-card__sublabel">
+              {ethEquivOnchain != null ? ('\u2248 ' + ethEquivOnchain + ' \u00b7 ') : ''}
+              Live &middot; Ethereum mainnet
+              {wallet?.address && (
+                <a
+                  href={'https://etherscan.io/address/' + wallet.address}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="wl-etherscan-link"
+                  onClick={e => e.stopPropagation()}
+                >
+                  <ExternalIcon />
+                </a>
               )}
             </span>
           </div>
 
-          {note && (
-            <div className="wl-confirm-row">
-              <span className="wl-confirm-row__label">Note</span>
-              <span className="wl-confirm-row__value">{note}</span>
-            </div>
-          )}
-
-          <div className="wl-confirm-row">
-            <span className="wl-confirm-row__label">Fee</span>
-            <span className="wl-confirm-row__value wl-confirm-row__value--green">Free</span>
-          </div>
-
-          <div className="wl-confirm-row">
-            <span className="wl-confirm-row__label">Speed</span>
-            <span className="wl-confirm-row__value">Instant</span>
-          </div>
         </div>
-
-        {error && <p className="wl-error">{error}</p>}
-
-        <button className="wl-submit-btn" onClick={handleConfirm} disabled={submitting}>
-          {submitting ? 'Sending…' : 'Confirm & send'}
-        </button>
-      </div>
-    );
-  }
-
-  /* ── Form ── */
-  return (
-    <div className="wl-page">
-      <div className="wl-nav">
-        <button className="wl-nav__back" onClick={() => navigate('/wallet')}>
-          <ArrowLeftIcon />
-        </button>
-        <h1 className="wl-nav__title">Send to user</h1>
       </div>
 
-      {balance != null && (
-        <p className="wl-available">
-          Available: <strong>{fmtUSD(balance)}</strong>
-          <span className="wl-available__badge">internal</span>
-        </p>
-      )}
-
-      <div className="wl-form">
-
-        {/* ── Recipient ── */}
-        <div className="wl-field" style={{ position: 'relative' }}>
-          <label className="wl-field__label" htmlFor="recipient-search">Recipient</label>
-
-          <div className="wl-search-wrap">
-            <span className="wl-search-wrap__icon"><SearchIcon /></span>
-            <input
-              id="recipient-search"
-              className="wl-input wl-input--search"
-              type="text"
-              placeholder="Search by username…"
-              value={query}
-              onChange={(e) => handleQueryChange(e.target.value)}
-              autoComplete="off"
-            />
-            {searching && <span className="wl-search-wrap__spinner" />}
-          </div>
-
-          {results.length > 0 && !recipient && (
-            <ul className="wl-user-dropdown">
-              {results.map((u) => (
-                <li key={u.id || u.username}>
-                  <button
-                    type="button"
-                    className="wl-user-option"
-                    onClick={() => selectRecipient(u)}
-                  >
-                    {u.profile_picture ? (
-                      <img
-                        src={u.profile_picture}
-                        alt={u.username}
-                        className="wl-user-option__avatar"
-                      />
-                    ) : (
-                      <div
-                        className="wl-user-option__avatar wl-user-option__avatar--placeholder"
-                        style={{ backgroundColor: getColor(u.username) }}
-                      >
-                        {getInitials(u.username)}
-                      </div>
-                    )}
-                    <div className="wl-user-option__meta">
-                      <span className="wl-user-option__name">{'@' + u.username}</span>
-                      {u.display_name && (
-                        <span className="wl-user-option__display">{u.display_name}</span>
-                      )}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {recipient && (
-            <div className="wl-selected-user">
-              {recipient.profile_picture ? (
-                <img
-                  src={recipient.profile_picture}
-                  alt={recipient.username}
-                  className="wl-user-option__avatar"
-                />
-              ) : (
-                <div
-                  className="wl-user-option__avatar wl-user-option__avatar--placeholder"
-                  style={{ backgroundColor: getColor(recipient.username) }}
-                >
-                  {getInitials(recipient.username)}
-                </div>
-              )}
-              <span className="wl-user-option__name">{'@' + recipient.username}</span>
-              <button
-                type="button"
-                className="wl-selected-user__clear"
-                onClick={() => { setRecipient(null); setQuery(''); }}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* ── Amount ── */}
-        <div className="wl-field">
-          <label className="wl-field__label" htmlFor="amount">Amount (USD)</label>
-          <div className="wl-amount-wrap">
-            <input
-              id="amount"
-              className="wl-input wl-input--amount"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              value={amount}
-              onChange={(e) => { setAmount(e.target.value); setError(''); }}
-            />
-            {balance != null && (
-              <button
-                type="button"
-                className="wl-amount-max"
-                onClick={() => setAmount(parseFloat(balance).toFixed(2))}
-              >
-                Max
-              </button>
-            )}
-          </div>
-          {ethEquivLabel && (
-            <span className="wl-field__hint">{ethEquivLabel}</span>
-          )}
-        </div>
-
-        {/* ── Note ── */}
-        <div className="wl-field">
-          <label className="wl-field__label" htmlFor="note">
-            Note <span className="wl-field__optional">(optional)</span>
-          </label>
-          <input
-            id="note"
-            className="wl-input"
-            type="text"
-            placeholder="What's this for?"
-            maxLength={100}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
-
-        {error && <p className="wl-error">{error}</p>}
-
-        <button className="wl-submit-btn" onClick={handleReview}>
-          Review transfer
+      {/* Quick actions */}
+      <div className="wl-actions">
+        <Link to="/wallet/send" className="wl-action-btn wl-action-btn--primary">
+          <SendIcon /> Send to user
+        </Link>
+        <Link to="/wallet/send-onchain" className="wl-action-btn wl-action-btn--secondary">
+          <SendIcon /> Send on-chain
+        </Link>
+        <Link to="/wallet/history" className="wl-action-btn wl-action-btn--ghost">
+          <HistoryIcon /> History
+        </Link>
+        <button
+          className={'wl-action-btn wl-action-btn--ghost' + (refreshing ? ' wl-action-btn--spinning' : '')}
+          onClick={() => load(true)}
+          disabled={refreshing}
+          aria-label="Refresh balances"
+        >
+          <RefreshIcon />
+          {refreshing ? 'Refreshing\u2026' : 'Refresh'}
         </button>
-
       </div>
+
+      {/* Recent transactions */}
+      <div className="wl-section">
+        <div className="wl-section__header">
+          <h2 className="wl-section__title">Recent activity</h2>
+          <Link to="/wallet/history" className="wl-section__link">See all</Link>
+        </div>
+
+        {recentTxns.length > 0 ? (
+          <ul className="wl-txn-list">
+            {recentTxns.map((txn, i) => (
+              <TxnRow key={txn.id || i} txn={txn} />
+            ))}
+          </ul>
+        ) : (
+          <div className="wl-empty">
+            <p>No transactions yet.</p>
+            <Link to="/wallet/send" className="ig-btn ig-btn--link">Make your first transfer</Link>
+          </div>
+        )}
+      </div>
+
     </div>
+  );
+}
+
+function TxnRow({ txn }) {
+  const isCredit   = txn.direction === 'credit' || txn.type === 'receive';
+  const isOnChain  = txn.tx_hash != null;
+  const amountSign = isCredit ? '+' : '-';
+
+  const displayAmount = txn.amount_usd != null
+    ? fmtUSD(txn.amount_usd)
+    : txn.amount != null
+      ? fmtUSD(txn.amount)
+      : null;
+
+  const label = txn.counterparty_username || txn.to_address
+    ? (isCredit
+        ? ('From ' + (txn.counterparty_username || truncateAddress(txn.from_address)))
+        : ('To '   + (txn.counterparty_username || truncateAddress(txn.to_address))))
+    : txn.description || (isOnChain ? 'On-chain transfer' : 'Internal transfer');
+
+  return (
+    <li className="wl-txn-row">
+      <div className={'wl-txn-row__icon ' + (isCredit ? 'wl-txn-row__icon--credit' : 'wl-txn-row__icon--debit')}>
+        {isCredit ? '\u2193' : '\u2191'}
+      </div>
+      <div className="wl-txn-row__info">
+        <span className="wl-txn-row__label">{label}</span>
+        <span className="wl-txn-row__meta">
+          {isOnChain ? (
+            <a
+              href={'https://etherscan.io/tx/' + txn.tx_hash}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="wl-txn-row__hash"
+            >
+              {truncateAddress(txn.tx_hash)} <ExternalIcon />
+            </a>
+          ) : (
+            <span className="wl-txn-row__badge">Internal</span>
+          )}
+          {txn.created_at && (
+            <span className="wl-txn-row__date">
+              {new Date(txn.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </span>
+          )}
+        </span>
+      </div>
+      {displayAmount != null && (
+        <span className={'wl-txn-row__amount ' + (isCredit ? 'wl-txn-row__amount--credit' : 'wl-txn-row__amount--debit')}>
+          {amountSign}{displayAmount}
+        </span>
+      )}
+    </li>
   );
 }
