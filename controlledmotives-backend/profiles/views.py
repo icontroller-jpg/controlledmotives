@@ -1332,18 +1332,7 @@ def subscribe(request, plan_id):
     except ExhibitionPlan.DoesNotExist:
         return Response({'detail': 'Exhibition plan not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def wallet_page(request):
-    try:
-        ethereum_address = request.user.profile.ethereum_address
-        if not ethereum_address:
-            return Response({'detail': 'Ethereum address not found.'}, status=status.HTTP_400_BAD_REQUEST)
-        balance_wei = w3.eth.get_balance(ethereum_address)
-        balance_ether = w3.fromWei(balance_wei, 'ether')
-        return Response({'ethereum_address': ethereum_address, 'balance': balance_ether}, status=status.HTTP_200_OK)
-    except Exception as e:
-        return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
 
 @api_view(['GET'])
 def home(request):

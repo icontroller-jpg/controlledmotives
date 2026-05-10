@@ -52,6 +52,7 @@ from .views import (
     user_artworks_by_username,
     user_posts_by_username,
     saved_artworks,
+    search_users,
     toggle_save_artwork,
     google_callback,
 )
@@ -234,7 +235,9 @@ urlpatterns = [
 
     # ── Stories ────────────────────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),
+    path("api/users/search/", search_users),
 
+    path("api/wallet/", include("wallet.urls")),
     # ── Router ─────────────────────────────────────────────────────────────
     path('api/', include(router.urls)),
 
