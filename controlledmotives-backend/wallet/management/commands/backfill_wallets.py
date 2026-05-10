@@ -1,74 +1,47 @@
-# wallet/management/commands/backfill_wallets.py
-
 from django.core.management.base import BaseCommand
 from django.contrib.auth import get_user_model
 
-from wallet.models import (
-    BlockchainWallet,
-    WalletBalance,
-)
-
+from wallet.models import BlockchainWallet, WalletBalance
 from wallet.views import _create_wallet_for_user
 
 User = get_user_model()
 
 
 class Command(BaseCommand):
-    help = "Create custodial wallets for existing users missing wallets"
+    help = "Backfill wallets for all users and sync wallet_address"
 
-    def handle(self, *args, **options):
-
-        created_wallets = 0
-        created_balances = 0
+    def handle(self, *args, **kwargs):
 
         users = User.objects.all()
+        created = 0
+        updated = 0
 
         for user in users:
 
-            # ----------------------------------------------------------- #
-            # Create wallet if missing                                    #
-            # ----------------------------------------------------------- #
+            # 1. Ensure wallet exists
+            wallet = BlockchainWallet.objects.filter(user=user).first()
 
-            if not BlockchainWallet.objects.filter(user=user).exists():
-
+            if not wallet:
                 try:
-                    _create_wallet_for_user(user)
-
-                    created_wallets += 1
-
-                    self.stdout.write(
-                        self.style.SUCCESS(
-                            f"Created wallet for {user.username}"
-                        )
-                    )
-
+                    wallet = _create_wallet_for_user(user)
+                    created += 1
+                    self.stdout.write(f"Created wallet for {user.username}")
                 except Exception as e:
-
-                    self.stdout.write(
-                        self.style.ERROR(
-                            f"Failed wallet for {user.username}: {e}"
-                        )
-                    )
-
+                    self.stdout.write(f"Failed wallet for {user.username}: {e}")
                     continue
 
-            # ----------------------------------------------------------- #
-            # Ensure balance exists                                       #
-            # ----------------------------------------------------------- #
+            # 2. Ensure balance exists
+            WalletBalance.objects.get_or_create(user=user)
 
-            _, created = WalletBalance.objects.get_or_create(
-                user=user,
-                defaults={"balance_wei": "0"},
-            )
-
-            if created:
-                created_balances += 1
-
-        self.stdout.write("")
+            # 3. Sync into CustomUser if field exists
+            if hasattr(user, "wallet_address"):
+                if user.wallet_address != wallet.address:
+                    user.wallet_address = wallet.address
+                    user.save(update_fields=["wallet_address"])
+                    updated += 1
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Done. Created {created_wallets} wallets "
-                f"and {created_balances} balances."
+                f"Done. Created wallets: {created}, updated users: {updated}"
             )
         )
