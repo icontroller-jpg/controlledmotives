@@ -196,7 +196,7 @@ export const api = {
 
   // Search
   search:      (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
-  searchUsers: (query) => get(`/api/users/search/?q=${encodeURIComponent(query)}`, true),
+    searchUsers: (query) => get(`/api/users/search/?q=${encodeURIComponent(query)}`, true),
 
   // Purchases
   getMoonPayUrl:   (data) => post('/api/moonpay-url/', data),
@@ -221,12 +221,12 @@ export const api = {
   toggleSavePost: (id) => post(`/api/artworks/${id}/save/`, {}),
 
   // Wallet
+  getTransactions: ({ limit } = {}) =>
+  request(`/api/wallet/history/?limit=${limit || 5}`),
+
   getWallet:        ()     => get('/api/wallet/', true),
-  getOnChainBalance:()     => get('/api/wallet/balance/onchain/', true),
-  getTransactions:  (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return get(`/api/wallet/transactions/${qs ? '?' + qs : ''}`, true);
-  },
+  getOnChainBalance:()     => get('/api/wallet/balance/', true),
+
   getUrl: (url) => {
     // Strip BASE prefix if present so we can use the core get() helper
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;

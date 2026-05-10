@@ -12,6 +12,13 @@
   font-family: var(--font-body, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif);
 }
 
+.wl-user-option__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .wl-page--centered {
   display: flex;
   align-items: center;
