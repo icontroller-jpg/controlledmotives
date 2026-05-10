@@ -516,6 +516,19 @@ def create_subscription(request):
 
         }, status=500)
 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def search_users(request):
+    q = request.GET.get('q', '').strip()
+    if not q:
+        return Response([], status=200)
+
+    users = CustomUser.objects.filter(
+        username__icontains=q
+    ).values('id', 'username', 'profile_image_url')[:10]
+
+    return Response(list(users))
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
