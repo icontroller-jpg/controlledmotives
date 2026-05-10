@@ -60,6 +60,7 @@ from dj_rest_auth.registration.views import RegisterView
 
 
 # ── Proxies ────────────────────────────────────────────────────────────────
+
 @csrf_exempt
 def met_proxy(request):
     object_id = request.GET.get('id')
@@ -164,6 +165,9 @@ urlpatterns = [
     path('api/auth/',               include('dj_rest_auth.urls')),
     path('accounts/',               include('allauth.urls')),
 
+    # ── User search — MUST be before the username wildcard re_paths ────────
+    path('api/users/search/', search_users, name='search_users'),
+
     # ── User / Profile ─────────────────────────────────────────────────────
     path('api/me/',                             me,                           name='me'),
     path('api/my-profile/',                     views.my_profile,             name='my_profile'),
@@ -173,6 +177,7 @@ urlpatterns = [
     path('api/suggested-users/',                views.suggested_users,        name='suggested_users'),
     path('api/follow/<int:user_id>/',           views.toggle_follow,          name='toggle_follow'),
 
+    # ── Username wildcards — AFTER the specific /users/search/ path ────────
     re_path(r'^api/users/(?P<username>[\w.@+-]+)/$',
             views.user_profile_by_username,  name='user_profile_by_username'),
     re_path(r'^api/users/(?P<username>[\w.@+-]+)/posts/$',
@@ -234,11 +239,13 @@ urlpatterns = [
 
     # ── Stories ────────────────────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),
-      path("api/search/", views.search_users),
-      path("", include("profiles.profile_urls")),
-    path('users/search/', views.search_users),
 
-    path("api/wallet/", include("wallet.urls")),
+    # ── Profile URLs ───────────────────────────────────────────────────────
+    path('', include('profiles.profile_urls')),
+
+    # ── Wallet ─────────────────────────────────────────────────────────────
+    path('api/wallet/', include('wallet.urls')),
+
     # ── Router ─────────────────────────────────────────────────────────────
     path('api/', include(router.urls)),
 
