@@ -222,7 +222,7 @@ export const api = {
 
   // Wallet
   getTransactions: ({ limit } = {}) =>
-  request(`/api/wallet/history/?limit=${limit || 5}`),
+  get('/api/wallet/history/?limit=' + (limit || 5), true),
 
   getWallet:        ()     => get('/api/wallet/', true),
   getOnChainBalance:()     => get('/api/wallet/balance/', true),
