@@ -6,10 +6,17 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+
+    path('api/', include('profiles.profile_urls')),
+
+
+    # ── AUTH / USERS / PROFILES (ALL CORE API HERE) ───────
     path('api/', include('profiles.urls')),
 
+    # ── STORIES ────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),
-    path('api/', include('profiles.profile_urls')),
+
+    # ── WALLET ────────────────────────────────────────────
     path('api/wallet/', include('wallet.urls')),
 ]
 

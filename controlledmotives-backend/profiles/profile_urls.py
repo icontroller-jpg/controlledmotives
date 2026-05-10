@@ -13,6 +13,6 @@ urlpatterns = [
     path('profile/update/',          ProfileUpdateView.as_view()),
     path('profile/change-email/',    ChangeEmailView.as_view()),
     path('profile/change-password/', ChangePasswordView.as_view()),
-    path('api/saved-artworks/', saved_artworks),
-    path('api/artworks/<str:artwork_id>/save/', toggle_save_artwork),
+    path('saved-artworks/', saved_artworks),
+    path('artworks/<str:artwork_id>/save/', toggle_save_artwork),
 ]

@@ -234,7 +234,9 @@ urlpatterns = [
 
     # ── Stories ────────────────────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),
-    path("api/users/search/", search_users),
+      path("users/search/", views.search_users),
+      path("", include("profiles.profile_urls")),
+
 
     path("api/wallet/", include("wallet.urls")),
     # ── Router ─────────────────────────────────────────────────────────────
