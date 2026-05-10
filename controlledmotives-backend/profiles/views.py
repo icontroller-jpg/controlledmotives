@@ -521,14 +521,13 @@ def create_subscription(request):
 def search_users(request):
     q = request.GET.get('q', '').strip()
     if not q:
-        return Response([], status=200)
+        return Response({'results': []})
 
     users = CustomUser.objects.filter(
         username__icontains=q
     ).values('id', 'username', 'profile_image_url')[:10]
 
-    return Response(list(users))
-
+    return Response({'results': list(users)})
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

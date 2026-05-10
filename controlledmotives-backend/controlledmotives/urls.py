@@ -18,6 +18,8 @@ urlpatterns = [
 
     # ── WALLET ────────────────────────────────────────────
     path('api/wallet/', include('wallet.urls')),
+
+
 ]
 
 # Serve media in development or on Render
