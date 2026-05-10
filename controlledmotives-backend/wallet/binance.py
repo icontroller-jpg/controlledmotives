@@ -7,24 +7,11 @@ BINANCE_BASE_URL = "https://api.binance.com"
 
 
 def get_market_price(symbol="ETHUSDT"):
-    """
-    Fetch live market price from Binance.
-
-    Example:
-        ETHUSDT
-        BTCUSDT
-    """
-
-    url = f"{BINANCE_BASE_URL}/api/v3/ticker/price"
-
-    response = requests.get(
-        url,
-        params={"symbol": symbol},
-        timeout=10,
-    )
-
+    url = "https://api.binance.com/api/v3/ticker/price"
+    response = requests.get(url, params={"symbol": symbol}, timeout=10)
     response.raise_for_status()
+    return float(response.json()["price"])
 
-    data = response.json()
 
-    return float(data["price"])
+# alias for backward compatibility
+get_quote = get_market_price
