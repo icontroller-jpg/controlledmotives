@@ -7,6 +7,7 @@ from django.conf.urls.static import static
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('profiles.urls')),
+    path('users/search/', search_users),
     path('api/stories/', include('stories.urls')),
     path('api/', include('profiles.profile_urls')),
     path('api/wallet/', include('wallet.urls')),

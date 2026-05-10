@@ -24,4 +24,5 @@ urlpatterns = [
         views.execute_swap,
         name="wallet_swap",
     ),
+    path("transactions/", views.wallet_history, name="wallet-transactions"),
 ]
