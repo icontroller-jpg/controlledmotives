@@ -30,6 +30,14 @@ const RefreshIcon = () => (
   </svg>
 );
 
+// Add this icon near the top with the other icons
+const CashOutIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="2" y="6" width="20" height="12" rx="2"/>
+    <path d="M22 10H2"/><circle cx="12" cy="14" r="2"/>
+  </svg>
+);
+
 function truncateAddress(addr) {
   if (!addr) return '';
   return addr.slice(0, 6) + '\u2026' + addr.slice(-4);
@@ -183,6 +191,9 @@ export default function WalletDashboard() {
         </Link>
         <Link to="/wallet/send-onchain" className="wl-action-btn wl-action-btn--secondary">
           <SendIcon /> Send on-chain
+        </Link>
+        <Link to="/wallet/cash-out" className="wl-action-btn wl-action-btn--cashout">
+          <CashOutIcon /> Cash out
         </Link>
         <Link to="/wallet/history" className="wl-action-btn wl-action-btn--ghost">
           <HistoryIcon /> History

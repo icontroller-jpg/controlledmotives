@@ -19,6 +19,17 @@
   min-width: 0;
 }
 
+.wl-action-btn--cashout {
+  background: var(--color-accent, #16a34a);   /* green — "money out" signal */
+  color: #fff;
+  border-color: transparent;
+}
+.wl-action-btn--cashout:hover {
+  background: var(--color-accent-dark, #15803d);
+  transform: translateY(-1px);
+}
+
+
 .wl-page--centered {
   display: flex;
   align-items: center;

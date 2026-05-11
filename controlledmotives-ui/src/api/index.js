@@ -236,6 +236,12 @@ export const api = {
   estimateGas:  (body) => post('/api/wallet/gas/estimate/', body),
   sendOnChain:  (body) => post('/api/wallet/transfer/onchain/', body),
 
+  getPayoutSetupIntent: ()       => post('/api/wallet/payout/setup-intent/', {}),
+  attachPayoutCard:     (body)   => post('/api/wallet/payout/attach-card/', body),
+  getPayoutCards:       ()       => get('/api/wallet/payout/cards/', true),
+  deletePayoutCard:     (id)     => del(`/api/wallet/payout/cards/${id}/`),
+  requestPayout:        (body)   => post('/api/wallet/payout/withdraw/', body),
+
   // Auth
   login,
   logout,
