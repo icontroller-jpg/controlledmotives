@@ -20,6 +20,7 @@ import SplashScreen from './components/SplashScreen';
 import './index.css';
 import AuthCallback from "./components/AuthCallback";
 import WalletDashboard    from './pages/WalletDashboard';
+import CashOut    from './pages/CashOut';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
@@ -116,6 +117,7 @@ export default function App() {
                 <Route path="/wallet/send"         element={<SendInternal />} />
                 <Route path="/wallet/send-onchain" element={<SendOnChain />} />
                 <Route path="/wallet/history"      element={<TransactionHistory />} />
+                <Route path="/wallet/cash-out" element={<CashOut />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Route>

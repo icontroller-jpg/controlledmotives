@@ -7,7 +7,6 @@ import Gallery from './pages/Gallery';
 import ArtworkDetail from './pages/ArtworkDetail';
 import Artists from './pages/Artists';
 import Profile from './pages/Profile';
-import CashOut from './pages/CashOut';
 import Login from './pages/Login';
 import ProfileEdit from './components/ProfileEdit';
 import './index.css';
@@ -86,8 +85,7 @@ export default function App() {
 
           <Route element={<RequireAuth />}>
             <Route path="profile" element={<Profile />} />
-            <Route path="/profile/edit" element={<ProfileEdit />} />
-            <Route path="/wallet/cash-out" element={<CashOut />} />
+            <Route path="profile/edit" element={<ProfileEdit />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />
