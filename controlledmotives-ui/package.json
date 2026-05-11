@@ -8,6 +8,8 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@stripe/react-stripe-js": "^6.3.0",
+    "@stripe/stripe-js": "^9.4.0",
     "axios": "^1.15.1",
     "ethers": "^6.16.0",
     "pinata-web3": "^0.5.4",

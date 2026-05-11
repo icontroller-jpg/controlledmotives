@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loadStripe } from '@stripe/stripe-js';
 import {
@@ -75,7 +75,6 @@ function CardPill({ card, selected, onClick, onDelete, deleting }) {
         position: 'relative',
       }}
     >
-      {/* Brand chip */}
       <div style={{
         width: 42, height: 28, borderRadius: 4,
         background: card.brand === 'visa' ? '#1a1f71'
@@ -106,7 +105,6 @@ function CardPill({ card, selected, onClick, onDelete, deleting }) {
         </div>
       </div>
 
-      {/* Selection indicator */}
       <div style={{
         width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
         border: `2px solid ${selected ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
@@ -117,7 +115,6 @@ function CardPill({ card, selected, onClick, onDelete, deleting }) {
         {selected && <CheckIcon />}
       </div>
 
-      {/* Delete button */}
       <button
         onClick={e => { e.stopPropagation(); onDelete(card.id); }}
         disabled={deleting === card.id}
@@ -136,7 +133,7 @@ function CardPill({ card, selected, onClick, onDelete, deleting }) {
   );
 }
 
-/* ─── Stripe card collector (uses React Stripe Elements) ─────────────────── */
+/* ─── Stripe card collector ──────────────────────────────────────────────── */
 const CARD_ELEMENT_OPTS = {
   style: {
     base: {
@@ -152,26 +149,19 @@ const CARD_ELEMENT_OPTS = {
 function AddCardForm({ onSuccess, onCancel }) {
   const stripe   = useStripe();
   const elements = useElements();
-  const [saving, setSaving]   = useState(false);
-  const [error,  setError]    = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error,  setError]  = useState('');
 
   const handleSave = async () => {
     if (!stripe || !elements) return;
     setSaving(true);
     setError('');
     try {
-      // Get setup intent from backend
       const { client_secret } = await api.getPayoutSetupIntent();
-
       const result = await stripe.confirmCardSetup(client_secret, {
         payment_method: { card: elements.getElement(CardElement) },
       });
-
-      if (result.error) {
-        setError(result.error.message);
-        return;
-      }
-
+      if (result.error) { setError(result.error.message); return; }
       const pm_id = result.setupIntent.payment_method;
       const card  = await api.attachPayoutCard({ payment_method_id: pm_id });
       onSuccess(card);
@@ -192,9 +182,7 @@ function AddCardForm({ onSuccess, onCancel }) {
         <CardElement options={CARD_ELEMENT_OPTS} />
       </div>
 
-      {error && (
-        <div className="wl-error">{error}</div>
-      )}
+      {error && <div className="wl-error">{error}</div>}
 
       <div style={{ display: 'flex', gap: 8 }}>
         <button
@@ -211,11 +199,7 @@ function AddCardForm({ onSuccess, onCancel }) {
             : 'Save card'
           }
         </button>
-        <button
-          className="wl-action-btn wl-action-btn--ghost"
-          onClick={onCancel}
-          disabled={saving}
-        >
+        <button className="wl-action-btn wl-action-btn--ghost" onClick={onCancel} disabled={saving}>
           Cancel
         </button>
       </div>
@@ -270,11 +254,23 @@ function StepBar({ current }) {
   );
 }
 
+/* ─── Spinner ────────────────────────────────────────────────────────────── */
+const Spinner = () => (
+  <span style={{
+    width: 14, height: 14,
+    border: '2px solid rgba(255,255,255,.4)',
+    borderTopColor: '#fff',
+    borderRadius: '50%',
+    display: 'inline-block',
+    animation: 'wl-spin .6s linear infinite',
+  }} />
+);
+
 /* ─── Main component ─────────────────────────────────────────────────────── */
 export default function CashOut() {
   const navigate = useNavigate();
 
-  /* wallet data */
+  /* wallet */
   const [wallet,  setWallet]  = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -290,7 +286,7 @@ export default function CashOut() {
   const [amountError, setAmountError] = useState('');
 
   /* Step 1 — card */
-  const [cards,        setCards]       = useState([]);
+  const [cards,        setCards]        = useState([]);
   const [cardsLoading, setCardsLoading] = useState(false);
   const [selectedCard, setSelectedCard] = useState(null);
   const [showAddCard,  setShowAddCard]  = useState(false);
@@ -300,9 +296,16 @@ export default function CashOut() {
   /* Step 2 — speed */
   const [method, setMethod] = useState('standard');
 
+  /* Step 3 — OTP */
+  const [otpSent,     setOtpSent]     = useState(false);
+  const [otpInput,    setOtpInput]    = useState('');
+  const [otpSending,  setOtpSending]  = useState(false);
+  const [otpError,    setOtpError]    = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
   /* Step 3 — confirm / submit */
-  const [submitting,   setSubmitting]   = useState(false);
-  const [submitError,  setSubmitError]  = useState('');
+  const [submitting,  setSubmitting]  = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   /* Step 4 — result */
   const [result, setResult] = useState(null);
@@ -337,70 +340,62 @@ export default function CashOut() {
     if (step !== 1 || stripePromise) return;
     api.getPayoutSetupIntent()
       .then(({ publishable_key, stripe_account_id }) => {
-        setStripePromise(
-          loadStripe(publishable_key, { stripeAccount: stripe_account_id })
-        );
+        setStripePromise(loadStripe(publishable_key, { stripeAccount: stripe_account_id }));
       })
       .catch(() => {});
   }, [step, stripePromise]);
+
+  /* ── OTP cooldown ticker ── */
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown(c => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
 
   /* ── derived ── */
   const ethPrice   = parseFloat(wallet?.eth_price_usd) || 0;
   const usdBalance = parseFloat(wallet?.usd_balance)   || 0;
   const ethBalance = parseFloat(wallet?.eth_balance)   || 0;
-
   const parsedAmount = parseFloat(amountInput) || 0;
 
-  const ethEquiv = sourceAsset === 'USD' && ethPrice > 0
-    ? parsedAmount / ethPrice
-    : null;
-
-  const usdEquiv = sourceAsset === 'ETH' && ethPrice > 0
-    ? parsedAmount * ethPrice
-    : null;
-
-  // effective USD amount (what we send to the backend)
+  const ethEquiv = sourceAsset === 'USD' && ethPrice > 0 ? parsedAmount / ethPrice : null;
+  const usdEquiv = sourceAsset === 'ETH' && ethPrice > 0 ? parsedAmount * ethPrice : null;
   const effectiveUSD = sourceAsset === 'ETH' ? (usdEquiv || 0) : parsedAmount;
 
   const INSTANT_FEE_PCT = 1.5;
-  const feeUSD  = method === 'instant' ? effectiveUSD * INSTANT_FEE_PCT / 100 : 0;
-  const netUSD  = effectiveUSD - feeUSD;
+  const feeUSD = method === 'instant' ? effectiveUSD * INSTANT_FEE_PCT / 100 : 0;
+  const netUSD = effectiveUSD - feeUSD;
 
   const selectedCardObj = cards.find(c => c.id === selectedCard);
   const canInstant = selectedCardObj?.supports_instant;
 
-  /* ── validation helpers ── */
+  /* ── validation ── */
   const validateAmount = useCallback(() => {
-    if (!amountInput || parsedAmount <= 0) {
-      setAmountError('Please enter a valid amount.'); return false;
-    }
-    if (parsedAmount < 5) {
-      setAmountError('Minimum withdrawal is $5.00.'); return false;
-    }
-    if (sourceAsset === 'USD' && parsedAmount > usdBalance) {
-      setAmountError('Amount exceeds your USD balance.'); return false;
-    }
-    if (sourceAsset === 'ETH' && parsedAmount > ethBalance) {
-      setAmountError('Amount exceeds your ETH balance.'); return false;
-    }
+    if (!amountInput || parsedAmount <= 0) { setAmountError('Please enter a valid amount.'); return false; }
+    if (parsedAmount < 5) { setAmountError('Minimum withdrawal is $5.00.'); return false; }
+    if (sourceAsset === 'USD' && parsedAmount > usdBalance) { setAmountError('Amount exceeds your USD balance.'); return false; }
+    if (sourceAsset === 'ETH' && parsedAmount > ethBalance) { setAmountError('Amount exceeds your ETH balance.'); return false; }
     setAmountError(''); return true;
   }, [amountInput, parsedAmount, sourceAsset, usdBalance, ethBalance]);
 
   /* ── step actions ── */
-  const goToCard = () => {
-    if (!validateAmount()) return;
-    setStep(1);
-  };
-
-  const goToSpeed = () => {
+  const goToCard    = () => { if (!validateAmount()) return; setStep(1); };
+  const goToSpeed   = () => {
     if (!selectedCard) { setCardError('Please select or add a card.'); return; }
     setCardError('');
-    // Reset method if card doesn't support instant
     if (!canInstant) setMethod('standard');
     setStep(2);
   };
-
   const goToConfirm = () => setStep(3);
+
+  const goBack = () => {
+    setStep(s => s - 1);
+    setSubmitError('');
+    setOtpSent(false);
+    setOtpInput('');
+    setOtpError('');
+    setOtpCooldown(0);
+  };
 
   const handleCardAdded = (newCard) => {
     setCards(prev => [newCard, ...prev]);
@@ -417,24 +412,38 @@ export default function CashOut() {
         const remaining = cards.filter(c => c.id !== cardId);
         setSelectedCard(remaining.length > 0 ? remaining[0].id : null);
       }
+    } catch {}
+    finally { setDeletingCard(null); }
+  };
+
+  const sendOtp = async () => {
+    setOtpSending(true);
+    setOtpError('');
+    try {
+      await api.requestWithdrawalOtp();
+      setOtpSent(true);
+      setOtpCooldown(60);
     } catch (e) {
-      // silently fail — card stays in list
+      setOtpError(e?.message || 'Failed to send code. Try again.');
     } finally {
-      setDeletingCard(null);
+      setOtpSending(false);
     }
   };
 
   const handleWithdraw = async () => {
+    if (!otpSent)              { setOtpError('Please request a verification code first.'); return; }
+    if (!otpInput.trim())      { setOtpError('Please enter your verification code.'); return; }
+    if (otpInput.length !== 6) { setOtpError('Code must be 6 digits.'); return; }
+
     setSubmitting(true);
     setSubmitError('');
     try {
       const res = await api.requestPayout({
         card_id:      selectedCard,
-        amount_usd:   sourceAsset === 'ETH'
-          ? String(effectiveUSD.toFixed(2))
-          : amountInput,
+        amount_usd:   sourceAsset === 'ETH' ? String(effectiveUSD.toFixed(2)) : amountInput,
         method,
         source_asset: sourceAsset,
+        otp:          otpInput.trim(),
       });
       setResult(res);
       setStep(4);
@@ -459,13 +468,10 @@ export default function CashOut() {
       {/* Nav */}
       {step < 4 && (
         <div className="wl-nav">
-          {step === 0 ? (
-            <Link to="/wallet" className="wl-nav__back"><ChevronLeft /></Link>
-          ) : (
-            <button className="wl-nav__back" onClick={() => { setStep(s => s - 1); setSubmitError(''); }}>
-              <ChevronLeft />
-            </button>
-          )}
+          {step === 0
+            ? <Link to="/wallet" className="wl-nav__back"><ChevronLeft /></Link>
+            : <button className="wl-nav__back" onClick={goBack}><ChevronLeft /></button>
+          }
           <h1 className="wl-nav__title">Cash out</h1>
         </div>
       )}
@@ -475,8 +481,6 @@ export default function CashOut() {
       {/* ══════ STEP 0 — Source & Amount ══════ */}
       {step === 0 && (
         <div className="wl-form">
-
-          {/* Source picker */}
           <div className="wl-field">
             <label className="wl-field__label">Withdraw from</label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -502,7 +506,6 @@ export default function CashOut() {
             </div>
           </div>
 
-          {/* Amount input */}
           <div className="wl-field">
             <label className="wl-field__label" htmlFor="amount">
               Amount <span className="wl-field__optional">({sourceAsset})</span>
@@ -511,9 +514,7 @@ export default function CashOut() {
               <input
                 id="amount"
                 className={`wl-input wl-input--amount${amountError ? ' wl-input--error' : ''}`}
-                type="number"
-                min="0"
-                step="any"
+                type="number" min="0" step="any"
                 placeholder={sourceAsset === 'USD' ? '0.00' : '0.000000'}
                 value={amountInput}
                 onChange={e => { setAmountInput(e.target.value); setAmountError(''); }}
@@ -524,11 +525,7 @@ export default function CashOut() {
                 className="wl-amount-max"
                 type="button"
                 onClick={() => {
-                  setAmountInput(
-                    sourceAsset === 'USD'
-                      ? usdBalance.toFixed(2)
-                      : ethBalance.toFixed(6)
-                  );
+                  setAmountInput(sourceAsset === 'USD' ? usdBalance.toFixed(2) : ethBalance.toFixed(6));
                   setAmountError('');
                 }}
               >
@@ -536,8 +533,6 @@ export default function CashOut() {
               </button>
             </div>
             {amountError && <span className="wl-field__hint wl-field__hint--error">{amountError}</span>}
-
-            {/* Conversion hint */}
             {parsedAmount > 0 && !amountError && (
               <span className="wl-field__hint" style={{ color: 'var(--text-muted, #8e8e8e)' }}>
                 {sourceAsset === 'USD' && ethEquiv != null && `≈ ${ethEquiv.toFixed(6)} ETH at current price`}
@@ -546,11 +541,7 @@ export default function CashOut() {
             )}
           </div>
 
-          <button
-            className="wl-submit-btn"
-            onClick={goToCard}
-            disabled={!amountInput}
-          >
+          <button className="wl-submit-btn" onClick={goToCard} disabled={!amountInput}>
             Continue
           </button>
         </div>
@@ -559,19 +550,14 @@ export default function CashOut() {
       {/* ══════ STEP 1 — Card ══════ */}
       {step === 1 && (
         <div className="wl-form">
-
-          {/* Amount summary */}
           <div style={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             padding: '12px 14px', borderRadius: 8,
-            background: '#f0faf4', border: '1px solid #b7e4c7',
-            fontSize: 14,
+            background: '#f0faf4', border: '1px solid #b7e4c7', fontSize: 14,
           }}>
             <span style={{ color: 'var(--text-muted, #8e8e8e)' }}>Withdrawing</span>
             <strong style={{ color: 'var(--text-dark, #111)' }}>
-              {sourceAsset === 'ETH'
-                ? `${parsedAmount.toFixed(6)} ETH (≈ ${fmtUSD(effectiveUSD)})`
-                : fmtUSD(effectiveUSD)}
+              {sourceAsset === 'ETH' ? `${parsedAmount.toFixed(6)} ETH (≈ ${fmtUSD(effectiveUSD)})` : fmtUSD(effectiveUSD)}
             </strong>
           </div>
 
@@ -590,8 +576,7 @@ export default function CashOut() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {cards.map(card => (
                   <CardPill
-                    key={card.id}
-                    card={card}
+                    key={card.id} card={card}
                     selected={selectedCard === card.id}
                     onClick={() => { setSelectedCard(card.id); setCardError(''); }}
                     onDelete={handleDeleteCard}
@@ -614,7 +599,6 @@ export default function CashOut() {
             {cardError && <div className="wl-error" style={{ marginTop: 4 }}>{cardError}</div>}
           </div>
 
-          {/* Add card */}
           {!showAddCard ? (
             <button
               className="wl-action-btn wl-action-btn--ghost"
@@ -628,10 +612,7 @@ export default function CashOut() {
               <label className="wl-field__label">New debit card</label>
               {stripePromise ? (
                 <Elements stripe={stripePromise}>
-                  <AddCardForm
-                    onSuccess={handleCardAdded}
-                    onCancel={() => setShowAddCard(false)}
-                  />
+                  <AddCardForm onSuccess={handleCardAdded} onCancel={() => setShowAddCard(false)} />
                 </Elements>
               ) : (
                 <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-muted,#8e8e8e)', fontSize: 13 }}>
@@ -642,11 +623,7 @@ export default function CashOut() {
           )}
 
           {!showAddCard && (
-            <button
-              className="wl-submit-btn"
-              onClick={goToSpeed}
-              disabled={!selectedCard}
-            >
+            <button className="wl-submit-btn" onClick={goToSpeed} disabled={!selectedCard}>
               Continue
             </button>
           )}
@@ -656,8 +633,6 @@ export default function CashOut() {
       {/* ══════ STEP 2 — Speed ══════ */}
       {step === 2 && (
         <div className="wl-form">
-
-          {/* Amount summary */}
           <div style={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             padding: '12px 14px', borderRadius: 8,
@@ -749,7 +724,7 @@ export default function CashOut() {
         </div>
       )}
 
-      {/* ══════ STEP 3 — Confirm ══════ */}
+      {/* ══════ STEP 3 — Confirm + OTP ══════ */}
       {step === 3 && (
         <div>
           <div className="wl-confirm-card">
@@ -768,8 +743,7 @@ export default function CashOut() {
               <span className="wl-confirm-row__value">
                 {sourceAsset === 'ETH'
                   ? `${parsedAmount.toFixed(6)} ETH (≈ ${fmtUSD(effectiveUSD)})`
-                  : fmtUSD(effectiveUSD)}
-                {' '}balance
+                  : fmtUSD(effectiveUSD)}{' '}balance
               </span>
             </div>
 
@@ -805,17 +779,64 @@ export default function CashOut() {
 
           </div>
 
-          {submitError && <div className="wl-error">{submitError}</div>}
+          {/* OTP section */}
+          <div className="wl-field" style={{ marginTop: 20 }}>
+            <label className="wl-field__label">Verification code</label>
+            <p style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', margin: '4px 0 12px' }}>
+              We'll send a 6-digit code to your email to confirm this withdrawal.
+            </p>
+
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              <input
+                className="wl-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="000000"
+                value={otpInput}
+                onChange={e => { setOtpInput(e.target.value.replace(/\D/g, '')); setOtpError(''); }}
+                disabled={!otpSent}
+                style={{
+                  flex: 1,
+                  letterSpacing: '0.25em',
+                  fontSize: 20,
+                  textAlign: 'center',
+                  fontWeight: 600,
+                }}
+              />
+              <button
+                className="wl-action-btn wl-action-btn--ghost"
+                onClick={sendOtp}
+                disabled={otpSending || otpCooldown > 0}
+                style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
+                {otpSending
+                  ? 'Sending…'
+                  : otpCooldown > 0
+                    ? `Resend (${otpCooldown}s)`
+                    : otpSent ? 'Resend' : 'Send code'}
+              </button>
+            </div>
+
+            {otpSent && !otpError && (
+              <p style={{ fontSize: 12, color: '#2e9e5b', margin: 0 }}>
+                ✓ Code sent — check your email
+              </p>
+            )}
+            {otpError && <div className="wl-error" style={{ marginTop: 4 }}>{otpError}</div>}
+          </div>
+
+          {submitError && <div className="wl-error" style={{ marginTop: 8 }}>{submitError}</div>}
 
           <button
             className="wl-submit-btn"
             onClick={handleWithdraw}
-            disabled={submitting}
+            disabled={submitting || !otpSent || otpInput.length !== 6}
+            style={{ marginTop: 16 }}
           >
             {submitting
               ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  <span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,.4)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'wl-spin .6s linear infinite' }} />
-                  Processing…
+                  <Spinner /> Processing…
                 </span>
               : `Confirm withdrawal of ${fmtUSD(effectiveUSD)}`
             }

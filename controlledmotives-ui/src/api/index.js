@@ -232,6 +232,15 @@ export const api = {
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
     return get(path, true);
   },
+
+  // api.js
+buyArtwork: ({ artwork_id, asset }) =>
+  authFetch('/api/art/buy/', {
+    method: 'POST',
+    body: JSON.stringify({ artwork_id, asset }),
+  }),
+
+
   sendInternal: (body) => post('/api/wallet/transfer/internal/', body),
   estimateGas:  (body) => post('/api/wallet/gas/estimate/', body),
   sendOnChain:  (body) => post('/api/wallet/transfer/onchain/', body),
@@ -241,6 +250,8 @@ export const api = {
   getPayoutCards:       ()       => get('/api/wallet/payout/cards/', true),
   deletePayoutCard:     (id)     => del(`/api/wallet/payout/cards/${id}/`),
   requestPayout:        (body)   => post('/api/wallet/payout/withdraw/', body),
+    requestWithdrawalOtp: () => post('/api/wallet/otp/request/', {}),
+
 
   // Auth
   login,
