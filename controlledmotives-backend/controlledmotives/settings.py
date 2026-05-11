@@ -127,6 +127,7 @@ INSTALLED_APPS = [
     'django_q',
     'django_extensions',
     "wallet.apps.WalletConfig",
+    "auditlog"
 ]
 
 MIDDLEWARE = [
@@ -285,3 +286,4 @@ RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 MOONPAY_API_KEY = os.getenv("MOONPAY_API_KEY")
 MOONPAY_SECRET_KEY = os.getenv("MOONPAY_SECRET_KEY")
 MOONPAY_WEBHOOK_KEY = os.getenv("MOONPAY_WEBHOOK_KEY")
+STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY")

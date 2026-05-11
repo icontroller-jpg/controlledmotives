@@ -13,6 +13,7 @@ from django.conf import settings
 from django.utils import timezone
 from django.db import transaction as db_transaction
 from decimal import Decimal
+from auditlog.registry import auditlog
 
 # --------------------------------------------------------------------------- #
 #  BlockchainWallet                                                            #
@@ -431,3 +432,224 @@ class SwapTransaction(models.Model):
             f"{self.user.username} "
             f"{self.from_asset}->{self.to_asset}"
         )
+
+
+
+class StripeConnectAccount(models.Model):
+    """
+    One Stripe Custom connected account per user.
+    Created lazily on first payout setup.
+    """
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="stripe_connect",
+    )
+    stripe_account_id = models.CharField(
+        max_length=64,
+        unique=True,
+        help_text="acct_... Stripe Connect account ID",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "wallet_stripe_connect_account"
+
+    def __str__(self):
+        return f"{self.user.username} — {self.stripe_account_id}"
+
+
+class PayoutCard(models.Model):
+    """
+    A debit card attached to a user's Stripe Connect account
+    as an external account for payouts.
+    No raw PAN is stored — only Stripe's external account ID + display fields.
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="payout_cards",
+    )
+    stripe_external_account_id = models.CharField(
+        max_length=64,
+        help_text="card_... Stripe external account ID",
+    )
+    # Safe display fields (no raw PAN)
+    brand            = models.CharField(max_length=20, blank=True)   # visa / mastercard
+    last4            = models.CharField(max_length=4,  blank=True)
+    exp_month        = models.PositiveSmallIntegerField(null=True, blank=True)
+    exp_year         = models.PositiveSmallIntegerField(null=True, blank=True)
+    is_default       = models.BooleanField(default=False)
+    supports_instant = models.BooleanField(
+        default=False,
+        help_text="True if Stripe confirms this card is instant-payout eligible",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table  = "wallet_payout_card"
+        ordering  = ["-is_default", "-created_at"]
+
+    def __str__(self):
+        return f"{self.user.username} — {self.brand} ••••{self.last4}"
+
+
+class PayoutTransaction(models.Model):
+    """
+    Audit record for every cash-out request.
+    """
+    class Method(models.TextChoices):
+        INSTANT  = "instant",  "Instant (minutes)"
+        STANDARD = "standard", "Standard (1–2 days)"
+
+    class Status(models.TextChoices):
+        PENDING   = "pending",   "Pending"
+        PAID      = "paid",      "Paid"
+        FAILED    = "failed",    "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class SourceAsset(models.TextChoices):
+        USD = "USD", "USD balance"
+        ETH = "ETH", "ETH (auto-converted)"
+
+    user             = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="payout_transactions",
+    )
+    payout_card      = models.ForeignKey(
+        PayoutCard,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="payouts",
+    )
+    source_asset     = models.CharField(max_length=4,  choices=SourceAsset.choices, default=SourceAsset.USD)
+    amount_usd       = models.DecimalField(max_digits=12, decimal_places=2)
+    fee_usd          = models.DecimalField(max_digits=8,  decimal_places=2, default=0)
+    net_usd          = models.DecimalField(max_digits=12, decimal_places=2)
+    method           = models.CharField(max_length=10, choices=Method.choices)
+    status           = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    stripe_payout_id = models.CharField(max_length=64, blank=True)
+    failure_message  = models.TextField(blank=True)
+    created_at       = models.DateTimeField(auto_now_add=True)
+    updated_at       = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wallet_payout_transaction"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} — ${self.amount_usd} {self.method} [{self.status}]"
+
+
+from decimal import Decimal
+
+from django.conf import settings
+from django.db import models
+from django.db import transaction as db_transaction
+
+from .models import AssetBalance, get_or_create_balance  # already exists
+
+# --------------------------------------------------------------------------- #
+#  Constants                                                                   #
+# --------------------------------------------------------------------------- #
+
+PLATFORM_FEE_PERCENT = Decimal("1.9")
+TREASURY_USERNAME = "TREASURY"  # dedicated internal user
+
+
+# --------------------------------------------------------------------------- #
+#  ArtSale                                                                     #
+# --------------------------------------------------------------------------- #
+
+class ArtSale(models.Model):
+    """
+    Immutable record of every artwork purchase settled internally.
+
+    All monetary fields use Decimal with 18 d.p. (same as AssetBalance).
+    """
+
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="art_purchases",
+    )
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="art_sales",
+    )
+    # FK to your existing Post model (artwork listing)
+    post = models.ForeignKey(
+        "profiles.Post",  # ← replace "yourapp" with your actual app label
+        on_delete=models.PROTECT,
+        related_name="sales",
+    )
+
+    asset = models.CharField(max_length=10)  # e.g. "ETH", "USD"
+
+    gross_amount = models.DecimalField(max_digits=30, decimal_places=18)
+    platform_fee = models.DecimalField(max_digits=30, decimal_places=18)
+    seller_amount = models.DecimalField(max_digits=30, decimal_places=18)
+
+    fee_percent = models.DecimalField(
+        max_digits=6, decimal_places=4,
+        default=PLATFORM_FEE_PERCENT,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "wallet_art_sale"
+        ordering = ["-created_at"]
+        verbose_name = "Art sale"
+        verbose_name_plural = "Art sales"
+
+    def __str__(self):
+        return (
+            f"ArtSale #{self.pk} | "
+            f"{self.buyer.username} → {self.seller.username} | "
+            f"{self.gross_amount} {self.asset}"
+        )
+
+
+# --------------------------------------------------------------------------- #
+#  Treasury helper                                                             #
+# --------------------------------------------------------------------------- #
+
+def get_treasury_user():
+    """
+    Return (or lazily create) the dedicated TREASURY platform user.
+    This user never logs in — it just holds platform-profit balances
+    inside AssetBalance rows, the same as any other user.
+    """
+    from django.contrib.auth import get_user_model
+    User = get_user_model()
+
+    user, created = User.objects.get_or_create(
+        username=TREASURY_USERNAME,
+        defaults={
+            "email": "treasury@internal.platform",
+            "is_active": False,  # cannot log in
+        },
+    )
+    return user
+
+
+def credit_treasury(asset: str, amount: Decimal) -> None:
+    """
+    Add `amount` of `asset` to the TREASURY's AssetBalance.
+    Must be called *inside* an atomic block that already holds the
+    select_for_update() lock on the treasury row (see settle_art_sale).
+    """
+    treasury = get_treasury_user()
+    treasury_bal = (
+        AssetBalance.objects
+        .select_for_update()
+        .get_or_create(user=treasury, asset=asset)[0]
+    )
+    treasury_bal.credit(amount)
+
+auditlog.register(AssetBalance)
+auditlog.register(PayoutTransaction)

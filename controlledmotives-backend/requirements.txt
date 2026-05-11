@@ -36,3 +36,5 @@ eth-account==0.13.7
 bitpay==7.0.3
 resend
 reportlab
+celery
+django-auditlog

@@ -1,10 +1,8 @@
 from django.contrib.auth.signals import user_logged_in
-from django.db.models.signals import post_save, post_delete, pre_save
+from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
 from django.contrib.auth import get_user_model
-from celery import shared_task
-import openai
-from .models import Artwork, Post, Profile, ArtistProfile
+from .models import Artwork, Post, Profile, Artist
 from .utils import send_login_email
 
 User = get_user_model()
@@ -30,7 +28,7 @@ def _ensure_wallet(user):
 
         if hasattr(user, "wallet_address") and user.wallet_address != wallet.address:
             User.objects.filter(pk=user.pk).update(wallet_address=wallet.address)
-            user.wallet_address = wallet.address  # keep in-memory instance in sync
+            user.wallet_address = wallet.address
 
     except Exception as e:
         import logging
@@ -39,7 +37,6 @@ def _ensure_wallet(user):
 
 # ── 1. Task for Trending Artworks ─────────────────────────────────────────
 
-@shared_task
 def update_trending_artworks():
     artworks = Artwork.objects.all()
     for artwork in artworks:
@@ -77,10 +74,9 @@ def update_post_count(sender, instance, **kwargs):
 def create_or_save_user_profile(sender, instance, created, **kwargs):
     if created:
         Profile.objects.create(user=instance)
-        _ensure_wallet(instance)          # provision wallet for new users
+        _ensure_wallet(instance)
     else:
         instance.profile.save()
-        # Backfill wallet for existing users who don't have one yet
         if hasattr(instance, "wallet_address") and not instance.wallet_address:
             _ensure_wallet(instance)
 
@@ -90,22 +86,4 @@ def create_or_save_user_profile(sender, instance, created, **kwargs):
 @receiver(post_save, sender=User)
 def create_artist_profile(sender, instance, created, **kwargs):
     if created:
-        ArtistProfile.objects.create(user=instance)
-
-
-# ── 7. Generate Caption for Posts ────────────────────────────────────────
-
-@receiver(pre_save, sender=Post)
-def generate_caption(sender, instance, **kwargs):
-    if instance.generate_caption_with_ai and not instance.caption:
-        if instance.image:
-            try:
-                openai.api_key = "your-openai-api-key"
-                response = openai.Completion.create(
-                    engine="text-davinci-003",
-                    prompt="Describe this image in one sentence with an artistic impression.",
-                    max_tokens=50
-                )
-                instance.caption = response.choices[0].text.strip()
-            except Exception as e:
-                print(f"Error generating caption: {e}")
+        Artist.objects.create(user=instance)

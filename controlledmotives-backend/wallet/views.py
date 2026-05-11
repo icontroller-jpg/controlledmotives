@@ -481,85 +481,319 @@ def get_swap_quote(request):
         )
 
 
+from decimal import Decimal
+
+from django.db import transaction as db_transaction
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+
+
+# --- new imports from marketplace_models.py ---------------
+from .models import (
+    ArtSale,
+    PLATFORM_FEE_PERCENT,
+    AssetBalance, get_or_create_balance,
+    credit_treasury,
+    get_treasury_user,
+)
+
+from profiles.models import Post
+
+
+# =========================================================================== #
+#  Internal settlement helper                                                  #
+# =========================================================================== #
+
+def settle_art_sale(
+        buyer,
+        post: "Post",
+        asset: str,
+) -> ArtSale:
+    """
+    Atomically settle an artwork purchase in the internal ledger.
+
+    Steps:
+        1. Lock buyer, seller, and treasury AssetBalance rows.
+        2. Debit buyer the full gross amount.
+        3. Credit seller their net share (gross - fee).
+        4. Credit TREASURY the platform fee.
+        5. Write an ArtSale record.
+        6. Mark the Post as sold.
+
+    Returns the saved ArtSale instance.
+    Raises ValueError if buyer has insufficient funds.
+    """
+    seller = post.user
+    gross_amount = Decimal(str(post.min_price_eth or post.price or "0"))
+
+    if gross_amount <= 0:
+        raise ValueError("Artwork has no valid price.")
+
+    fee_percent = PLATFORM_FEE_PERCENT
+    platform_fee = (gross_amount * fee_percent / Decimal("100")).quantize(Decimal("0.000000000000000001"))
+    seller_amount = gross_amount - platform_fee
+
+    treasury = get_treasury_user()
+
+    with db_transaction.atomic():
+        # ── Lock all three balance rows in a deterministic order ───────── #
+        # Ordering by user PK prevents deadlocks when two concurrent buys
+        # involve the same parties in opposite order.
+        participants = sorted(
+            [buyer, seller, treasury],
+            key=lambda u: u.pk,
+        )
+        locked_balances = {
+            u.pk: AssetBalance.objects
+            .select_for_update()
+            .get_or_create(user=u, asset=asset)[0]
+            for u in participants
+        }
+
+        buyer_bal = locked_balances[buyer.pk]
+        seller_bal = locked_balances[seller.pk]
+        treasury_bal = locked_balances[treasury.pk]
+
+        # ── Check and debit buyer ──────────────────────────────────────── #
+        if buyer_bal.balance < gross_amount:
+            raise InsufficientFundsError(
+                f"Balance {buyer_bal.balance} {asset} < {gross_amount} {asset} required."
+            )
+
+        buyer_bal.debit(gross_amount)
+
+        # ── Credit seller ──────────────────────────────────────────────── #
+        seller_bal.credit(seller_amount)
+
+        # ── Credit treasury ────────────────────────────────────────────── #
+        treasury_bal.credit(platform_fee)
+
+        # ── Record the sale ────────────────────────────────────────────── #
+        sale = ArtSale.objects.create(
+            buyer=buyer,
+            seller=seller,
+            post=post,
+            asset=asset,
+            gross_amount=gross_amount,
+            platform_fee=platform_fee,
+            seller_amount=seller_amount,
+            fee_percent=fee_percent,
+        )
+
+        # ── Mark artwork as sold ───────────────────────────────────────── #
+        post.is_for_sale = False
+        post.mint_status = "minted"
+        post.buyer = buyer
+        post.save(update_fields=["is_for_sale", "mint_status", "buyer"])
+
+    return sale
+
+
+class InsufficientFundsError(ValueError):
+    """Raised by settle_art_sale when the buyer cannot cover the price."""
+
+
+# =========================================================================== #
+#  Buy artwork endpoint                                                        #
+# =========================================================================== #
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def buy_artwork(request):
+    """
+    POST /api/art/buy/
+
+    Body:
+        artwork_id  : int   — ID of the Post to purchase
+        asset       : str   — asset to pay with, e.g. "ETH" or "USD"
+
+    Success:
+        {
+            "success":       true,
+            "sale_id":       42,
+            "gross_amount":  "1.000000000000000000",
+            "platform_fee":  "0.050000000000000000",
+            "seller_amount": "0.950000000000000000",
+            "asset":         "ETH"
+        }
+
+    Insufficient funds:
+        HTTP 402
+        { "requires_topup": true, "asset": "ETH", "required": "1.0", "available": "0.3" }
+
+    Other errors:
+        HTTP 400 / 404
+    """
+    artwork_id = request.data.get("artwork_id")
+    asset = (request.data.get("asset") or "ETH").upper().strip()
+
+    # ── Validate inputs ────────────────────────────────────────────────── #
+    if not artwork_id:
+        return Response({"error": "artwork_id is required."}, status=400)
+
+    if not asset:
+        return Response({"error": "asset is required."}, status=400)
+
+    # ── Fetch artwork ──────────────────────────────────────────────────── #
+    try:
+        post = Post.objects.select_related("user").get(pk=artwork_id)
+    except Post.DoesNotExist:
+        return Response({"error": "Artwork not found."}, status=404)
+
+    if not post.is_for_sale:
+        return Response({"error": "Artwork is no longer available."}, status=400)
+
+    if post.user == request.user:
+        return Response({"error": "You cannot buy your own artwork."}, status=400)
+
+    # ── Quick balance pre-check (non-locking, for fast feedback) ──────── #
+    buyer_bal = get_or_create_balance(request.user, asset)
+    gross_amount = Decimal(str(post.min_price_eth or post.price or "0"))
+
+    if buyer_bal.balance < gross_amount:
+        return Response(
+            {
+                "requires_topup": True,
+                "asset": asset,
+                "required": str(gross_amount),
+                "available": str(buyer_bal.balance),
+            },
+            status=402,
+        )
+
+    # ── Atomic settlement ─────────────────────────────────────────────── #
+    try:
+        sale = settle_art_sale(
+            buyer=request.user,
+            post=post,
+            asset=asset,
+        )
+    except InsufficientFundsError:
+        # Race condition: balance changed between pre-check and lock
+        buyer_bal.refresh_from_db()
+        return Response(
+            {
+                "requires_topup": True,
+                "asset": asset,
+                "required": str(gross_amount),
+                "available": str(buyer_bal.balance),
+            },
+            status=402,
+        )
+    except ValueError as e:
+        return Response({"error": str(e)}, status=400)
+    except Exception as e:
+        return Response({"error": f"Settlement failed: {str(e)}"}, status=500)
+
+    return Response(
+        {
+            "success": True,
+            "sale_id": sale.pk,
+            "gross_amount": str(sale.gross_amount),
+            "platform_fee": str(sale.platform_fee),
+            "seller_amount": str(sale.seller_amount),
+            "asset": sale.asset,
+        },
+        status=200,
+    )
+
+
+# =========================================================================== #
+#  execute_swap — REPLACE your existing version in wallet/views.py            #
+# =========================================================================== #
+#
+#  The only change from your original:
+#      spread profit is credited to TREASURY via credit_treasury().
+#
+# =========================================================================== #
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def execute_swap(request):
+    """
+    POST /api/wallet/swap/execute/
 
+    Body:
+        from_asset : str
+        to_asset   : str
+        amount     : str (Decimal-safe)
+    """
     from_asset = request.data.get("from_asset")
     to_asset = request.data.get("to_asset")
     amount = request.data.get("amount")
 
     if not from_asset or not to_asset:
-        return Response(
-            {"error": "Missing assets"},
-            status=400,
-        )
+        return Response({"error": "Missing assets"}, status=400)
 
     try:
         amount = Decimal(str(amount))
-
         if amount <= 0:
             raise ValueError
-
     except Exception:
-        return Response(
-            {"error": "Invalid amount"},
-            status=400,
-        )
+        return Response({"error": "Invalid amount"}, status=400)
 
     pair = f"{to_asset}{from_asset}"
 
+    # Reuse your existing get_market_price import
+    from .binance import get_market_price
+
     try:
         market_price = get_market_price(pair)
-
     except Exception as e:
-        return Response(
-            {"error": f"Price fetch failed: {str(e)}"},
-            status=500,
-        )
+        return Response({"error": f"Price fetch failed: {str(e)}"}, status=500)
 
     spread_percent = Decimal("1.5")
     spread_multiplier = spread_percent / Decimal("100")
-
-    effective_price = Decimal(
-        str(market_price)
-    ) * (
-          Decimal("1") + spread_multiplier
-  )
-
+    effective_price = Decimal(str(market_price)) * (Decimal("1") + spread_multiplier)
     received_amount = amount / effective_price
 
+    # ── Spread profit = what the platform earns on this swap ──────────── #
+    # Market rate would give: amount / market_price
+    # We give:                amount / effective_price   (less to the user)
+    # Difference in from_asset terms:
+    fair_received = amount / Decimal(str(market_price))
+    spread_profit = (fair_received - received_amount).quantize(Decimal("0.000000000000000001"))
+    # spread_profit is denominated in to_asset
+
     try:
-
         with db_transaction.atomic():
-
-            from_balance = get_or_create_balance(
-                request.user,
-                from_asset,
+            from_balance = (
+                AssetBalance.objects
+                .select_for_update()
+                .get_or_create(user=request.user, asset=from_asset)[0]
             )
-
-            to_balance = get_or_create_balance(
-                request.user,
-                to_asset,
+            to_balance = (
+                AssetBalance.objects
+                .select_for_update()
+                .get_or_create(user=request.user, asset=to_asset)[0]
             )
 
             from_balance.debit(amount)
-
             to_balance.credit(received_amount)
 
+            # ── Treasury gets the spread profit ───────────────────────── #
+            if spread_profit > 0:
+                treasury = get_treasury_user()
+                treasury_bal = (
+                    AssetBalance.objects
+                    .select_for_update()
+                    .get_or_create(user=treasury, asset=to_asset)[0]
+                )
+                treasury_bal.credit(spread_profit)
+
     except ValueError as e:
+        return Response({"error": str(e)}, status=400)
 
-        return Response(
-            {"error": str(e)},
-            status=400,
-        )
-
-    return Response({
-        "success": True,
-        "from_asset": from_asset,
-        "to_asset": to_asset,
-        "spent": str(amount),
-        "received": str(round(received_amount, 8)),
-        "price": str(round(effective_price, 2)),
-    })
+    return Response(
+        {
+            "success": True,
+            "from_asset": from_asset,
+            "to_asset": to_asset,
+            "spent": str(amount),
+            "received": str(round(received_amount, 8)),
+            "price": str(round(effective_price, 2)),
+            "spread_profit": str(spread_profit),  # informational
+        }
+    )

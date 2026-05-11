@@ -6,6 +6,14 @@ Mount in your main urls.py:
 """
 from django.urls import path
 from . import views
+from .payout_views import (
+     payout_setup_intent,
+     payout_attach_card,
+     payout_cards_list,
+     payout_card_delete,
+     payout_withdraw,
+ )
+from .views import request_withdrawal_otp, buy_artwork
 
 urlpatterns = [
     path("",          views.wallet_info,            name="wallet-info"),
@@ -13,6 +21,13 @@ urlpatterns = [
     path("transfer/", views.wallet_transfer,          name="wallet-transfer"),
     path("send/",     views.wallet_send_onchain,      name="wallet-send-onchain"),
     path("history/",  views.wallet_history,           name="wallet-history"),
+    path("payout/setup-intent/",  payout_setup_intent, name="payout-setup-intent"),
+    path("payout/attach-card/",   payout_attach_card,  name="payout-attach-card"),
+    path("payout/cards/",         payout_cards_list,   name="payout-cards"),
+    path("payout/cards/<int:card_id>/", payout_card_delete, name="payout-card-delete"),
+    path("payout/withdraw/",      payout_withdraw,     name="payout-withdraw"),
+    path("otp/request/", request_withdrawal_otp, name="withdrawal-otp"),
+    path("api/art/buy/", buy_artwork, name="buy_artwork"),
     path(
         "quote/",
         views.get_swap_quote,

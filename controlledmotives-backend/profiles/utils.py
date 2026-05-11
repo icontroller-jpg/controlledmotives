@@ -1,7 +1,6 @@
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.conf import settings
-import openai
 from web3 import Web3
 import requests
 import os
@@ -9,20 +8,6 @@ from cryptography.fernet import Fernet
 import base64
 from django.db.models import Avg, Count, Q
 
-# Artistic Caption Generator
-def generate_artistic_caption(prompt="Describe this artwork in a poetic and creative way."):
-    try:
-        # Load OpenAI API key
-        openai.api_key = settings.OPENAI_API_KEY
-        response = openai.Completion.create(
-            engine="text-davinci-003",
-            prompt=prompt,
-            max_tokens=100,
-            temperature=0.7,
-        )
-        return response.choices[0].text.strip()
-    except Exception as e:
-        return f"Error generating artistic caption: {e}"
 
 def calculate_feedback_metrics():
     from .models import Feedback
