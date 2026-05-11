@@ -241,7 +241,7 @@ buyArtwork: ({ artwork_id, asset }) =>
   }),
 
 
-  sendInternal: (body) => post('/api/wallet/transfer/internal/', body),
+  sendInternal: (body) => post('/api/wallet/transfer/', body),
   estimateGas:  (body) => post('/api/wallet/gas/estimate/', body),
   sendOnChain:  (body) => post('/api/wallet/transfer/onchain/', body),
 
