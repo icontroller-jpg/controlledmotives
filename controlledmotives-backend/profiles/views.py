@@ -154,10 +154,11 @@ def me(request):
     })
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
-
 from rest_framework.permissions import AllowAny
 from rest_framework.decorators import api_view, permission_classes
 from .emails import send_welcome_email, send_payment_status_email
+from .signals import _ensure_wallet
+
 
 @csrf_exempt
 @api_view(["POST"])
@@ -236,11 +237,15 @@ def google_auth(request):
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
         )
-        # ✅ Welcome email — only for brand new users
+        # Welcome email — only for brand new users
         try:
             send_welcome_email(user)
         except Exception as e:
             print(f"Welcome email error: {e}")
+
+    # Ensure wallet exists and wallet_address is synced — covers both new
+    # and returning users (post_save signal only fires on create/save, not fetch)
+    _ensure_wallet(user)
 
     refresh = RefreshToken.for_user(user)
     return Response({
@@ -304,18 +309,21 @@ def google_callback(request):
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
         )
-        # ✅ Welcome email — only for brand new users
+        # Welcome email — only for brand new users
         try:
             send_welcome_email(user)
         except Exception as e:
             print(f"Welcome email error: {e}")
+
+    # Ensure wallet exists and wallet_address is synced — covers both new
+    # and returning users (post_save signal only fires on create/save, not fetch)
+    _ensure_wallet(user)
 
     refresh = RefreshToken.for_user(user)
     return redirect(
         f"https://controlledmotives.com/auth/callback"
         f"?access={str(refresh.access_token)}&refresh={str(refresh)}"
     )
-
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
