@@ -193,6 +193,7 @@
   font-size: 12px;
   font-weight: 400;
   height:60px;
+  justify-content: center;
   letter-spacing: 0.05em;
   color: #1a1a18;
   cursor: pointer;
@@ -200,9 +201,16 @@
   margin-bottom: 22px;
 }
 
-.login__google:hover {
-  border-color: #c8c5be;
+.login__google svg {
+  width: 22px;
+  height: 22px;
 }
+
+.login__google:hover {
+  background: #faf9f6;
+  border-color: #ccc9c1;
+}
+
 
 /* ── Divider ─────────────────────────────────────────────────── */
 .login__divider {
