@@ -252,6 +252,10 @@ buyArtwork: ({ artwork_id, asset }) =>
   requestPayout:        (body)   => post('/api/wallet/payout/withdraw/', body),
     requestWithdrawalOtp: () => post('/api/wallet/otp/request/', {}),
 
+    // Deposits
+createDeposit:  (body) => post('/api/wallet/deposit/create/', body),
+depositStatus:  (prepayId) => get(`/api/wallet/deposit/status/?prepay_id=${prepayId}`, true),
+
 
   // Auth
   login,

@@ -21,6 +21,7 @@ import './index.css';
 import AuthCallback from "./components/AuthCallback";
 import WalletDashboard    from './pages/WalletDashboard';
 import CashOut    from './pages/CashOut';
+import Deposit    from './pages/Deposit';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
@@ -113,6 +114,7 @@ export default function App() {
               <Route path="profile/edit" element={<ProfileEdit />} />
               <Route path="profile/:username" element={<ViewProfile />} />
               <Route path="search" element={<Search />} />
+              <Route path="/wallet/deposit" element={<Deposit />} />
               <Route path="/wallet"              element={<WalletDashboard />} />
                 <Route path="/wallet/send"         element={<SendInternal />} />
                 <Route path="/wallet/send-onchain" element={<SendOnChain />} />
