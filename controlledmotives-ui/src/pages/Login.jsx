@@ -8,17 +8,18 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 const STATEMENTS = [
   {
     lines: ["Art doesn't", "explain", "itself."],
-    sub: ['A private space for', 'art that refuses', 'to be polite.'],
+    sub: ["A private space for", "art that refuses", "to be polite."],
   },
   {
-    lines: ['Some things', 'aren't for', 'everyone.'],
-    sub: ['Curated for those', 'who already know', 'what they want.'],
+    lines: ["Some things", "aren't for", "everyone."],
+    sub: ["Curated for those", "who already know", "what they want."],
   },
   {
-    lines: ['Nothing here', 'is', 'accidental.'],
-    sub: ['Every work chosen', 'with intention.', 'Nothing else.'],
+    lines: ["Nothing here", "is", "accidental."],
+    sub: ["Every work chosen", "with intention.", "Nothing else."],
   },
 ];
+
 
 function buildOAuthUrl() {
   const params = new URLSearchParams({
