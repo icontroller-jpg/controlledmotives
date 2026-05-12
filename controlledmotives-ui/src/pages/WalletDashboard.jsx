@@ -191,7 +191,7 @@ export default function WalletDashboard() {
 
       {/* Quick actions */}
       <div className="wl-actions">
-      <Link to="wallet/deposit" className="wl-action-btn wl-action-btn--primary">
+      <Link to="/wallet/deposit" className="wl-action-btn wl-action-btn--primary">
           <DepositIcon /> Deposit
         </Link>
         <Link to="/wallet/send" className="wl-action-btn wl-action-btn--primary">
