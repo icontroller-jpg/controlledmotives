@@ -7,7 +7,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const STATEMENTS = [
   {
-    lines: ['Art doesn't', 'explain', 'itself.'],
+    lines: ["Art doesn't", "explain", "itself."],
     sub: ['A private space for', 'art that refuses', 'to be polite.'],
   },
   {
