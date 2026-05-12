@@ -57,7 +57,7 @@ def _get_or_create_connect_account(user) -> "StripeConnectAccount":
 
     acct = stripe.Account.create(
         type="custom",
-        country="US",
+        country="IN",
         email=user.email,
         capabilities={"transfers": {"requested": True}},
         # Accept recipient service agreement on user's behalf (platform ToS)

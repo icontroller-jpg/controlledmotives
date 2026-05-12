@@ -64,8 +64,11 @@ def send_email_on_login(sender, request, user, **kwargs):
 @receiver(post_save, sender=Post)
 @receiver(post_delete, sender=Post)
 def update_post_count(sender, instance, **kwargs):
-    profile = instance.user.profile
-    profile.update_post_count()
+    try:
+        profile = instance.user.profile
+        profile.update_post_count()
+    except Profile.DoesNotExist:
+        pass
 
 
 # ── 5. Create User Profile + Wallet on signup ─────────────────────────────
@@ -73,10 +76,11 @@ def update_post_count(sender, instance, **kwargs):
 @receiver(post_save, sender=User)
 def create_or_save_user_profile(sender, instance, created, **kwargs):
     if created:
-        Profile.objects.create(user=instance)
+        Profile.objects.get_or_create(user=instance)
         _ensure_wallet(instance)
     else:
-        instance.profile.save()
+        profile, _ = Profile.objects.get_or_create(user=instance)
+        profile.save()
         if hasattr(instance, "wallet_address") and not instance.wallet_address:
             _ensure_wallet(instance)
 
@@ -86,4 +90,4 @@ def create_or_save_user_profile(sender, instance, created, **kwargs):
 @receiver(post_save, sender=User)
 def create_artist_profile(sender, instance, created, **kwargs):
     if created:
-        Artist.objects.create(user=instance)
+        Artist.objects.get_or_create(user=instance)

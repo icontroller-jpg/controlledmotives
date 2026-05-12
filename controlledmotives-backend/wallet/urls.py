@@ -14,6 +14,8 @@ from .payout_views import (
      payout_withdraw,
  )
 from .views import request_withdrawal_otp, buy_artwork
+from .deposit_views import deposit_create, deposit_status, deposit_webhook
+
 
 urlpatterns = [
     path("",          views.wallet_info,            name="wallet-info"),
@@ -28,6 +30,9 @@ urlpatterns = [
     path("payout/withdraw/",      payout_withdraw,     name="payout-withdraw"),
     path("otp/request/", request_withdrawal_otp, name="withdrawal-otp"),
     path("api/art/buy/", buy_artwork, name="buy_artwork"),
+    path("deposit/create/",  deposit_create,  name="deposit-create"),
+    path("deposit/status/",  deposit_status,  name="deposit-status"),
+    path("deposit/webhook/", deposit_webhook, name="deposit-webhook"),
     path(
         "quote/",
         views.get_swap_quote,
