@@ -88,10 +88,15 @@ class ArtistSignupSerializer(serializers.ModelSerializer):
         username = validated_data.pop('username')
         password = validated_data.pop('password')
         email = validated_data.pop('email')
-        user = CustomUser.objects.create_user(username=username, password=password, email=email)
+
+        user = CustomUser.objects.create_user(
+            username=username,
+            password=password,
+            email=email,
+            is_artist=True  # ← this was missing
+        )
         artist = Artist.objects.create(user=user, **validated_data)
         return artist
-
 
 # ── Profile ────────────────────────────────────────────────────────────────
 
