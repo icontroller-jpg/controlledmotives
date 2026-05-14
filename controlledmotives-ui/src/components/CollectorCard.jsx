@@ -19,6 +19,23 @@ const CHAIN_LABELS = {
   other:    'Other',
 };
 
+// ── Shared artist resolution helper ─────────────────────────────────────────
+function resolveArtist(artist) {
+  if (!artist) return { username: null, displayName: 'Unknown Artist' };
+
+  if (typeof artist === 'object') {
+    const username    = artist.username || null;
+    const displayName =
+      [artist.first_name, artist.last_name].filter(Boolean).join(' ') ||
+      artist.username ||
+      'Unknown Artist';
+    return { username, displayName };
+  }
+
+  // Plain string (legacy / flat serializer)
+  return { username: artist, displayName: artist };
+}
+
 function ArtPlaceholder() {
   return (
     <div className="cc__placeholder">
@@ -72,9 +89,7 @@ function Modal({ artwork, allImages, onClose }) {
     ? art_type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
     : category || null;
 
-  const artistUsername = typeof artist === 'object'
-    ? artist?.username || artist?.name
-    : artist;
+  const { username: artistUsername, displayName: artistName } = resolveArtist(artist);
 
   const chainColor = blockchain ? CHAIN_COLORS[blockchain] || CHAIN_COLORS.other : null;
   const chainLabel = blockchain ? CHAIN_LABELS[blockchain] || 'Chain' : null;
@@ -165,12 +180,13 @@ function Modal({ artwork, allImages, onClose }) {
             {artType && <p className="cc-modal__eyebrow">{artType}</p>}
             <h2 className="cc-modal__title">{title || 'Untitled'}</h2>
 
-            {artistUsername && (
+            {artistName && (
               <p
                 className="cc-modal__artist"
-                onClick={() => { onClose(); navigate(`/profile/${artistUsername}`); }}
+                onClick={() => { onClose(); if (artistUsername) navigate(`/profile/${artistUsername}`); }}
+                style={{ cursor: artistUsername ? 'pointer' : 'default' }}
               >
-                {artistUsername}
+                {artistName}
               </p>
             )}
 
@@ -309,18 +325,15 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     ? art_type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
     : category || null;
 
-  const artistUsername = typeof artist === 'object'
-    ? artist?.username || artist?.name
-    : artist;
+  const { username: artistUsername, displayName: artistName } = resolveArtist(artist);
 
-  const artistName    = artistUsername || 'Artist';
-  const chainColor    = blockchain ? CHAIN_COLORS[blockchain] || CHAIN_COLORS.other : null;
-  const chainLabel    = blockchain ? CHAIN_LABELS[blockchain] || 'Chain' : null;
-  const tokenId       = nft_token_id || nft_contract_address;
-  const shortToken    = tokenId
+  const chainColor   = blockchain ? CHAIN_COLORS[blockchain] || CHAIN_COLORS.other : null;
+  const chainLabel   = blockchain ? CHAIN_LABELS[blockchain] || 'Chain' : null;
+  const tokenId      = nft_token_id || nft_contract_address;
+  const shortToken   = tokenId
     ? tokenId.length > 8 ? `#${tokenId.slice(0, 6)}…` : `#${tokenId}`
     : null;
-  const editionLabel  = edition_number && edition_total
+  const editionLabel = edition_number && edition_total
     ? `${edition_number} of ${edition_total}`
     : is_nft ? '1 of 1' : null;
 
@@ -423,7 +436,11 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
               </div>
             )}
             <h2 className="cc__title">{title || 'Untitled'}</h2>
-            <p className="cc__artist" onClick={goToArtist}>
+            <p
+              className="cc__artist"
+              onClick={goToArtist}
+              style={{ cursor: artistUsername ? 'pointer' : 'default' }}
+            >
               {artistName}
             </p>
           </div>
