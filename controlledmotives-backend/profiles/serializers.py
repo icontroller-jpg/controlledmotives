@@ -147,6 +147,7 @@ class ArtworkSerializer(serializers.ModelSerializer):
     Main artwork serializer used by the React feed.
     image_url is the presigned B2 URL — always use this in <img src>.
     """
+    artist = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
     artist_username = serializers.CharField(source='artist.username', read_only=True)
     flower_count = serializers.SerializerMethodField()
@@ -162,6 +163,12 @@ class ArtworkSerializer(serializers.ModelSerializer):
     def get_image_url(self, obj):
         return get_file_url(obj.image, self.context.get('request'))
 
+    def get_artist(self, obj):
+        return {
+            'username': obj.artist.username,
+            'first_name': obj.artist.first_name,
+            'last_name': obj.artist.last_name,
+        }
     def get_flower_count(self, obj):
         try:
             return obj.flowers.count()
@@ -340,6 +347,7 @@ class PostSerializer(serializers.ModelSerializer):
     like_count = serializers.SerializerMethodField()
     is_for_sale = serializers.BooleanField()
     is_nft = serializers.BooleanField()
+    artist = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -347,6 +355,12 @@ class PostSerializer(serializers.ModelSerializer):
             'blockchain_address', 'transaction_id', 'token_id', 'price',
             'mint_date', 'mint_status', 'voucher_signature', 'voucher_nonce', 'min_price_eth',]
 
+    def get_artist(self, obj):
+        return {
+            'username': obj.user.username,
+            'first_name': obj.user.first_name,
+            'last_name': obj.user.last_name,
+        }
 
     def get_queryset(self):
         return Post.objects.all().order_by('-created_at') \
