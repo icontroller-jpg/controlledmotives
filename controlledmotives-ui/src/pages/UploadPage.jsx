@@ -188,11 +188,12 @@ export default function UploadPage() {
 
   // ── Load wallet address from authenticated user ───────────────
   useEffect(() => {
-    api.getMe()
+
+    api.getMyProfile()
       .then(user => setWalletAddress(user.wallet_address || ''))
-      .catch(() => setWalletAddress(''))
-      .finally(() => setWalletLoading(false));
   }, []);
+
+
 
   // ── Load plan info on mount ───────────────────────────────────
   useEffect(() => {
