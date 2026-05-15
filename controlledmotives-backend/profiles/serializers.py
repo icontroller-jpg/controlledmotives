@@ -340,10 +340,25 @@ class EthereumTransactionSerializer(serializers.ModelSerializer):
 
 # ── Post ───────────────────────────────────────────────────────────────────
 
-
-
 class PostImageSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PostImage  # ← was 'Post', must be 'PostImage'
+        fields = ['id', 'image', 'order', 'image_url']  # ← only PostImage fields here
+
+    def get_image_url(self, obj):
+        return get_file_url(obj.image, self.context.get('request'))
+
+
+class PostSerializer(serializers.ModelSerializer):
+    user      = CustomUserSerializer(read_only=True)
+    image_url = serializers.SerializerMethodField()
+    images    = PostImageSerializer(many=True, read_only=True, source='post_images')
+    like_count = serializers.SerializerMethodField()
+    is_for_sale = serializers.BooleanField()
+    is_nft    = serializers.BooleanField()
+    artist    = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -352,44 +367,17 @@ class PostImageSerializer(serializers.ModelSerializer):
             'like_count', 'created_at', 'art_type', 'blockchain', 'is_nft',
             'is_for_sale', 'blockchain_address', 'transaction_id', 'token_id',
             'price', 'mint_date', 'mint_status', 'voucher_signature',
-            'voucher_nonce', 'min_price_eth',
-            'artist',
+            'voucher_nonce', 'min_price_eth', 'artist',
         ]
-
-    def get_image_url(self, obj):
-        return get_file_url(obj.image, self.context.get('request'))
-
-
-
-class PostSerializer(serializers.ModelSerializer):
-    user = CustomUserSerializer(read_only=True)
-    image_url = serializers.SerializerMethodField()
-    images = PostImageSerializer(many=True, read_only=True, source='post_images')
-    like_count = serializers.SerializerMethodField()
-    is_for_sale = serializers.BooleanField()
-    is_nft = serializers.BooleanField()
-    artist = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Post
-        fields = ['id', 'user', 'title', 'caption', 'image_url', 'images', 'like_count', 'created_at','art_type', 'blockchain', 'is_nft', 'is_for_sale',
-            'blockchain_address', 'transaction_id', 'token_id', 'price',
-            'mint_date', 'mint_status', 'voucher_signature', 'voucher_nonce', 'min_price_eth', 'artist',]
 
     def get_artist(self, obj):
         return {
-            'username': obj.user.username,
+            'username':   obj.user.username,
             'first_name': obj.user.first_name,
-            'last_name': obj.user.last_name,
+            'last_name':  obj.user.last_name,
         }
 
-    def get_queryset(self):
-        return Post.objects.all().order_by('-created_at') \
-            .select_related('user') \
-            .prefetch_related('post_images', 'likes')
-
     def get_image_url(self, obj):
-        # returns first image for backwards compatibility
         first = obj.post_images.first()
         if first:
             return get_file_url(first.image, self.context.get('request'))
