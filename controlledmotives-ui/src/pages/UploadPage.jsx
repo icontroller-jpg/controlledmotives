@@ -188,16 +188,10 @@ export default function UploadPage() {
 
   // ── Load wallet address from authenticated user ───────────────
 useEffect(() => {
-  api.getMyProfile()
-    .then(user => {
-      console.log('getMyProfile response:', user); // ← check this
-      setWalletAddress(user.wallet_address || '');
-    })
-    .catch(err => {
-      console.error('getMyProfile error:', err); // ← or this
-      setWalletAddress('');
-    })
-    .finally(() => setWalletLoading(false));
+api.getMyProfile()
+  .then(res => setWalletAddress(res.user?.wallet_address || ''))
+  .catch(() => setWalletAddress(''))
+  .finally(() => setWalletLoading(false));
 }, []);
 
   // ── Load plan info on mount ───────────────────────────────────
