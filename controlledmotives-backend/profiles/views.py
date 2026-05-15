@@ -373,6 +373,7 @@ def me(request):
             "username":     user.username,
             "email":        user.email,
             "is_collector": user.is_collector,
+            "wallet_address": getattr(user, 'wallet_address', None),
         },
         "artist": artist,
         "plan": {
