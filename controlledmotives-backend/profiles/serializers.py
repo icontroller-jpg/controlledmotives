@@ -152,12 +152,14 @@ class ArtworkSerializer(serializers.ModelSerializer):
     artist_username = serializers.CharField(source='artist.username', read_only=True)
     flower_count = serializers.SerializerMethodField()
 
+
+
     class Meta:
         model = Artwork
         fields = [
             'id', 'title', 'description', 'image_url',
             'price', 'art_type', 'is_for_sale', 'is_featured', 'is_trending',
-            'artist_username', 'flower_count', 'blockchain', 'created_at',
+            'artist', 'artist_username', 'flower_count', 'blockchain', 'created_at',
         ]
 
     def get_image_url(self, obj):
