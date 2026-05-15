@@ -135,12 +135,6 @@ class ArtworkAdmin(OptimizedAdmin):
     list_filter         = ['art_type', 'is_for_sale', 'is_nft', 'is_featured', 'is_trending']
 
 
-@admin.register(Artist)
-class ArtistAdmin(OptimizedAdmin):
-    list_display        = ['user', 'category', 'medium', 'is_featured', 'is_major', 'is_trending']
-    list_select_related = ['user']
-    list_filter         = ['category', 'medium', 'is_featured', 'is_major']
-
 
 @admin.register(DrawingArt)
 class DrawingArtAdmin(OptimizedAdmin):
