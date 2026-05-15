@@ -105,7 +105,7 @@ class ArtistSignupSerializer(serializers.ModelSerializer):
             username=username,
             password=password,
             email=email,
-            is_artist=True  # ← this was missing
+            is_artist=False  # ← this was missing
         )
         artist = Artist.objects.create(user=user, **validated_data)
         return artist
