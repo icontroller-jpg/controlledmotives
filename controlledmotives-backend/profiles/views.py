@@ -754,15 +754,22 @@ def user_artworks_by_username(request, username):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def user_posts_by_username(request, username):
-    try:
-        user = CustomUser.objects.get(username=username)
-    except CustomUser.DoesNotExist:
+    user = CustomUser.objects.filter(username=username).first()
+
+    if not user:
+        user = CustomUser.objects.filter(previous_username=username).first()
+        if user:
+            return Response(
+                {'redirect': f'/profile/{user.username}'},
+                status=301
+            )
         return Response({'detail': 'Not found.'}, status=404)
+
     posts = Post.objects.filter(
         user=user, is_active=True
     ).order_by('-created_at').select_related('user').prefetch_related('post_images', 'likes')
-    return Response(PostSerializer(posts, many=True, context={'request': request}).data)
 
+    return Response(PostSerializer(posts, many=True, context={'request': request}).data)
 
 # ──────────────────────────────────────────────
 # FLOWERS / LIKES

@@ -346,8 +346,15 @@ class PostImageSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
 
     class Meta:
-        model = PostImage
-        fields = ['id', 'image_url', 'order']
+        model = Post
+        fields = [
+            'id', 'user', 'title', 'caption', 'image_url', 'images',
+            'like_count', 'created_at', 'art_type', 'blockchain', 'is_nft',
+            'is_for_sale', 'blockchain_address', 'transaction_id', 'token_id',
+            'price', 'mint_date', 'mint_status', 'voucher_signature',
+            'voucher_nonce', 'min_price_eth',
+            'artist',
+        ]
 
     def get_image_url(self, obj):
         return get_file_url(obj.image, self.context.get('request'))

@@ -23,6 +23,8 @@ class CustomUser(AbstractUser):
     is_artist         = models.BooleanField(default=False)
     wallet_address    = models.CharField(max_length=42, blank=True, null=True)
     is_collector = models.BooleanField(default=False, blank=True, null=True)
+    previous_username = models.CharField(max_length=150, blank=True)
+
 
     # ── Plan ──────────────────────────────────────────────────────
     PLAN_FREE    = 'free'
@@ -38,6 +40,13 @@ class CustomUser(AbstractUser):
     plan               = models.CharField(max_length=20, choices=PLAN_CHOICES, default=PLAN_FREE)
     plan_expires_at    = models.DateTimeField(blank=True, null=True)
     stripe_customer_id = models.CharField(max_length=100, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old = CustomUser.objects.filter(pk=self.pk).values('username').first()
+            if old and old['username'] != self.username:
+                self.previous_username = old['username']
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.username
