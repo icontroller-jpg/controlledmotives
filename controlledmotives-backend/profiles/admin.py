@@ -23,6 +23,7 @@ class OptimizedAdmin(admin.ModelAdmin):
 class CustomUserAdmin(UserAdmin):
     list_display = ['username', 'email', 'plan', 'is_artist', 'is_collector', 'is_staff']
     list_filter  = ['plan', 'is_artist', 'is_collector', 'is_staff']
+    actions      = ['make_artist']
 
     fieldsets = UserAdmin.fieldsets + (
         ('Custom Profile', {
@@ -50,6 +51,24 @@ class CustomUserAdmin(UserAdmin):
         }),
     )
 
+    def make_artist(self, request, queryset):
+        created = 0
+        for user in queryset:
+            user.is_artist = True
+            user.save()
+            _, new = Artist.objects.get_or_create(
+                user=user,
+                defaults={'category': 'upcoming'}
+            )
+            if new:
+                created += 1
+        self.message_user(
+            request,
+            f'{queryset.count()} user(s) marked as artist. {created} new Artist profile(s) created.'
+        )
+    make_artist.short_description = 'Mark selected users as artists'
+
+
     def changeform_view(self, request, *args, **kwargs):
         ContentType.objects.all()
         return super().changeform_view(request, *args, **kwargs)
@@ -60,6 +79,15 @@ class CustomUserAdmin(UserAdmin):
             'following', 'followers',
             'post_set',
         )
+
+@admin.register(Artist)
+class ArtistAdmin(OptimizedAdmin):
+    list_display        = ['user', 'category', 'medium', 'is_featured', 'is_major', 'is_trending', 'created_at']
+    list_select_related = ['user']
+    list_filter         = ['category', 'medium', 'is_featured', 'is_major', 'is_trending']
+    list_editable       = ['category', 'is_featured', 'is_major', 'is_trending']
+    search_fields       = ['user__username', 'user__email', 'bio']
+    raw_id_fields       = ['user']
 
 
 @admin.register(Like)

@@ -919,9 +919,12 @@ class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
 class ArtistViewSet(viewsets.ModelViewSet):
-    queryset = Artist.objects.all()
+    queryset = Artist.objects.filter(
+        user__is_artist=True
+    ).select_related('user').order_by('-created_at')
     serializer_class = ArtistSerializer
     permission_classes = [AllowAny]
+
 
 from rest_framework.mixins import ListModelMixin, CreateModelMixin
 from rest_framework.viewsets import GenericViewSet
