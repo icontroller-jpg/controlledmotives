@@ -1115,6 +1115,10 @@ class Profile(models.Model):
     is_active = models.BooleanField(default=True)
     objects = ProfileManager()
 
+    def update_post_count(self):
+        self.post_count = Post.objects.filter(user=self.user).count()
+        self.save(update_fields=['post_count'])
+
     def clean(self):
         self.total_flowers = self.total_flowers or 0
         self.is_major = self.total_flowers > 100
