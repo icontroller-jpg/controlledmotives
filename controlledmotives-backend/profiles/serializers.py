@@ -344,7 +344,6 @@ class EthereumTransactionSerializer(serializers.ModelSerializer):
 
 class PostImageSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
-    images = PostImageSerializer(source='post_images', many=True, read_only=True)
 
     class Meta:
         model = Post
@@ -354,7 +353,7 @@ class PostImageSerializer(serializers.ModelSerializer):
             'is_for_sale', 'blockchain_address', 'transaction_id', 'token_id',
             'price', 'mint_date', 'mint_status', 'voucher_signature',
             'voucher_nonce', 'min_price_eth',
-            'artist', 'images',
+            'artist',
         ]
 
     def get_image_url(self, obj):
