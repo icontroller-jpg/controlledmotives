@@ -187,13 +187,18 @@ export default function UploadPage() {
   const captionTimerRef = useRef();
 
   // ── Load wallet address from authenticated user ───────────────
-  useEffect(() => {
-
-    api.getMyProfile()
-      .then(user => setWalletAddress(user.wallet_address || ''))
-  }, []);
-
-
+useEffect(() => {
+  api.getMyProfile()
+    .then(user => {
+      console.log('getMyProfile response:', user); // ← check this
+      setWalletAddress(user.wallet_address || '');
+    })
+    .catch(err => {
+      console.error('getMyProfile error:', err); // ← or this
+      setWalletAddress('');
+    })
+    .finally(() => setWalletLoading(false));
+}, []);
 
   // ── Load plan info on mount ───────────────────────────────────
   useEffect(() => {

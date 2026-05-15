@@ -235,10 +235,7 @@ export const api = {
 
   // api.js
 buyArtwork: ({ artwork_id, asset }) =>
-  authFetch('/api/art/buy/', {
-    method: 'POST',
-    body: JSON.stringify({ artwork_id, asset }),
-  }),
+  post('/api/art/buy/', { artwork_id, asset }),
 
 
   sendInternal: (body) => post('/api/wallet/transfer/', body),
