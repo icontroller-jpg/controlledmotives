@@ -37,9 +37,9 @@ def get_file_url(file_field, request=None):
 # ── Auth / User ────────────────────────────────────────────────────────────
 
 class CustomUserSerializer(serializers.ModelSerializer):
-
     wallet_address = serializers.SerializerMethodField()
     balance_eth = serializers.SerializerMethodField()
+    profile_image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = CustomUser
@@ -58,6 +58,17 @@ class CustomUserSerializer(serializers.ModelSerializer):
             'balance_eth',
         ]
 
+    def get_profile_image_url(self, obj):
+        try:
+            if hasattr(obj, 'artist') and obj.artist.profile_picture:
+                return get_file_url(
+                    obj.artist.profile_picture,
+                    self.context.get('request')
+                )
+        except Exception:
+            pass
+        return None
+
     def get_wallet_address(self, obj):
         wallet = getattr(obj, "custodial_wallet", None)
         return wallet.address if wallet else None
@@ -65,6 +76,7 @@ class CustomUserSerializer(serializers.ModelSerializer):
     def get_balance_eth(self, obj):
         balance = getattr(obj, "wallet_balance", None)
         return float(balance.balance_eth) if balance else 0
+
 
 class SignupSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, style={'input_type': 'password'})

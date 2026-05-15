@@ -217,15 +217,39 @@ class Artist(models.Model):
         ('trending', 'Trending')
     ]
 
-    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, unique=True)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        unique=True
+    )
+
     bio = models.TextField(blank=True, null=True)
-    profile_picture = models.ImageField(upload_to='artist_profiles/')
-    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES)
+
+    profile_picture = models.ImageField(
+        upload_to='artist_profiles/'
+    )
+
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES
+    )
+
     is_featured = models.BooleanField(default=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
+
     is_major = models.BooleanField(default=False)
+
     is_trending = models.BooleanField(default=False)
-    blockchain_address = models.CharField(max_length=42, blank=True, help_text="Artist's blockchain wallet address")
+
+    blockchain_address = models.CharField(
+        max_length=42,
+        blank=True,
+        help_text="Artist's blockchain wallet address"
+    )
+
     medium = models.CharField(
         max_length=50,
         choices=[
@@ -240,11 +264,19 @@ class Artist(models.Model):
 
     objects = models.Manager()
 
+    def save(self, *args, **kwargs):
+        if self.user:
+            self.user.is_artist = True
+            self.user.save(update_fields=['is_artist'])
+
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"Artist Profile: {self.user}"
 
-        class Meta:
-            ordering = ['user']
+    class Meta:
+        ordering = ['user']
+
 
 class Flower(models.Model):
     count = models.IntegerField(default=0)
