@@ -148,9 +148,7 @@ function PlanGateBanner({ plan, onUpgrade }) {
         <p className="up-plan-gate-title">Post limit reached</p>
         <p className="up-plan-gate-msg">{messages[plan.reason] || 'Upgrade to keep posting.'}</p>
       </div>
-      <button className="up-plan-gate-btn" onClick={onUpgrade}>
-        Upgrade
-      </button>
+      <button className="up-plan-gate-btn" onClick={onUpgrade}>Upgrade</button>
     </div>
   );
 }
@@ -173,27 +171,28 @@ export default function UploadPage() {
   const [submitted, setSubmitted]   = useState(false);
   const [error, setError]           = useState('');
   const [dragging, setDragging]     = useState(false);
-   const [walletAddress, setWalletAddress] = useState(() => {
-  const token = localStorage.getItem('access_token');
-      if (!token) return '';
-      try {
-        // Decode JWT payload to get user id
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        return localStorage.getItem(`wallet_${payload.user_id}`) || '';
-      } catch {
-        return '';
-      }
-    });
+
+  // ── Wallet from API, not MetaMask ────────────────────────────
+  const [walletAddress, setWalletAddress] = useState('');
+  const [walletLoading, setWalletLoading] = useState(true);
 
   // ── Real minting data from API response ──────────────────────
   const [mintResult, setMintResult] = useState(null);
 
   // ── Plan info ─────────────────────────────────────────────────
-  const [plan, setPlan]             = useState(null);
+  const [plan, setPlan]               = useState(null);
   const [planLoading, setPlanLoading] = useState(true);
 
   const fileRef         = useRef();
   const captionTimerRef = useRef();
+
+  // ── Load wallet address from authenticated user ───────────────
+  useEffect(() => {
+    api.getMe()
+      .then(user => setWalletAddress(user.wallet_address || ''))
+      .catch(() => setWalletAddress(''))
+      .finally(() => setWalletLoading(false));
+  }, []);
 
   // ── Load plan info on mount ───────────────────────────────────
   useEffect(() => {
@@ -235,42 +234,9 @@ export default function UploadPage() {
     handleFile(e.dataTransfer.files[0]);
   };
 
-
-const connectWallet = async () => {
-  try {
-    if (!window.ethereum) {
-      alert('Please install MetaMask.');
-      window.open('https://metamask.io/download/', '_blank');
-      return null;
-    }
-
-    const accounts = await window.ethereum.request({
-      method: 'eth_requestAccounts',
-    });
-
-    const address = accounts[0];
-    setWalletAddress(address);
-
-    // Save scoped to this user
-    const token = localStorage.getItem('access_token');
-    if (token) {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      localStorage.setItem(`wallet_${payload.user_id}`, address);
-    }
-
-    await api.updateWalletAddress(address);
-    return address;
-
-  } catch (err) {
-    console.error(err);
-    setError('Wallet connection failed.');
-    return null;
-  }
-};
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // ── Client-side plan check ────────────────────────────────
     if (plan && !plan.can_post) {
       window.location.href = '/pricing';
       return;
@@ -295,9 +261,13 @@ const connectWallet = async () => {
       formData.append('is_nft',      isNFT ? 'true' : 'false');
       formData.append('is_for_sale', isSale ? 'true' : 'false');
 
+      // Wallet comes from the user's profile, not MetaMask
+      if (isNFT && walletAddress) {
+        formData.append('blockchain_address', walletAddress);
+      }
+
       const result = await api.createPost(formData);
 
-      // ── Use real minting data from backend ────────────────
       setMintResult({
         contractAddr: result.blockchain_address || '—',
         txId:         result.transaction_id     || '—',
@@ -315,7 +285,6 @@ const connectWallet = async () => {
       setSubmitted(true);
 
     } catch (err) {
-      // ── Plan limit 403 ────────────────────────────────────
       if (err.message?.includes('403')) {
         setError('Post limit reached. Redirecting to pricing…');
         setTimeout(() => { window.location.href = '/pricing'; }, 1500);
@@ -333,7 +302,6 @@ const connectWallet = async () => {
     setPrice(''); setTags([]); setChain('Ethereum');
     setIsNFT(false); setIsSale(true); setSubmitted(false);
     setMintResult(null); setError('');
-    // Refresh plan count
     api.getMyPlan().then(d => setPlan(d.plan)).catch(() => {});
   };
 
@@ -358,6 +326,11 @@ const connectWallet = async () => {
   const priceDisplay = isNaN(parsedPrice) ? '$—' : '$' + parsedPrice.toFixed(2);
   const canPost      = !plan || plan.can_post;
 
+  // Wallet display — shortened for UI
+  const shortWallet = walletAddress
+    ? `${walletAddress.slice(0, 6)}···${walletAddress.slice(-4)}`
+    : null;
+
   /* ── Success screen ── */
   if (submitted && mintResult) return (
     <div className="up-success">
@@ -373,7 +346,6 @@ const connectWallet = async () => {
           : 'Your artwork is live.'}
       </p>
 
-      {/* ── Real minting data ── */}
       <div className="up-success-meta">
         {[
           { label: 'Contract',    value: mintResult.contractAddr },
@@ -391,12 +363,9 @@ const connectWallet = async () => {
       </div>
 
       {mintResult.mintError && (
-        <p className="up-mint-error">
-          ⚠️ Voucher note: {mintResult.mintError}
-        </p>
+        <p className="up-mint-error">⚠️ Voucher note: {mintResult.mintError}</p>
       )}
 
-      {/* ── Plan usage ── */}
       {plan && plan.posts_limit && (
         <p className="up-success-plan">
           {plan.posts_used} / {plan.posts_limit} posts used this month
@@ -558,6 +527,28 @@ const connectWallet = async () => {
           <div className="up-divider" />
           <p className="up-section-title">Blockchain &amp; NFT</p>
 
+          {/* ── Wallet status ── */}
+          <div className="up-seg">
+            <p className="up-lbl">Wallet</p>
+            {walletLoading ? (
+              <p className="up-hint">Checking wallet…</p>
+            ) : walletAddress ? (
+              <div className="up-wallet-status up-wallet-status--connected">
+                <span className="up-wallet-dot" />
+                <span className="up-wallet-addr">{shortWallet}</span>
+                <span className="up-wallet-label">Connected from your profile</span>
+              </div>
+            ) : (
+              <div className="up-wallet-status up-wallet-status--missing">
+                <span className="up-wallet-dot up-wallet-dot--missing" />
+                <span className="up-wallet-label">
+                  No wallet on your profile —{' '}
+                  <a href="/settings">add one in settings</a>
+                </span>
+              </div>
+            )}
+          </div>
+
           {/* ── Chain selector ── */}
           <div className="up-seg">
             <p className="up-lbl">Network</p>
@@ -577,28 +568,20 @@ const connectWallet = async () => {
           <div className="up-seg up-toggle-stack">
             <ToggleRow
               label="Mint as NFT"
-              sub="Signs a lazy voucher — mints on-chain when sold, zero gas now"
+              sub={
+                walletAddress
+                  ? 'Signs a lazy voucher — mints on-chain when sold, zero gas now'
+                  : 'Add a wallet to your profile to enable minting'
+              }
               value={isNFT}
-              onChange={async (next) => {
-
-                // turning OFF
-                if (!next) {
-                  setIsNFT(false);
+              disabled={!walletAddress}
+              onChange={(next) => {
+                if (!next) { setIsNFT(false); return; }
+                if (!walletAddress) {
+                  setError('No wallet address found on your profile. Add one in settings.');
                   return;
                 }
-
-                // already connected
-                if (walletAddress) {
-                  setIsNFT(true);
-                  return;
-                }
-
-                // connect metamask
-                const address = await connectWallet();
-
-                if (address) {
-                  setIsNFT(true);
-                }
+                setIsNFT(true);
               }}
             />
             <ToggleRow
@@ -617,15 +600,14 @@ const connectWallet = async () => {
             </p>
             <div className="up-auto-grid">
               {[
-                { label: 'Contract address', value: null, pending: isNFT ? 'Assigned on publish' : 'Enable NFT above' },                { label: 'Token ID',         value: null, pending: isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
-                { label: 'IPFS metadata',    value: null, pending: isNFT ? 'Pinned on publish'     : 'Enable NFT above' },
-                { label: 'Status',           value: null, pending: isNFT ? 'Voucher signed'        : '—' },
-              ].map(({ label, value, pending }) => (
+                { label: 'Contract address', pending: isNFT ? 'Assigned on publish'  : 'Enable NFT above' },
+                { label: 'Token ID',         pending: isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
+                { label: 'IPFS metadata',    pending: isNFT ? 'Pinned on publish'    : 'Enable NFT above' },
+                { label: 'Status',           pending: isNFT ? 'Voucher signed'       : '—'               },
+              ].map(({ label, pending }) => (
                 <div key={label} className="up-auto-field">
                   <div className="up-auto-field-label">{label}</div>
-                  <div className={`up-auto-field-val ${!value ? 'is-pending' : ''}`}>
-                    {value || pending}
-                  </div>
+                  <div className="up-auto-field-val is-pending">{pending}</div>
                 </div>
               ))}
             </div>
@@ -658,7 +640,9 @@ const connectWallet = async () => {
               <div className="up-fp-chain">
                 <div className="up-fp-chain-dot" />
                 <span className="up-fp-chain-txt">{chain} network</span>
-                <span className="up-fp-chain-addr">0x···</span>
+                <span className="up-fp-chain-addr">
+                  {shortWallet || '0x···'}
+                </span>
               </div>
             </div>
           </div>
