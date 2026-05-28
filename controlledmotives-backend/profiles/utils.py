@@ -32,22 +32,6 @@ def calculate_feedback_metrics():
         "negative_percentage": round(negative_percentage, 2),
         "total_feedback": total_feedback,
     }
-# Send Login Email
-def send_login_email(user, request=None):
-    try:
-        subject = 'Welcome Back to Controlled Motives'
-        from_email = settings.EMAIL_HOST_USER
-        to_email = [user.email]
-
-        # Load email template with user context
-        context = {'user': user}
-        html_content = render_to_string('emails/login_email.html', context)
-
-        email = EmailMultiAlternatives(subject, '', from_email, to_email)
-        email.attach_alternative(html_content, 'text/html')
-        email.send()
-    except Exception as e:
-        raise Exception(f"Error sending login email: {e}")
 
 
 # Web3 Configuration
