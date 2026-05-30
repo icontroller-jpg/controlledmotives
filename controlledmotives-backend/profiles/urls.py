@@ -143,10 +143,17 @@ router.register(r'conceptual-mixed',   ConceptualMixedMediaViewSet,  basename='c
 router.register(r'fashion-art',        FashionWearableArtViewSet,    basename='fashion-art')
 router.register(r'fine-arts-type',     FineArtsViewSet,              basename='fine-arts')
 
+from django.http import JsonResponse
+
+def root(request):
+    return JsonResponse({
+        "status": "ok"
+    })
 
 # ── URL patterns ───────────────────────────────────────────────────────────
 urlpatterns = [
 
+    path('', root, name='root'),
     # ── Admin ─────────────────────────────────────────────────────────────
     path('admin/', admin.site.urls),
     path('auth/callback', google_callback),
