@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Login Notification</title>
+</head>
+<body style="margin:0; padding:0; background:#0e0d0b; font-family: Georgia, 'Times New Roman', serif;">
+
+  <table width="100%" cellpadding="0" cellspacing="0" border="0"
+         style="background:#0e0d0b; padding:60px 0;">
+    <tr>
+      <td align="center">
+
+        <table width="560" cellpadding="0" cellspacing="0" border="0"
+               style="max-width:560px; width:100%; background:#0e0d0b;">
+
+          <!-- Wordmark -->
+          <tr>
+            <td style="padding:0 48px 48px;
+                       border-bottom:0.5px solid rgba(255,255,255,0.08);">
+              <p style="margin:0;
+                        font-size:10px;
+                        letter-spacing:0.28em;
+                        text-transform:uppercase;
+                        color:rgba(255,255,255,0.3);">
+                CONTROLLED MOTIVES
+              </p>
+            </td>
+          </tr>
+
+          <!-- Hero -->
+          <tr>
+            <td style="padding:56px 48px 0;">
+              <p style="margin:0 0 16px;
+                        font-size:10px;
+                        letter-spacing:0.22em;
+                        text-transform:uppercase;
+                        color:#a0845c;">
+                LOGIN DETECTED
+              </p>
+
+              <h1 style="margin:0 0 28px;
+                         font-size:36px;
+                         font-weight:300;
+                         line-height:1.2;
+                         color:#fff;">
+                Welcome back,<br/>
+                {{ user.first_name|default:user.username }}.
+              </h1>
+
+              <p style="margin:0;
+                        font-size:15px;
+                        line-height:1.9;
+                        color:rgba(255,255,255,0.55);">
+                Your account was successfully accessed.
+                If this was you, no action is required.
+              </p>
+            </td>
+          </tr>
+
+          <!-- Divider -->
+          <tr>
+            <td style="padding:40px 48px;">
+              <div style="height:0.5px;
+                          background:rgba(255,255,255,0.08);"></div>
+            </td>
+          </tr>
+
+          <!-- Security Note -->
+          <tr>
+            <td style="padding:0 48px;">
+              <p style="margin:0 0 18px;
+                        font-size:13px;
+                        line-height:1.9;
+                        color:rgba(255,255,255,0.42);">
+                If you did not initiate this login, we recommend changing
+                your password immediately and reviewing recent account activity.
+              </p>
+
+              <p style="margin:0;
+                        font-size:13px;
+                        font-style:italic;
+                        color:rgba(255,255,255,0.28);">
+                Security is part of ownership.
+              </p>
+            </td>
+          </tr>
+
+          <!-- CTA -->
+          <tr>
+            <td style="padding:44px 48px 0;">
+              <a href="https://controlledmotives.com/profile"
+                 style="display:inline-block;
+                        padding:14px 32px;
+                        border:0.5px solid rgba(255,255,255,0.25);
+                        color:rgba(255,255,255,0.75);
+                        text-decoration:none;
+                        font-size:10px;
+                        letter-spacing:0.22em;
+                        text-transform:uppercase;">
+                View Account →
+              </a>
+            </td>
+          </tr>
+
+          <!-- Footer Divider -->
+          <tr>
+            <td style="padding:56px 48px 32px;">
+              <div style="height:0.5px;
+                          background:rgba(255,255,255,0.06);"></div>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:0 48px 60px;">
+              <p style="margin:0 0 6px;
+                        font-size:10px;
+                        letter-spacing:0.18em;
+                        text-transform:uppercase;
+                        color:rgba(255,255,255,0.15);">
+                Controlled Motives
+              </p>
+
+              <p style="margin:0;
+                        font-size:11px;
+                        color:rgba(255,255,255,0.18);
+                        line-height:1.7;">
+                This notification was sent because a login occurred on your account.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

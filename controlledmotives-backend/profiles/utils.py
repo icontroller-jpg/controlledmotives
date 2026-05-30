@@ -33,6 +33,38 @@ def calculate_feedback_metrics():
         "total_feedback": total_feedback,
     }
 
+from django.core.mail import EmailMultiAlternatives
+from django.template.loader import render_to_string
+from django.conf import settings
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def send_login_email(user, request=None):
+    try:
+        if not user.email:
+            return
+
+        context = {"user": user}
+
+        html_content = render_to_string(
+            "emails/login_email.html",
+            context
+        )
+
+        email = EmailMultiAlternatives(
+            subject="Welcome Back to Controlled Motives",
+            body="",
+            from_email=settings.EMAIL_HOST_USER,
+            to=[user.email],
+        )
+
+        email.attach_alternative(html_content, "text/html")
+        email.send()
+
+    except Exception:
+        logger.exception("Failed to send login email")
 
 # Web3 Configuration
 web3 = Web3(Web3.HTTPProvider('https://mainnet.infura.io/v3/YOUR_INFURA_PROJECT_ID'))

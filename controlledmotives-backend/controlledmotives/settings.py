@@ -150,7 +150,8 @@ TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
         'DIRS': [
-            BASE_DIR / 'frontend' / 'dist'
+            BASE_DIR / 'templates',
+            BASE_DIR / 'frontend' / 'dist',
         ],
         'APP_DIRS': True,
         'OPTIONS': {
@@ -188,11 +189,19 @@ SITE_ID = 1
 
 # ── Email ──────────────────────────────────────────────────────────────────
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = config('EMAIL_HOST', default='smtp.gmail.com')
-EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+
+EMAIL_HOST = config("EMAIL_HOST", default="smtp.gmail.com")
+EMAIL_PORT = config("EMAIL_PORT", default=587, cast=int)
+EMAIL_USE_TLS = config("EMAIL_USE_TLS", default=True, cast=bool)
+
+EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
+
+DEFAULT_FROM_EMAIL = config(
+    "DEFAULT_FROM_EMAIL",
+    default=EMAIL_HOST_USER,
+)
+
 
 # ── Storage (Backblaze B2) ─────────────────────────────────────────────────
 STORAGES = {
@@ -281,7 +290,6 @@ NFT_CONTRACT_ADDRESS        = os.environ.get('NFT_CONTRACT_ADDRESS')
 # settings.py
 import os
 
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 MOONPAY_API_KEY = os.getenv("MOONPAY_API_KEY")
 MOONPAY_SECRET_KEY = os.getenv("MOONPAY_SECRET_KEY")
