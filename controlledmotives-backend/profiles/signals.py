@@ -56,11 +56,7 @@ def notify_new_artwork(sender, instance, created, **kwargs):
 
 @receiver(user_logged_in)
 def send_email_on_login(sender, request, user, **kwargs):
-    try:
-        send_login_email(user, request)
-    except Exception as e:
-        logger.exception(f"Login email failed for {user.username}: {e}")
-
+    pass
 
 # ── 4. Update Post Count (Profile) ───────────────────────────────────────
 
