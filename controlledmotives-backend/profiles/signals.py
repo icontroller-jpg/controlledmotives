@@ -54,9 +54,6 @@ def notify_new_artwork(sender, instance, created, **kwargs):
 
 # ── 3. Send Email on User Login ───────────────────────────────────────────
 
-@receiver(user_logged_in)
-def send_email_on_login(sender, request, user, **kwargs):
-    pass
 
 # ── 4. Update Post Count (Profile) ───────────────────────────────────────
 
