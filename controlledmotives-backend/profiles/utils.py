@@ -61,7 +61,7 @@ def send_login_email(user, request=None):
         )
 
         email.attach_alternative(html_content, "text/html")
-        email.send()
+        email.send(fail_silently=True)
 
     except Exception:
         logger.exception("Failed to send login email")
