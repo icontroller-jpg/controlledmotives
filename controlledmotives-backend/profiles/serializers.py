@@ -49,14 +49,24 @@ class CustomUserSerializer(serializers.ModelSerializer):
             'email',
             'first_name',
             'last_name',
+            'user_type',
+            'gallery_name',
+            'city',
+            'website',
+            'is_verified',
             'is_artist',
             'is_collector',
-            'plan',
-            'plan_expires_at',
             'profile_image_url',
             'wallet_address',
-            'balance_eth',
+            'plan',
+            'plan_expires_at',
+            'google_id',
         ]
+        read_only_fields = ['id', 'email', 'is_verified']
+        extra_kwargs = {
+            'google_id': {'write_only': True},
+            'plan_expires_at': {'read_only': True},
+        }
 
     def get_profile_image_url(self, obj):
         try:
