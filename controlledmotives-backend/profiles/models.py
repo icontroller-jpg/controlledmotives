@@ -22,9 +22,31 @@ class CustomUser(AbstractUser):
     profile_image_url = models.URLField(null=True, blank=True)
     is_artist         = models.BooleanField(default=False)
     wallet_address    = models.CharField(max_length=42, blank=True, null=True)
-    is_collector = models.BooleanField(default=False, blank=True, null=True)
+    is_collector      = models.BooleanField(default=False, blank=True, null=True)
     previous_username = models.CharField(max_length=150, blank=True)
 
+    # ── User type ─────────────────────────────────────────────────
+    TYPE_COLLECTOR = 'collector'
+    TYPE_ARTIST    = 'artist'
+    TYPE_GALLERY   = 'gallery'
+
+    USER_TYPE_CHOICES = [
+        (TYPE_COLLECTOR, 'Collector'),
+        (TYPE_ARTIST,    'Artist'),
+        (TYPE_GALLERY,   'Gallery'),
+    ]
+
+    user_type = models.CharField(
+        max_length=20,
+        choices=USER_TYPE_CHOICES,
+        default=TYPE_ARTIST,   # keeps existing users unaffected
+    )
+
+    # Gallery-specific fields (null for non-gallery users)
+    gallery_name = models.CharField(max_length=255, blank=True, null=True)
+    city         = models.CharField(max_length=100, blank=True, null=True)
+    website      = models.URLField(blank=True, null=True)
+    is_verified  = models.BooleanField(default=False)  # manually verified by admin
 
     # ── Plan ──────────────────────────────────────────────────────
     PLAN_FREE    = 'free'
@@ -46,7 +68,14 @@ class CustomUser(AbstractUser):
             old = CustomUser.objects.filter(pk=self.pk).values('username').first()
             if old and old['username'] != self.username:
                 self.previous_username = old['username']
+        # Keep is_artist in sync with user_type for backwards compatibility
+        if self.user_type == self.TYPE_ARTIST:
+            self.is_artist = True
         super().save(*args, **kwargs)
+
+    @property
+    def is_gallery(self):
+        return self.user_type == self.TYPE_GALLERY
 
     def __str__(self):
         return self.username

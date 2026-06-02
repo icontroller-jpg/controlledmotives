@@ -61,6 +61,8 @@ from .limits import can_post
 from .notifications import notify_flower, notify_follow
 from .task import load_catalogue, start_ingestion_thread, _JOB, _JOB_LOCK
 
+import json
+
 User = get_user_model()
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
@@ -75,6 +77,8 @@ STRIPE_PRICES = {
     'pro_monthly':     os.environ.get('STRIPE_PRO_MONTHLY_PRICE_ID'),
     'pro_annual':      os.environ.get('STRIPE_PRO_ANNUAL_PRICE_ID'),
 }
+
+VALID_USER_TYPES = {'collector', 'artist', 'gallery'}
 
 
 # ──────────────────────────────────────────────
@@ -110,12 +114,14 @@ def google_signup(request):
     username          = request.data.get('username')
     google_id         = request.data.get('google_id')
     profile_image_url = request.data.get('profile_image_url')
+    user_type         = request.data.get('user_type', 'artist')
 
     user, created = CustomUser.objects.get_or_create(email=email, defaults={
         'username':          username,
         'google_id':         google_id,
         'profile_image_url': profile_image_url,
         'is_artist':         True,
+        'user_type':         user_type if user_type in VALID_USER_TYPES else 'artist',
     })
 
     return Response(CustomUserSerializer(user).data)
@@ -127,6 +133,7 @@ def google_signup(request):
 def google_auth(request):
     token        = request.data.get("token")
     code         = request.data.get("code")
+    user_type    = request.data.get("user_type", "artist")
     redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
     client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
@@ -181,6 +188,7 @@ def google_auth(request):
             email      = email,
             first_name = name.split(" ")[0] if name else "",
             last_name  = " ".join(name.split(" ")[1:]) if name else "",
+            user_type  = user_type if user_type in VALID_USER_TYPES else 'artist',
         )
         try:
             send_welcome_email(user)
@@ -191,16 +199,28 @@ def google_auth(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access":  str(refresh.access_token),
-        "refresh": str(refresh),
+        "access":    str(refresh.access_token),
+        "refresh":   str(refresh),
+        "user_type": user.user_type,
     })
 
 
 @csrf_exempt
 def google_callback(request):
-    code = request.GET.get("code")
+    code  = request.GET.get("code")
+    state = request.GET.get("state", "{}")
+
     if not code:
         return JsonResponse({"error": "No code"}, status=400)
+
+    try:
+        state_data = json.loads(state)
+        user_type  = state_data.get("user_type", "artist")
+    except (json.JSONDecodeError, TypeError):
+        user_type = "artist"
+
+    if user_type not in VALID_USER_TYPES:
+        user_type = "artist"
 
     client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
@@ -234,7 +254,9 @@ def google_callback(request):
     if not email:
         return JsonResponse({"error": "No email in token"}, status=400)
 
-    user = CustomUser.objects.filter(email=email).first()
+    user    = CustomUser.objects.filter(email=email).first()
+    created = False
+
     if not user:
         base_username = email.split("@")[0]
         username, counter = base_username, 1
@@ -246,7 +268,9 @@ def google_callback(request):
             email      = email,
             first_name = name.split(" ")[0] if name else "",
             last_name  = " ".join(name.split(" ")[1:]) if name else "",
+            user_type  = user_type,
         )
+        created = True
         try:
             send_welcome_email(user)
         except Exception as e:
@@ -257,7 +281,10 @@ def google_callback(request):
     refresh = RefreshToken.for_user(user)
     return redirect(
         f"https://controlledmotives.com/auth/callback"
-        f"?access={str(refresh.access_token)}&refresh={str(refresh)}"
+        f"?access={str(refresh.access_token)}"
+        f"&refresh={str(refresh)}"
+        f"&user_type={user.user_type}"
+        f"&is_new={str(created).lower()}"
     )
 
 
@@ -273,9 +300,16 @@ class LoginView(APIView):
         if user is not None:
             token, _ = Token.objects.get_or_create(user=user)
             return Response({
-                "token":   token.key,
-                "message": "Login successful",
-                "user":    {"id": user.id, "username": user.username, "email": user.email},
+                "token":     token.key,
+                "message":   "Login successful",
+                "user_type": user.user_type,
+                "user": {
+                    "id":          user.id,
+                    "username":    user.username,
+                    "email":       user.email,
+                    "user_type":   user.user_type,
+                    "gallery_name": getattr(user, 'gallery_name', None),
+                },
             })
         return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
@@ -293,6 +327,63 @@ class ArtistLoginView(APIView):
 
 
 # ──────────────────────────────────────────────
+# REGISTER  (new — add path('auth/register', views.register) to urls.py)
+# ──────────────────────────────────────────────
+
+@csrf_exempt
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def register(request):
+    email        = request.data.get("email", "").strip().lower()
+    password     = request.data.get("password", "")
+    username     = request.data.get("username", "").strip()
+    user_type    = request.data.get("user_type", "artist")
+    gallery_name = request.data.get("gallery_name", "")
+    city         = request.data.get("city", "")
+    website      = request.data.get("website", "")
+
+    if not email or not password or not username:
+        return Response({"error": "Email, password, and username are required."}, status=400)
+
+    if user_type not in VALID_USER_TYPES:
+        return Response({"error": f"Invalid user_type. Must be one of: {', '.join(VALID_USER_TYPES)}"}, status=400)
+
+    if CustomUser.objects.filter(email=email).exists():
+        return Response({"error": "An account with this email already exists."}, status=400)
+
+    if CustomUser.objects.filter(username=username).exists():
+        return Response({"error": "This username is already taken."}, status=400)
+
+    user = CustomUser.objects.create_user(
+        username  = username,
+        email     = email,
+        password  = password,
+        user_type = user_type,
+        is_artist = (user_type == 'artist'),
+    )
+
+    if user_type == 'gallery':
+        user.gallery_name = gallery_name or username
+        user.city         = city
+        user.website      = website
+        user.save()
+
+    _ensure_wallet(user)
+
+    try:
+        send_welcome_email(user)
+    except Exception as e:
+        print(f"Welcome email error: {e}")
+
+    refresh = RefreshToken.for_user(user)
+    return Response({
+        "access":    str(refresh.access_token),
+        "refresh":   str(refresh),
+        "user_type": user.user_type,
+    }, status=201)
+
+
+# ──────────────────────────────────────────────
 # ARTIST SIGNUP / PROFILE
 # ──────────────────────────────────────────────
 
@@ -305,12 +396,12 @@ def artist_signup(request):
     category        = request.data.get('category', 'upcoming')
     profile_picture = request.FILES.get('profile_picture')
     try:
-        # FIX: is_artist=True so these users appear in artist queries
         user   = User.objects.create_user(
             username  = username,
             email     = email,
             password  = password,
             is_artist = True,
+            user_type = 'artist',
         )
         artist      = Artist.objects.create(user=user, bio=bio, category=category, profile_picture=profile_picture)
         artist_data = ArtistSerializer(artist)
@@ -367,15 +458,30 @@ def me(request):
     plan_expires_at = getattr(user, 'plan_expires_at', None)
     allowed, reason, limit, current = can_post(user) if user.is_authenticated else (False, 'unauthenticated', 0, 0)
 
+    gallery = None
+    if getattr(user, 'user_type', None) == 'gallery':
+        gallery = {
+            "gallery_name": getattr(user, 'gallery_name', None),
+            "city":         getattr(user, 'city', None),
+            "website":      getattr(user, 'website', None),
+            "is_verified":  getattr(user, 'is_verified', False),
+        }
+
     return Response({
         "user": {
-            "id":           user.id,
-            "username":     user.username,
-            "email":        user.email,
-            "is_collector": user.is_collector,
+            "id":            user.id,
+            "username":      user.username,
+            "email":         user.email,
+            "user_type":     getattr(user, 'user_type', 'artist'),
+            "is_collector":  user.is_collector,
             "wallet_address": getattr(user, 'wallet_address', None),
+            "gallery_name":  getattr(user, 'gallery_name', None),
+            "city":          getattr(user, 'city', None),
+            "website":       getattr(user, 'website', None),
+            "is_verified":   getattr(user, 'is_verified', False),
         },
-        "artist": artist,
+        "artist":  artist,
+        "gallery": gallery,
         "plan": {
             "name":           plan,
             "posts_used":     current,
@@ -386,7 +492,6 @@ def me(request):
             "is_first_month": is_first_month(user) if user.is_authenticated else False,
         },
     })
-
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
