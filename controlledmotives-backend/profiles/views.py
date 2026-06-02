@@ -178,7 +178,8 @@ def google_auth(request):
 
     user = CustomUser.objects.filter(email=email).first()
     if not user:
-        base_username = email.split("@")[0]
+        base_username = (email.split("@")[0] if email else "") or "user"
+        base_username = ''.join(c for c in base_username if c.isalnum() or c in '_.')[:30] or "user"
         username, counter = base_username, 1
         while CustomUser.objects.filter(username=username).exists():
             username = f"{base_username}{counter}"
