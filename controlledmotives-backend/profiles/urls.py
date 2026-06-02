@@ -174,7 +174,7 @@ urlpatterns = [
 
     # ── User search — MUST be before the username wildcard re_paths ────────
     path('api/users/search/', search_users, name='search_users'),
-
+    path('auth/register',   views.register,         name='register'),
     # ── User / Profile ─────────────────────────────────────────────────────
     path('api/me/',                             me,                           name='me'),
     path('api/my-profile/',                     views.my_profile,             name='my_profile'),
