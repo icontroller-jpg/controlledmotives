@@ -1,4 +1,4 @@
-/* ── CSS Custom Properties (sync with your app's root vars) ── */
+/* ── CSS Custom Properties ── */
 :root {
   --nav-height: 60px;
   --font-body: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
@@ -13,21 +13,17 @@
   --transition: 0.15s ease;
 }
 
-/* ── Instagram-style Profile ─────────────────────────── */
+/* ── Profile wrapper ── */
 .ig-profile {
   max-width: var(--max-width);
   margin: 0 auto;
-
-  /*
-   * Top padding = navbar height + breathing room.
-   * Keeps content clear of the fixed navbar on ALL screen sizes.
-   * Override --nav-height in your root if your navbar is taller/shorter.
-   */
   padding: calc(var(--nav-height) + 30px) 20px 100px;
   font-family: var(--font-body);
 }
 
-/* ── Header ──────────────────────────────────────────── */
+/* ════════════════════════════════════════════
+   REGULAR / ARTIST PROFILE  (unchanged styles)
+════════════════════════════════════════════ */
 .ig-profile__header {
   display: flex;
   gap: 80px;
@@ -43,10 +39,8 @@
   border-radius: 50%;
   overflow: hidden;
   background: var(--light-grey);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(0,0,0,0.08);
 }
-
-
 
 .ig-profile__avatar {
   width: 100%;
@@ -57,9 +51,7 @@
   transition: opacity 0.3s ease;
 }
 
-.ig-profile__avatar.is-loaded {
-  opacity: 1;
-}
+.ig-profile__avatar.is-loaded { opacity: 1; }
 
 .ig-profile__avatar-placeholder {
   width: 100%;
@@ -75,7 +67,7 @@
 
 .ig-profile__info {
   flex: 1;
-  min-width: 0;           /* prevents flex child overflow */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -104,7 +96,7 @@
   flex-wrap: wrap;
 }
 
-/* ── Buttons ─────────────────────────────────────────── */
+/* ── Buttons ── */
 .ig-btn {
   font-family: inherit;
   font-size: 13px;
@@ -119,9 +111,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  /* Prevent text wrapping on small buttons */
   white-space: nowrap;
-  /* Accessible min tap target */
   min-height: 32px;
 }
 
@@ -152,7 +142,7 @@
   min-height: unset;
 }
 
-/* ── Stats ───────────────────────────────────────────── */
+/* ── Stats ── */
 .ig-profile__stats {
   display: flex;
   gap: 40px;
@@ -176,7 +166,7 @@
   font-weight: 400;
 }
 
-/* ── Bio ─────────────────────────────────────────────── */
+/* ── Bio ── */
 .ig-profile__bio-block {
   display: flex;
   flex-direction: column;
@@ -199,7 +189,7 @@
   word-break: break-word;
 }
 
-/* ── Tabs ────────────────────────────────────────────── */
+/* ── Tabs ── */
 .ig-profile__tabs {
   display: flex;
   justify-content: center;
@@ -223,7 +213,6 @@
   cursor: pointer;
   transition: all var(--transition);
   margin-top: -1px;
-  /* Accessible tap target */
   min-height: 44px;
 }
 
@@ -234,10 +223,8 @@
   border-top-color: var(--text-dark);
 }
 
-/* ── Body / Grid ─────────────────────────────────────── */
-.ig-profile__body {
-  padding-top: 4px;
-}
+/* ── Grid ── */
+.ig-profile__body { padding-top: 4px; }
 
 .ig-profile__grid {
   display: grid;
@@ -245,37 +232,7 @@
   gap: 3px;
 }
 
-/* ── Card expand: desktop modal overlay ──────────────── */
-/*
- * On desktop, CollectorCard modals use a portal into document.body,
- * so they escape the profile layout entirely. No special overrides needed.
- * The following ensures the modal backdrop covers the navbar.
- */
-.cc-modal__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 200;           /* above navbar z-index: 100 */
-  background: rgba(0, 0, 0, 0.65);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.cc-modal {
-  position: relative;
-  width: 100%;
-  max-width: 960px;
-  max-height: calc(100vh - 40px);
-  background: var(--white);
-  border-radius: 4px;
-  display: flex;
-  overflow: hidden;
-}
-
-/* ── Empty state ─────────────────────────────────────── */
+/* ── Empty state ── */
 .ig-profile__empty {
   display: flex;
   flex-direction: column;
@@ -312,7 +269,7 @@
   max-width: 280px;
 }
 
-/* ── Loading skeletons ───────────────────────────────── */
+/* ── Loading skeleton ── */
 .ig-profile--loading { min-height: 100vh; }
 
 .ig-skel-header {
@@ -324,7 +281,257 @@
   margin: 30px 0;
 }
 
-/* ── Animations ──────────────────────────────────────── */
+/* ── Modal ── */
+.cc-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0,0,0,0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cc-modal {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  max-height: calc(100vh - 40px);
+  background: var(--white);
+  border-radius: 4px;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ════════════════════════════════════════════
+   GALLERY PROFILE  (new styles)
+════════════════════════════════════════════ */
+
+/* Override top padding — gallery header is full-bleed */
+.ig-profile--gallery {
+  padding-left: 0;
+  padding-right: 0;
+  padding-top: var(--nav-height);
+}
+
+/* ── Gallery dark header ── */
+.gallery-header {
+  background: #0a0a09;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Subtle grid overlay */
+.gallery-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,255,255,0.03) 39px, rgba(255,255,255,0.03) 40px),
+    repeating-linear-gradient(90deg, transparent, transparent 59px, rgba(255,255,255,0.02) 59px, rgba(255,255,255,0.02) 60px);
+  pointer-events: none;
+}
+
+.gallery-header__inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 24px 20px 28px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Top row: badge + actions */
+.gallery-header__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+/* Verified badge */
+.gallery-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.45);
+}
+
+.gallery-badge__icon {
+  color: rgba(255,255,255,0.5);
+  flex-shrink: 0;
+}
+
+/* Gallery edit button (light on dark) */
+.ig-btn--gallery-edit {
+  background: rgba(255,255,255,0.08);
+  border: 0.5px solid rgba(255,255,255,0.15);
+  color: rgba(245,242,236,0.8);
+  font-weight: 300;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.ig-btn--gallery-edit:hover {
+  background: rgba(255,255,255,0.14);
+  border-color: rgba(255,255,255,0.25);
+}
+
+.ig-btn--gallery-icon {
+  background: rgba(255,255,255,0.08);
+  border: 0.5px solid rgba(255,255,255,0.15);
+  color: rgba(245,242,236,0.7);
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+.ig-btn--gallery-icon:hover {
+  background: rgba(255,255,255,0.14);
+}
+
+/* Avatar + name */
+.gallery-header__identity {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.gallery-header__avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  background: #1e1e1c;
+  border: 0.5px solid rgba(255,255,255,0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 26px;
+  font-weight: 300;
+  color: rgba(245,242,236,0.45);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.gallery-header__avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gallery-header__name {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 28px;
+  font-weight: 300;
+  color: #f5f2ec;
+  letter-spacing: -0.015em;
+  margin: 0 0 4px;
+  line-height: 1;
+}
+
+.gallery-header__meta {
+  font-size: 11px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.3);
+  margin: 0;
+}
+
+/* ── Gallery stats wrap (sits below dark header) ── */
+.ig-profile__stats-wrap {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--light-grey);
+}
+
+.ig-profile--gallery .ig-profile__stats {
+  padding: 18px 0;
+  gap: 40px;
+}
+
+/* ── Current Exhibition banner ── */
+.current-exhibition {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--light-grey);
+}
+
+.current-exhibition__label {
+  display: block;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.current-exhibition__card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--white);
+  border: 0.5px solid var(--light-grey);
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.current-exhibition__name {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-dark);
+  margin: 0 0 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.current-exhibition__dates {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.current-exhibition__live {
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  background: #0a0a09;
+  color: rgba(245,242,236,0.85);
+  padding: 4px 10px;
+  border-radius: 20px;
+  flex-shrink: 0;
+}
+
+/* Gallery tabs + body need max-width + padding */
+.ig-profile--gallery .ig-profile__tabs {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  justify-content: flex-start;
+  padding: 0 20px;
+}
+
+.ig-profile--gallery .ig-profile__body {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: 4px 20px 0;
+}
+
+/* ════════════════════════════════════════════
+   ANIMATIONS
+════════════════════════════════════════════ */
 @keyframes shimmer {
   0%   { background-position: 200% 0; }
   100% { background-position: -200% 0; }
@@ -335,10 +542,9 @@
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* ══════════════════════════════════════════════════════
+/* ════════════════════════════════════════════
    TABLET  (769px – 1024px)
-   Narrows the gap so header doesn't feel sparse.
-══════════════════════════════════════════════════════ */
+════════════════════════════════════════════ */
 @media (min-width: 769px) and (max-width: 1024px) {
   .ig-profile {
     padding-top: calc(var(--nav-height) + 24px);
@@ -348,74 +554,39 @@
 
   .ig-profile__header { gap: 40px; }
 
-  .ig-profile__avatar-wrap {
-    width: 120px;
-    height: 120px;
-  }
-
+  .ig-profile__avatar-wrap { width: 120px; height: 120px; }
   .ig-profile__avatar-placeholder { font-size: 44px; }
 }
 
-/* ══════════════════════════════════════════════════════
+/* ════════════════════════════════════════════
    MOBILE  (≤ 768px)
-══════════════════════════════════════════════════════ */
+════════════════════════════════════════════ */
 @media (max-width: 768px) {
-  /* ─ Page wrapper ──────────────────────────────────── */
   .ig-profile {
-    /*
-     * On mobile the navbar is always visible (no hide-on-scroll).
-     * Add an extra 4px so the header content clears by a comfortable margin.
-     */
     padding-top: calc(var(--nav-height) + 4px);
     padding-left: 0;
     padding-right: 0;
     padding-bottom: 80px;
   }
 
-  /* ─ Header layout ────────────────────────────────── */
   .ig-profile__header {
-    flex-direction: row;          /* keep avatar + info side-by-side */
+    flex-direction: row;
     align-items: flex-start;
     gap: 20px;
     padding: 16px 16px 20px;
-    border-bottom: none;          /* stats row takes over divider role */
+    border-bottom: none;
   }
 
-  /* ─ Avatar ───────────────────────────────────────── */
-  .ig-profile__avatar-wrap {
-    width: 80px;
-    height: 80px;
-    flex-shrink: 0;
-  }
-
+  .ig-profile__avatar-wrap { width: 80px; height: 80px; flex-shrink: 0; }
   .ig-profile__avatar-placeholder { font-size: 30px; }
+  .ig-profile__info { gap: 10px; }
+  .ig-profile__username { font-size: 15px; font-weight: 400; }
 
-  /* ─ Info column ──────────────────────────────────── */
-  .ig-profile__info {
-    gap: 10px;
-  }
+  .ig-profile__actions { width: 100%; flex-wrap: nowrap; }
+  .ig-btn--secondary { flex: 1; justify-content: center; font-size: 13px; padding: 7px 10px; }
 
-  .ig-profile__username {
-    font-size: 15px;
-    font-weight: 400;
-  }
-
-  /* ─ Action buttons: full-width row ───────────────── */
-  .ig-profile__actions {
-    width: 100%;
-    flex-wrap: nowrap;
-  }
-
-  .ig-btn--secondary {
-    flex: 1;
-    justify-content: center;
-    font-size: 13px;
-    padding: 7px 10px;
-  }
-
-  /* ─ Stats: horizontal band, full bleed ───────────── */
   .ig-profile__stats {
-    order: 10;            /* push below bio in the flex column if needed */
+    order: 10;
     display: flex;
     justify-content: space-around;
     gap: 0;
@@ -425,74 +596,40 @@
     margin: 0 0 12px;
   }
 
-  .ig-profile__stat {
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    text-align: center;
-  }
+  .ig-profile__stat { flex-direction: column; align-items: center; gap: 1px; text-align: center; }
+  .ig-profile__stat-value { font-size: 15px; font-weight: 700; }
+  .ig-profile__stat-label { font-size: 11px; color: var(--text-muted); }
 
-  .ig-profile__stat-value {
-    font-size: 15px;
-    font-weight: 700;
-  }
-
-  .ig-profile__stat-label {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  /* ─ Bio: full-bleed padding ──────────────────────── */
-  .ig-profile__bio-block {
-    padding: 0 16px 12px;
-  }
-
+  .ig-profile__bio-block { padding: 0 16px 12px; }
   .ig-profile__bio { max-width: 100%; }
 
-  /* ─ Tabs ─────────────────────────────────────────── */
-  .ig-profile__tabs {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    /* hide scrollbar but keep function */
-    scrollbar-width: none;
-  }
+  .ig-profile__tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
   .ig-profile__tabs::-webkit-scrollbar { display: none; }
-
-  .ig-profile__tab {
-    padding: 12px 20px;
-    font-size: 10px;
-    flex-shrink: 0;       /* tabs don't squish on overflow */
-  }
-
-  /* ─ Photo grid ───────────────────────────────────── */
+  .ig-profile__tab { padding: 12px 20px; font-size: 10px; flex-shrink: 0; }
   .ig-profile__grid { gap: 2px; }
 
-  /* ─ Card modal on mobile: full-screen sheet ──────── */
-  /*
-   * The CollectorCard modal is portalled into document.body.
-   * On mobile we make it a bottom sheet that rises from the bottom.
-   * Override the flex centering from the base rule above.
-   */
-  .cc-modal__backdrop {
-    align-items: flex-end;
-    padding: 0;
-    /* Keep backdrop above navbar */
-    z-index: 200;
-  }
+  /* Gallery mobile overrides */
+  .gallery-header__inner { padding: 20px 16px 24px; }
+  .gallery-header__name { font-size: 22px; }
+  .gallery-header__top { margin-bottom: 16px; }
 
+  .ig-profile__stats-wrap { padding: 0 16px; }
+  .current-exhibition { padding: 12px 16px; }
+  .ig-profile--gallery .ig-profile__tabs { padding: 0 16px; }
+  .ig-profile--gallery .ig-profile__body { padding: 4px 16px 0; }
+
+  /* Modal mobile sheet */
+  .cc-modal__backdrop { align-items: flex-end; padding: 0; z-index: 200; }
   .cc-modal {
     flex-direction: column;
     border-radius: 16px 16px 0 0;
-    max-height: 92dvh;    /* dvh respects mobile browser chrome */
-    max-height: 92vh;     /* fallback for older browsers */
+    max-height: 92dvh;
+    max-height: 92vh;
     width: 100%;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
-    /* Slide up animation */
     animation: sheetUp 0.28s cubic-bezier(0.32, 0, 0.67, 0) forwards;
   }
-
-  /* Drag handle pill */
   .cc-modal::before {
     content: '';
     display: block;
@@ -503,74 +640,25 @@
     margin: 12px auto 0;
     flex-shrink: 0;
   }
-
-  /* Left panel (image) becomes top panel */
-  .cc-modal__left {
-    width: 100%;
-    max-height: 52vw;     /* portrait image, roughly square-ish */
-    min-height: 240px;
-  }
-
-  .cc-modal__img-wrap {
-    height: 100%;
-  }
-
-  .cc-modal__img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  /* Right panel scrolls below the image */
-  .cc-modal__right {
-    width: 100%;
-    border-left: none;
-    border-top: 1px solid var(--light-grey);
-    overflow-y: visible;  /* let the parent .cc-modal scroll */
-  }
-
-  .cc-modal__right-inner {
-    padding: 20px 20px 40px;
-  }
-
-  /* Close button stays top-right of the sheet */
-  .cc-modal__close {
-    top: 16px;
-    right: 16px;
-  }
-
-  /* Thumbnails: horizontal scroll strip */
-  .cc-modal__thumbs {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 6px;
-    padding: 8px 12px;
-  }
+  .cc-modal__left { width: 100%; max-height: 52vw; min-height: 240px; }
+  .cc-modal__img-wrap { height: 100%; }
+  .cc-modal__img { width: 100%; height: 100%; object-fit: cover; }
+  .cc-modal__right { width: 100%; border-left: none; border-top: 1px solid var(--light-grey); overflow-y: visible; }
+  .cc-modal__right-inner { padding: 20px 20px 40px; }
+  .cc-modal__close { top: 16px; right: 16px; }
+  .cc-modal__thumbs { display: flex; overflow-x: auto; scrollbar-width: none; gap: 6px; padding: 8px 12px; }
   .cc-modal__thumbs::-webkit-scrollbar { display: none; }
-
-  .cc-modal__thumb {
-    flex-shrink: 0;
-    width: 52px;
-    height: 52px;
-  }
+  .cc-modal__thumb { flex-shrink: 0; width: 52px; height: 52px; }
 }
 
-/* ── Sheet slide-up keyframe ─────────────────────────── */
 @keyframes sheetUp {
   from { transform: translateY(100%); }
   to   { transform: translateY(0); }
 }
 
-/* ── Safe area padding for notch phones ──────────────── */
 @supports (padding-bottom: env(safe-area-inset-bottom)) {
   @media (max-width: 768px) {
-    .cc-modal__right-inner {
-      padding-bottom: calc(40px + env(safe-area-inset-bottom));
-    }
-
-    .ig-profile {
-      padding-bottom: calc(80px + env(safe-area-inset-bottom));
-    }
+    .cc-modal__right-inner { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+    .ig-profile { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   }
 }

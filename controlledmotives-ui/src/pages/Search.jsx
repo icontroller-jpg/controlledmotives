@@ -9,18 +9,14 @@ const TABS = ['All', 'Works', 'Artists', 'Galleries'];
 const normalize = (data) =>
   Array.isArray(data) ? data : (data?.results ?? []);
 
+// ── User card (artist / collector) ────────────────────────────────────────
+
 function UserCard({ user, index }) {
   const navigate = useNavigate();
 
-  const username   = user.user?.username || user.username;
-  const avatar     = user.profile_picture || user.profile_image_url;
-  const bio        = user.bio;
-  const category   = user.category;
-  const medium     = user.medium;
-  const isCollector = user.is_collector || user.user?.is_collector;
-  const name       = user.user?.first_name
-    ? `${user.user.first_name} ${user.user.last_name}`.trim()
-    : username;
+  const username    = user.username;
+  const avatar      = user.profile_image_url;
+  const isCollector = user.is_collector;
 
   const handleClick = () => {
     if (isCollector) {
@@ -28,6 +24,11 @@ function UserCard({ user, index }) {
     } else {
       navigate(`/profile/${username}`);
     }
+  };
+
+  const handleSend = (e) => {
+    e.stopPropagation();
+    navigate(`/wallet/send?to=${username}`);
   };
 
   return (
@@ -42,20 +43,90 @@ function UserCard({ user, index }) {
           : <span>{(username || '?').charAt(0).toUpperCase()}</span>
         }
       </div>
+
       <div className="sr-user__info">
-        <p className="sr-user__name">{name}</p>
+        <p className="sr-user__name">{username}</p>
         <p className="sr-user__handle">@{username}</p>
-        {category && <p className="sr-user__category">{category}</p>}
-        {medium   && <p className="sr-user__bio">{medium}</p>}
-        {bio && !medium && <p className="sr-user__bio">{bio}</p>}
         {isCollector && (
           <span className="sr-user__collector-badge">Verified Collector</span>
         )}
       </div>
-      <div className="sr-user__arrow">→</div>
+
+      <div className="sr-user__actions">
+        <button
+          className="sr-user__send-btn"
+          onClick={handleSend}
+          title={`Send to @${username}`}
+        >
+          Send
+        </button>
+        <span className="sr-user__arrow">→</span>
+      </div>
     </div>
   );
 }
+
+// ── Gallery user card (user_type === 'gallery') ────────────────────────────
+
+function GalleryUserCard({ user, index }) {
+  const navigate = useNavigate();
+
+  const username    = user.username;
+  const avatar      = user.profile_image_url;
+  const galleryName = user.gallery_name || username;
+  const city        = user.city;
+  const isVerified  = user.is_verified;
+
+  const handleClick = () => navigate(`/profile/${username}`);
+
+  const handleSend = (e) => {
+    e.stopPropagation();
+    navigate(`/wallet/send?to=${username}`);
+  };
+
+  return (
+    <div
+      className="sr-gallery-user"
+      style={{ animationDelay: `${index * 0.05}s` }}
+      onClick={handleClick}
+    >
+      <div className="sr-gallery-user__avatar">
+        {avatar
+          ? <img src={avatar} alt={galleryName} />
+          : <span>{(galleryName || '?').charAt(0).toUpperCase()}</span>
+        }
+      </div>
+
+      <div className="sr-gallery-user__info">
+        <div className="sr-gallery-user__name-row">
+          <p className="sr-gallery-user__name">{galleryName}</p>
+          {isVerified && (
+            <span className="sr-gallery-user__verified" title="Verified Gallery">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </span>
+          )}
+        </div>
+        <p className="sr-gallery-user__handle">@{username}</p>
+        {city && <p className="sr-gallery-user__meta">{city}</p>}
+      </div>
+
+      <div className="sr-user__actions">
+        <button
+          className="sr-user__send-btn"
+          onClick={handleSend}
+          title={`Send to @${username}`}
+        >
+          Send
+        </button>
+        <span className="sr-user__arrow">→</span>
+      </div>
+    </div>
+  );
+}
+
+// ── Art gallery model card (ArtGallery objects) ────────────────────────────
 
 function GalleryCard({ gallery, index }) {
   const navigate = useNavigate();
@@ -79,10 +150,12 @@ function GalleryCard({ gallery, index }) {
   );
 }
 
+// ── Main Search ────────────────────────────────────────────────────────────
+
 export default function Search() {
   const [query,    setQuery]    = useState('');
   const [tab,      setTab]      = useState('All');
-  const [results,  setResults]  = useState({ artworks: [], users: [], galleries: [] });
+  const [results,  setResults]  = useState({ artworks: [], users: [], galleryUsers: [], galleries: [] });
   const [loading,  setLoading]  = useState(false);
   const [searched, setSearched] = useState(false);
   const debounceRef = useRef(null);
@@ -95,17 +168,15 @@ export default function Search() {
     try {
       const term = q.toLowerCase();
 
-      // Run dedicated search endpoint + full lists in parallel
-      // Then merge & deduplicate so nothing is missed
-      const [searchData, artworksData, artistsData, galleriesData] = await Promise.all([
+      const [searchData, artworksData, galleriesData, usersData] = await Promise.all([
         api.search(q).catch(() => null),
         api.getArtworks().catch(() => []),
-        api.getArtists().catch(() => []),
         api.getArtGalleries().catch(() => []),
+        api.searchUsers(q).catch(() => ({ results: [] })),
       ]);
 
-      // ── Artworks (same shape as Home.jsx uses) ────────────────────────────
-      const searchArtworks = normalize(searchData?.artworks ?? searchData?.works ?? []);
+      // ── Artworks ──────────────────────────────────────────────────────────
+      const searchArtworks   = normalize(searchData?.artworks ?? searchData?.works ?? []);
       const filteredArtworks = normalize(artworksData).filter(a =>
         a.title?.toLowerCase().includes(term) ||
         a.description?.toLowerCase().includes(term) ||
@@ -116,41 +187,45 @@ export default function Search() {
         a.category?.toLowerCase().includes(term)
       );
       const artworkMap = new Map();
-      [...searchArtworks, ...filteredArtworks].forEach(a => { if (a?.id) artworkMap.set(a.id, a); });
+      [...searchArtworks, ...filteredArtworks].forEach(a => {
+        if (a?.id) artworkMap.set(a.id, a);
+      });
       const artworks = [...artworkMap.values()];
 
-      // ── Artists ───────────────────────────────────────────────────────────
-      const searchUsers = normalize(searchData?.users ?? searchData?.artists ?? []);
-      const filteredUsers = normalize(artistsData).filter(u => {
-        const username = u.user?.username || u.username || '';
-        const fullname = `${u.user?.first_name || ''} ${u.user?.last_name || ''}`.toLowerCase();
-        return (
-          username.toLowerCase().includes(term) ||
-          fullname.includes(term) ||
-          u.bio?.toLowerCase().includes(term) ||
-          u.category?.toLowerCase().includes(term) ||
-          u.medium?.toLowerCase().includes(term)
-        );
+      // ── Users — flat shape only, same as SendInternal ─────────────────────
+      const directUsers = normalize(usersData?.results ?? usersData);
+      const allUserMap  = new Map();
+      directUsers.forEach(u => {
+        const key = u.username || u.id;
+        if (key) allUserMap.set(key, u);
       });
-      const userMap = new Map();
-      [...searchUsers, ...filteredUsers].forEach(u => { if (u?.id) userMap.set(u.id, u); });
-      const users = [...userMap.values()];
+      const allUsers = [...allUserMap.values()];
 
-      // ── Galleries ─────────────────────────────────────────────────────────
-      const searchGalleries = normalize(searchData?.galleries ?? []);
+      // ── Split: gallery accounts vs regular users ───────────────────────────
+      const galleryUsers = allUsers.filter(u => u.user_type === 'gallery');
+      const users        = allUsers.filter(u => u.user_type !== 'gallery');
+
+      // ── ArtGallery model objects ───────────────────────────────────────────
+      const searchGalleries   = normalize(searchData?.galleries ?? []);
       const filteredGalleries = normalize(galleriesData).filter(g =>
         g.title?.toLowerCase().includes(term) ||
         g.name?.toLowerCase().includes(term) ||
         g.description?.toLowerCase().includes(term)
       );
       const galleryMap = new Map();
-      [...searchGalleries, ...filteredGalleries].forEach(g => { if (g?.id) galleryMap.set(g.id, g); });
-      const galleries = [...galleryMap.values()];
+      [...searchGalleries, ...filteredGalleries].forEach(g => {
+        if (g?.id) galleryMap.set(g.id, g);
+      });
 
-      setResults({ artworks, users, galleries });
+      setResults({
+        artworks,
+        users,
+        galleryUsers,
+        galleries: [...galleryMap.values()],
+      });
     } catch (err) {
       console.error('Search error:', err);
-      setResults({ artworks: [], users: [], galleries: [] });
+      setResults({ artworks: [], users: [], galleryUsers: [], galleries: [] });
     } finally {
       setLoading(false);
     }
@@ -164,7 +239,7 @@ export default function Search() {
       debounceRef.current = setTimeout(() => runSearch(val), 400);
     } else {
       setSearched(false);
-      setResults({ artworks: [], users: [], galleries: [] });
+      setResults({ artworks: [], users: [], galleryUsers: [], galleries: [] });
     }
   };
 
@@ -177,11 +252,17 @@ export default function Search() {
 
   useEffect(() => () => clearTimeout(debounceRef.current), []);
 
-  const totalCount = results.artworks.length + results.users.length + results.galleries.length;
+  const totalCount =
+    results.artworks.length +
+    results.users.length +
+    results.galleryUsers.length +
+    results.galleries.length;
 
   const showArtworks  = tab === 'All' || tab === 'Works';
   const showUsers     = tab === 'All' || tab === 'Artists';
   const showGalleries = tab === 'All' || tab === 'Galleries';
+
+  const galleriesCount = results.galleryUsers.length + results.galleries.length;
 
   return (
     <div className="search-page">
@@ -207,7 +288,7 @@ export default function Search() {
                 clearTimeout(debounceRef.current);
                 setQuery('');
                 setSearched(false);
-                setResults({ artworks: [], users: [], galleries: [] });
+                setResults({ artworks: [], users: [], galleryUsers: [], galleries: [] });
               }}
             >
               ✕
@@ -237,19 +318,25 @@ export default function Search() {
       {searched && !loading && (
         <>
           <div className="search-page__tabs">
-            {TABS.map(t => (
-              <button
-                key={t}
-                className={`search-page__tab ${tab === t ? 'search-page__tab--active' : ''}`}
-                onClick={() => setTab(t)}
-              >
-                {t}
-                {t === 'Artworks'     && results.artworks.length  > 0 && <span className="search-page__tab-count">{results.artworks.length}</span>}
-                {t === 'Artists'   && results.users.length     > 0 && <span className="search-page__tab-count">{results.users.length}</span>}
-                {t === 'Galleries' && results.galleries.length > 0 && <span className="search-page__tab-count">{results.galleries.length}</span>}
-                {t === 'All'       && totalCount               > 0 && <span className="search-page__tab-count">{totalCount}</span>}
-              </button>
-            ))}
+            {TABS.map(t => {
+              const count =
+                t === 'All'       ? totalCount              :
+                t === 'Works'     ? results.artworks.length :
+                t === 'Artists'   ? results.users.length    :
+                t === 'Galleries' ? galleriesCount          : 0;
+              return (
+                <button
+                  key={t}
+                  className={`search-page__tab ${tab === t ? 'search-page__tab--active' : ''}`}
+                  onClick={() => setTab(t)}
+                >
+                  {t}
+                  {count > 0 && (
+                    <span className="search-page__tab-count">{count}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {totalCount === 0 && (
@@ -261,6 +348,7 @@ export default function Search() {
 
           <div className="search-page__results">
 
+            {/* ── Artists ── */}
             {showUsers && results.users.length > 0 && (
               <section className="search-page__section">
                 {tab === 'All' && <h2 className="search-page__section-title">Artists</h2>}
@@ -272,7 +360,7 @@ export default function Search() {
               </section>
             )}
 
-            {/* Works — passes artwork object directly, same as Home.jsx does */}
+            {/* ── Works ── */}
             {showArtworks && results.artworks.length > 0 && (
               <section className="search-page__section">
                 {tab === 'All' && <h2 className="search-page__section-title">Works</h2>}
@@ -289,14 +377,26 @@ export default function Search() {
               </section>
             )}
 
-            {showGalleries && results.galleries.length > 0 && (
+            {/* ── Galleries ── */}
+            {showGalleries && (results.galleryUsers.length > 0 || results.galleries.length > 0) && (
               <section className="search-page__section">
                 {tab === 'All' && <h2 className="search-page__section-title">Galleries</h2>}
-                <div className="search-page__galleries">
-                  {results.galleries.map((g, i) => (
-                    <GalleryCard key={g.id || i} gallery={g} index={i} />
-                  ))}
-                </div>
+
+                {results.galleryUsers.length > 0 && (
+                  <div className="search-page__users">
+                    {results.galleryUsers.map((u, i) => (
+                      <GalleryUserCard key={u.id || i} user={u} index={i} />
+                    ))}
+                  </div>
+                )}
+
+                {results.galleries.length > 0 && (
+                  <div className="search-page__galleries">
+                    {results.galleries.map((g, i) => (
+                      <GalleryCard key={g.id || i} gallery={g} index={i} />
+                    ))}
+                  </div>
+                )}
               </section>
             )}
 

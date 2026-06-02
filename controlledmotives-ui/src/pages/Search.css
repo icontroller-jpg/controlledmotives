@@ -359,6 +359,133 @@
   text-overflow: ellipsis;
 }
 
+
+/* ── Append these to your existing Search.css ────────────────────────── */
+
+/* ── Send button + actions column on user cards ── */
+.sr-user__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.sr-user__send-btn {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 0.5px solid #dbdbdb;
+  background: #fff;
+  color: #262626;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.sr-user__send-btn:hover {
+  background: #f5f5f5;
+  border-color: #c7c7c7;
+}
+
+/* ── Gallery user card (user_type === 'gallery') ── */
+.sr-gallery-user {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-bottom: 0.5px solid var(--light-grey, #dbdbdb);
+  cursor: pointer;
+  transition: background 0.12s ease;
+  animation: fadeUp 0.3s ease both;
+}
+
+.sr-gallery-user:hover {
+  background: #faf9f6;
+}
+
+.sr-gallery-user__avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;           /* square-ish vs circle for artists */
+  background: #0a0a09;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 300;
+  color: rgba(245, 242, 236, 0.5);
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+}
+
+.sr-gallery-user__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sr-gallery-user__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sr-gallery-user__name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sr-gallery-user__name {
+  font-size: 14px;
+  font-weight: 400;
+  color: #111;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sr-gallery-user__verified {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0a0a09;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.sr-gallery-user__handle {
+  font-size: 12px;
+  color: #8e8e8e;
+  margin: 1px 0 0;
+}
+
+.sr-gallery-user__meta {
+  font-size: 11px;
+  color: #aaa;
+  margin: 2px 0 0;
+  letter-spacing: 0.03em;
+}
+
+.sr-gallery-user__category {
+  font-size: 11px;
+  color: #bbb9b1;
+  margin: 2px 0 0;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 9px;
+}
+
 /* ══════════════════════════════════════════════
    MOBILE
 ══════════════════════════════════════════════ */

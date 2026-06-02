@@ -8,6 +8,7 @@ import ArtworkDetail from './pages/ArtworkDetail';
 import Artists from './pages/Artists';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
+import Signup from './pages/Signup';
 import UploadPage from './pages/UploadPage';
 import Notifications from './pages/Notifications';
 import ProfileEdit from './components/ProfileEdit';
@@ -20,12 +21,11 @@ import SplashScreen from './components/SplashScreen';
 import './index.css';
 import AuthCallback from "./components/AuthCallback";
 import WalletDashboard    from './pages/WalletDashboard';
-import CashOut    from './pages/CashOut';
-import Deposit    from './pages/Deposit';
+import CashOut            from './pages/CashOut';
+import Deposit            from './pages/Deposit';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
-
 
 const Moments = lazy(() => import('./pages/Moments'));
 
@@ -35,9 +35,16 @@ function ScrollToTop() {
   return null;
 }
 
+const isLoggedIn = () => !!localStorage.getItem('access_token');
+
+/** Redirect logged-in users away from login/signup → home */
+function PublicOnly({ children }) {
+  return isLoggedIn() ? <Navigate to="/" replace /> : children;
+}
+
+/** Redirect unauthenticated users to login */
 function RequireAuth() {
-  const token = localStorage.getItem('access_token');
-  return token ? <Outlet /> : <Navigate to="/login" replace />;
+  return isLoggedIn() ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
 function AppShell() {
@@ -87,42 +94,45 @@ export default function App() {
 
       <BrowserRouter>
         <Routes>
-          {/* Public — login always accessible */}
-          <Route path="/login" element={<Login />} />
+
+          {/* ── Fully public — no navbar, no auth ── */}
+          <Route path="/login"  element={<PublicOnly><Login /></PublicOnly>} />
+          <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
           <Route path="/auth/callback" element={<AuthCallback />} />
 
-          {/* Moments — fullscreen, no navbar/footer */}
+          {/* ── Fullscreen, no navbar/footer ── */}
           <Route path="/moments" element={
             <Suspense fallback={<div style={{ background: '#000', height: '100vh' }} />}>
               <Moments />
             </Suspense>
           } />
 
-          {/* All app routes require auth */}
+          {/* ── All app routes require auth ── */}
           <Route element={<RequireAuth />}>
             <Route path="/" element={<AppShell />}>
               <Route index element={<Home />} />
-              <Route path="gallery" element={<Gallery />} />
-              <Route path="artwork/:id" element={<ArtworkDetail />} />
-              <Route path="artists" element={<Artists />} />
-              <Route path="notifications" element={<Notifications onClose={() => window.history.back()} />} />
-              <Route path="upload" element={<UploadPage />} />
-              <Route path="profile" element={<Profile />} />
-              <Route path="/collector/:username" element={<CollectorProfile />} />
-              <Route path="/collector/:username" element={<ViewCollectorProfile />} />
-              <Route path="pricing" element={<PricingPage />} />
-              <Route path="profile/edit" element={<ProfileEdit />} />
-              <Route path="profile/:username" element={<ViewProfile />} />
-              <Route path="search" element={<Search />} />
-              <Route path="/wallet/deposit" element={<Deposit />} />
-              <Route path="/wallet"              element={<WalletDashboard />} />
-                <Route path="/wallet/send"         element={<SendInternal />} />
-                <Route path="/wallet/send-onchain" element={<SendOnChain />} />
-                <Route path="/wallet/history"      element={<TransactionHistory />} />
-                <Route path="/wallet/cash-out" element={<CashOut />} />
-              <Route path="*" element={<NotFound />} />
+              <Route path="gallery"              element={<Gallery />} />
+              <Route path="artwork/:id"          element={<ArtworkDetail />} />
+              <Route path="artists"              element={<Artists />} />
+              <Route path="notifications"        element={<Notifications onClose={() => window.history.back()} />} />
+              <Route path="upload"               element={<UploadPage />} />
+              <Route path="profile"              element={<Profile />} />
+              <Route path="profile/edit"         element={<ProfileEdit />} />
+              <Route path="profile/:username"    element={<ViewProfile />} />
+              <Route path="collector/:username"  element={<CollectorProfile />} />
+              <Route path="collector/:username"  element={<ViewCollectorProfile />} />
+              <Route path="pricing"              element={<PricingPage />} />
+              <Route path="search"               element={<Search />} />
+              <Route path="wallet"               element={<WalletDashboard />} />
+              <Route path="wallet/send"          element={<SendInternal />} />
+              <Route path="wallet/send-onchain"  element={<SendOnChain />} />
+              <Route path="wallet/history"       element={<TransactionHistory />} />
+              <Route path="wallet/cash-out"      element={<CashOut />} />
+              <Route path="wallet/deposit"       element={<Deposit />} />
+              <Route path="*"                    element={<NotFound />} />
             </Route>
           </Route>
+
         </Routes>
       </BrowserRouter>
     </>
