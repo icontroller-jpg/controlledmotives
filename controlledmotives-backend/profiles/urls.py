@@ -55,6 +55,7 @@ from .views import (
     search_users,
     toggle_save_artwork,
     google_callback,
+    register,
 )
 from dj_rest_auth.registration.views import RegisterView
 
