@@ -30,9 +30,5 @@ class Migration(migrations.Migration):
             name='user_type',
             field=models.CharField(choices=[('collector', 'Collector'), ('artist', 'Artist'), ('gallery', 'Gallery')], default='artist', max_length=20),
         ),
-        migrations.AddField(
-            model_name='customuser',
-            name='website',
-            field=models.URLField(blank=True, null=True),
-        ),
+
     ]
