@@ -172,27 +172,37 @@ export default function ViewProfile() {
         ]);
 
         // user_type isn't returned by getUserProfile (backend gap).
-        // Use the same search endpoint the Search page uses — it returns
-        // user_type per result. Fall back to 'artist' if not found.
+        // Strategy: check the API response first, then fall back to
+        // localStorage (works when the viewer IS the profile owner),
+        // then use searchUsers which sends auth and returns user_type.
         let detectedUserType =
           profileData.user_type ||
           profileData.user?.user_type;
 
         if (!detectedUserType) {
-          try {
-            const searchData = await api.search(username);
-            const allResults = [
-              ...(searchData?.users    || []),
-              ...(searchData?.artists  || []),
-              ...(searchData?.galleries|| []),
-              ...(searchData?.results  || []),
-            ];
-            const match = allResults.find(r =>
-              (r.username || r.user?.username) === username
-            );
-            detectedUserType = match?.user_type || match?.user?.user_type || 'artist';
-          } catch {
-            detectedUserType = 'artist';
+          // If this is the logged-in user's own profile, localStorage has it
+          const storedUsername = localStorage.getItem('username');
+          const storedType     = localStorage.getItem('user_type');
+          if (storedUsername === username && storedType) {
+            detectedUserType = storedType;
+          } else {
+            // For other users' profiles use searchUsers (auth=true, works)
+            try {
+              const searchData = await api.searchUsers(username);
+              const allResults = [
+                ...(searchData?.users     || []),
+                ...(searchData?.artists   || []),
+                ...(searchData?.galleries || []),
+                ...(searchData?.results   || []),
+                ...(Array.isArray(searchData) ? searchData : []),
+              ];
+              const match = allResults.find(r =>
+                (r.username || r.user?.username) === username
+              );
+              detectedUserType = match?.user_type || match?.user?.user_type || 'artist';
+            } catch {
+              detectedUserType = 'artist';
+            }
           }
         }
 
