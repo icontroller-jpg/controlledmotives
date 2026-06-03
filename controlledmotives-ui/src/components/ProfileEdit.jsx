@@ -19,11 +19,14 @@ const MEDIUM_OPTIONS = [
 ];
 
 const BLOCKCHAIN_OPTIONS = ['Ethereum', 'Polygon', 'Solana', 'Tezos'];
-
-// Networks that use Ethereum-style 0x addresses
 const ETH_STYLE_NETWORKS = ['Ethereum', 'Polygon'];
 
-// ── Token helper — tries refresh, falls back to stored token ──────────────
+const GALLERY_CATEGORIES = [
+  'Contemporary Art', 'Modern Art', 'Photography', 'Sculpture',
+  'Digital Art', 'Fine Art', 'Street Art', 'Mixed Media',
+  'Printmaking', 'Illustration', 'NFT / Crypto Art',
+];
+
 async function getToken() {
   const refresh = localStorage.getItem('refresh_token');
   if (refresh) {
@@ -67,21 +70,28 @@ export default function ProfileEdit() {
   const [errors,      setErrors]      = useState({});
   const [serverError, setServerError] = useState('');
   const [preview,     setPreview]     = useState(null);
+  const [userType,    setUserType]    = useState('artist'); // 'artist' | 'gallery'
 
   const [form, setForm] = useState({
+    // shared
     first_name:         '',
     last_name:          '',
     username:           '',
     email:              '',
     bio:                '',
-    artist_types:       [],
-    medium:             'painting',
-    blockchain_address: '',
-    blockchain_network: 'Ethereum',
     instagram:          '',
     website:            '',
     twitter:            '',
     profile_picture:    null,
+    blockchain_address: '',
+    blockchain_network: 'Ethereum',
+    // artist-only
+    artist_types:       [],
+    medium:             'painting',
+    // gallery-only
+    gallery_name:       '',
+    city:               '',
+    category:           'Contemporary Art',
   });
 
   const [pwForm, setPwForm] = useState({
@@ -107,23 +117,34 @@ export default function ProfileEdit() {
         if (!res.ok) return;
         const data = await res.json();
         const u = data.user ?? data;
+        const g = data.gallery ?? {};
+        const a = data.artist  ?? {};
+
+        const detectedType = u.user_type || data.user_type || 'artist';
+        setUserType(detectedType);
+
         setForm(prev => ({
           ...prev,
           first_name:         u.first_name         ?? '',
           last_name:          u.last_name          ?? '',
           username:           u.username           ?? '',
           email:              u.email              ?? '',
-          bio:                u.bio                ?? '',
+          bio:                u.bio ?? a.bio ?? g.bio ?? '',
           artist_types:       Array.isArray(u.artist_types) ? u.artist_types : [],
           medium:             u.medium             ?? 'painting',
-          // FIX: trim stored address on load to avoid hidden whitespace issues
           blockchain_address: (u.blockchain_address ?? '').trim(),
           blockchain_network: u.blockchain_network ?? 'Ethereum',
           instagram:          u.instagram          ?? '',
           website:            u.website            ?? '',
           twitter:            u.twitter            ?? '',
+          // gallery fields
+          gallery_name:       g.gallery_name ?? u.gallery_name ?? '',
+          city:               g.city         ?? u.city         ?? '',
+          category:           g.category     ?? u.category     ?? 'Contemporary Art',
         }));
-        if (u.profile_image_url) setPreview(u.profile_image_url);
+        if (u.profile_image_url || a.profile_picture || g.profile_picture) {
+          setPreview(u.profile_image_url || a.profile_picture || g.profile_picture);
+        }
       } catch (e) {
         console.error('Failed to load profile', e);
       }
@@ -158,33 +179,31 @@ export default function ProfileEdit() {
     setErrors(prev => ({ ...prev, profile_picture: '' }));
   }
 
-  // FIX: Network-aware address validation — Solana/Tezos addresses are not 0x style
   function validate() {
     const e = {};
     if (!form.username.trim()) e.username = 'Username is required';
 
+    if (userType === 'gallery' && !form.gallery_name.trim()) {
+      e.gallery_name = 'Gallery name is required';
+    }
+
     const addr = form.blockchain_address.trim();
     if (addr) {
       if (ETH_STYLE_NETWORKS.includes(form.blockchain_network)) {
-        if (!/^0x[a-fA-F0-9]{40}$/.test(addr)) {
+        if (!/^0x[a-fA-F0-9]{40}$/.test(addr))
           e.blockchain_address = 'Must be a valid Ethereum-style address (0x…)';
-        }
       } else if (form.blockchain_network === 'Solana') {
-        // Solana addresses: base58, 32–44 chars
-        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) {
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr))
           e.blockchain_address = 'Must be a valid Solana address';
-        }
       } else if (form.blockchain_network === 'Tezos') {
-        // Tezos addresses start with tz1, tz2, tz3, or KT1
-        if (!/^(tz[123]|KT1)[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr)) {
+        if (!/^(tz[123]|KT1)[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr))
           e.blockchain_address = 'Must be a valid Tezos address (tz1…, tz2…, tz3… or KT1…)';
-        }
       }
     }
 
-    if (form.website && !/^https?:\/\/.+/.test(form.website)) {
+    if (form.website && !/^https?:\/\/.+/.test(form.website))
       e.website = 'Must start with http:// or https://';
-    }
+
     return e;
   }
 
@@ -205,10 +224,7 @@ export default function ProfileEdit() {
       body.append('username',   form.username.trim());
 
       if (form.bio)    body.append('bio',    form.bio);
-      if (form.medium) body.append('medium', form.medium);
 
-      // FIX: Always send blockchain fields unconditionally so the backend
-      // can save or clear them. Trim address to strip any copy-paste whitespace.
       body.append('blockchain_address', form.blockchain_address.trim());
       body.append('blockchain_network', form.blockchain_network);
 
@@ -216,7 +232,16 @@ export default function ProfileEdit() {
       if (form.website)   body.append('website',   form.website.trim());
       if (form.twitter)   body.append('twitter',   form.twitter.trim());
 
-      form.artist_types.forEach(t => body.append('artist_types', t));
+      if (userType === 'gallery') {
+        // Gallery-specific fields
+        body.append('gallery_name', form.gallery_name.trim());
+        body.append('city',         form.city.trim());
+        body.append('category',     form.category);
+      } else {
+        // Artist-specific fields
+        if (form.medium) body.append('medium', form.medium);
+        form.artist_types.forEach(t => body.append('artist_types', t));
+      }
 
       if (form.profile_picture instanceof File) {
         body.append('profile_picture', form.profile_picture);
@@ -225,22 +250,17 @@ export default function ProfileEdit() {
       const res = await fetch(`${PROXY}/api/profile/update/`, {
         method:  'PATCH',
         headers: { Authorization: `Bearer ${token}` },
-        // Do NOT set Content-Type — browser sets it with boundary for FormData
         body,
       });
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         console.error('Profile update failed:', res.status, data);
-        Object.entries(data).forEach(([field, msgs]) =>
-          console.error(`  ${field}:`, Array.isArray(msgs) ? msgs.join(', ') : msgs)
-        );
-
         if (typeof data === 'object' && !data.detail) {
           setErrors(data);
           setServerError('Please fix the errors below.');
         } else {
-          setServerError(data.detail ?? `Save failed (${res.status}). Check console for details.`);
+          setServerError(data.detail ?? `Save failed (${res.status}).`);
         }
         return;
       }
@@ -309,8 +329,11 @@ export default function ProfileEdit() {
     }
   }
 
-  const initials = [form.first_name[0], form.last_name[0]]
-    .filter(Boolean).join('').toUpperCase() || 'CM';
+  const initials = userType === 'gallery'
+    ? (form.gallery_name?.[0] || form.username?.[0] || 'G').toUpperCase()
+    : ([form.first_name[0], form.last_name[0]].filter(Boolean).join('').toUpperCase() || 'CM');
+
+  const isGallery = userType === 'gallery';
 
   return (
     <div className="pe-page">
@@ -353,7 +376,6 @@ export default function ProfileEdit() {
         />
       </div>
 
-      {/* ── Server error banner ── */}
       {serverError && (
         <div style={{
           margin: '0 0 16px',
@@ -371,24 +393,60 @@ export default function ProfileEdit() {
       {/* ── Basic info ── */}
       <section className="pe-section">
         <SectionHeader title="Basic info" />
-        <div className="pe-field-row">
-          <Field label="First name (optional)">
-            <input
-              className="pe-input"
-              value={form.first_name}
-              onChange={e => set('first_name', e.target.value)}
-              placeholder="First name"
-            />
-          </Field>
-          <Field label="Last name (optional)">
-            <input
-              className="pe-input"
-              value={form.last_name}
-              onChange={e => set('last_name', e.target.value)}
-              placeholder="Last name"
-            />
-          </Field>
-        </div>
+
+        {isGallery ? (
+          /* Gallery identity fields */
+          <>
+            <Field label="Gallery name" error={errors.gallery_name}>
+              <input
+                className={`pe-input${errors.gallery_name ? ' pe-input-error' : ''}`}
+                value={form.gallery_name}
+                onChange={e => set('gallery_name', e.target.value)}
+                placeholder="e.g. Meridian Gallery"
+              />
+            </Field>
+            <Field label="City / Location">
+              <input
+                className="pe-input"
+                value={form.city}
+                onChange={e => set('city', e.target.value)}
+                placeholder="e.g. New Delhi"
+              />
+            </Field>
+            <Field label="Category" hint="Shown on your gallery page and in search">
+              <select
+                className="pe-select"
+                value={form.category}
+                onChange={e => set('category', e.target.value)}
+              >
+                {GALLERY_CATEGORIES.map(cat => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </Field>
+          </>
+        ) : (
+          /* Artist identity fields */
+          <div className="pe-field-row">
+            <Field label="First name (optional)">
+              <input
+                className="pe-input"
+                value={form.first_name}
+                onChange={e => set('first_name', e.target.value)}
+                placeholder="First name"
+              />
+            </Field>
+            <Field label="Last name (optional)">
+              <input
+                className="pe-input"
+                value={form.last_name}
+                onChange={e => set('last_name', e.target.value)}
+                placeholder="Last name"
+              />
+            </Field>
+          </div>
+        )}
+
         <Field label="Username" error={errors.username}>
           <div className="pe-input-prefix">
             <span className="pe-prefix">@</span>
@@ -400,44 +458,50 @@ export default function ProfileEdit() {
             />
           </div>
         </Field>
-        <Field label="Bio" hint="Tell the world what moves you">
+
+        <Field label={isGallery ? 'About the gallery' : 'Bio'} hint={isGallery ? 'Tell collectors what makes your gallery unique' : 'Tell the world what moves you'}>
           <textarea
             className="pe-textarea"
             value={form.bio}
             onChange={e => set('bio', e.target.value)}
-            placeholder="Artist. Somewhere between chaos and canvas."
+            placeholder={isGallery
+              ? 'We champion emerging voices and experimental forms…'
+              : 'Artist. Somewhere between chaos and canvas.'
+            }
             rows={3}
           />
         </Field>
       </section>
 
-      {/* ── Artist type ── */}
-      <section className="pe-section">
-        <SectionHeader title="Artist type" />
-        <div className="pe-chips">
-          {ARTIST_TYPES.map(type => (
-            <button
-              key={type}
-              className={`pe-chip${form.artist_types.includes(type) ? ' pe-chip-on' : ''}`}
-              onClick={() => toggleArtistType(type)}
-              type="button"
-            >
-              {type}
-            </button>
-          ))}
-        </div>
-        <Field label="Primary medium" hint="Used for gallery filtering and display">
-          <select
-            className="pe-select"
-            value={form.medium}
-            onChange={e => set('medium', e.target.value)}
-          >
-            {MEDIUM_OPTIONS.map(opt => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+      {/* ── Artist type (artists only) ── */}
+      {!isGallery && (
+        <section className="pe-section">
+          <SectionHeader title="Artist type" />
+          <div className="pe-chips">
+            {ARTIST_TYPES.map(type => (
+              <button
+                key={type}
+                className={`pe-chip${form.artist_types.includes(type) ? ' pe-chip-on' : ''}`}
+                onClick={() => toggleArtistType(type)}
+                type="button"
+              >
+                {type}
+              </button>
             ))}
-          </select>
-        </Field>
-      </section>
+          </div>
+          <Field label="Primary medium" hint="Used for gallery filtering and display">
+            <select
+              className="pe-select"
+              value={form.medium}
+              onChange={e => set('medium', e.target.value)}
+            >
+              {MEDIUM_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+          </Field>
+        </section>
+      )}
 
       {/* ── Social links ── */}
       <section className="pe-section">
@@ -485,7 +549,6 @@ export default function ProfileEdit() {
           <input
             className={`pe-input pe-input-mono${errors.blockchain_address ? ' pe-input-error' : ''}`}
             value={form.blockchain_address}
-            // FIX: trim on every keystroke to eliminate hidden whitespace
             onChange={e => set('blockchain_address', e.target.value.trim())}
             placeholder={
               ETH_STYLE_NETWORKS.includes(form.blockchain_network)
@@ -503,8 +566,6 @@ export default function ProfileEdit() {
                 key={net}
                 className={`pe-chip${form.blockchain_network === net ? ' pe-chip-on' : ''}`}
                 onClick={() => {
-                  // FIX: when switching networks, clear any existing address
-                  // validation error so the wrong-format error disappears
                   set('blockchain_network', net);
                   setErrors(prev => ({ ...prev, blockchain_address: '' }));
                 }}

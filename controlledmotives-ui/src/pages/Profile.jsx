@@ -35,54 +35,63 @@ const PlusIcon = () => (
 );
 
 const VerifiedBadge = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="gallery-badge__icon" aria-hidden="true">
-    <path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
     <polyline points="9 12 11 14 15 10" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 
-/* ── Gallery Header ── */
-function GalleryHeader({ user, onEditProfile, onUpload }) {
+/* ── Gallery Profile Header ── */
+function GalleryHeader({ user, onUpload }) {
   const name     = user.gallery_name || user.username || 'Gallery';
-  const initials = name.charAt(0).toUpperCase();
+  const initial  = name.charAt(0).toUpperCase();
   const avatar   = user.profile_picture;
   const city     = user.city || '';
   const category = user.category || 'Contemporary Art';
+  const bio      = user.bio || '';
 
   return (
     <div className="gallery-header">
       <div className="gallery-header__inner">
-        {/* Top row: badge + actions */}
+
+        {/* Top row: verified badge + actions */}
         <div className="gallery-header__top">
           <div className="gallery-badge">
             <VerifiedBadge />
             <span>Verified Gallery</span>
           </div>
-          <div className="ig-profile__actions">
+          <div className="gallery-header__actions">
             <Link to="/profile/edit" className="ig-btn ig-btn--gallery-edit">Edit profile</Link>
-            <button className="ig-btn ig-btn--gallery-icon" onClick={onUpload} aria-label="Add exhibition">
+            <button
+              className="ig-btn ig-btn--gallery-icon"
+              onClick={onUpload}
+              aria-label="Add exhibition"
+            >
               <PlusIcon />
             </button>
           </div>
         </div>
 
-        {/* Avatar + name row */}
+        {/* Avatar + identity */}
         <div className="gallery-header__identity">
           <div className="gallery-header__avatar">
             {avatar
               ? <img src={avatar} alt={name} className="gallery-header__avatar-img" />
-              : <span>{initials}</span>
+              : <span>{initial}</span>
             }
           </div>
-          <div>
+          <div className="gallery-header__identity-text">
             <h1 className="gallery-header__name">{name}</h1>
             {(city || category) && (
               <p className="gallery-header__meta">
                 {[city, category].filter(Boolean).join(' · ')}
               </p>
             )}
+            {bio && <p className="gallery-header__bio">{bio}</p>}
           </div>
         </div>
+
       </div>
     </div>
   );
@@ -91,7 +100,7 @@ function GalleryHeader({ user, onEditProfile, onUpload }) {
 /* ── Gallery Stats ── */
 function GalleryStats({ postsCount, followersCount, artistsCount }) {
   return (
-    <div className="ig-profile__stats">
+    <div className="ig-profile__stats ig-profile__stats--gallery">
       <div className="ig-profile__stat">
         <span className="ig-profile__stat-value">{postsCount}</span>
         <span className="ig-profile__stat-label">exhibitions</span>
@@ -117,7 +126,7 @@ function CurrentExhibition({ exhibition }) {
       <div className="current-exhibition__card">
         <div>
           <p className="current-exhibition__name">{exhibition.title}</p>
-          <p className="current-exhibition__dates">{exhibition.dates}</p>
+          {exhibition.dates && <p className="current-exhibition__dates">{exhibition.dates}</p>}
         </div>
         <span className="current-exhibition__live">Live</span>
       </div>
@@ -127,12 +136,12 @@ function CurrentExhibition({ exhibition }) {
 
 /* ── Main Profile Component ── */
 export default function Profile() {
-  const [user,         setUser]         = useState(null);
-  const [posts,        setPosts]        = useState([]);
-  const [savedItems,   setSavedItems]   = useState([]);
-  const [loading,      setLoading]      = useState(true);
-  const [tab,          setTab]          = useState('posts');
-  const navigate                        = useNavigate();
+  const [user,       setUser]       = useState(null);
+  const [posts,      setPosts]      = useState([]);
+  const [savedItems, setSavedItems] = useState([]);
+  const [loading,    setLoading]    = useState(true);
+  const [tab,        setTab]        = useState('posts');
+  const navigate                    = useNavigate();
 
   useEffect(() => {
     const token = localStorage.getItem('access_token');
@@ -146,15 +155,14 @@ export default function Profile() {
         const username = profile?.user?.username;
 
         const userData = {
-          ...(profile?.user   || {}),
-          ...(profile?.artist || {}),
+          ...(profile?.artist  || {}),
           ...(profile?.gallery || {}),
+          ...(profile?.user    || {}),
           followers_count: 0,
           following_count: 0,
         };
         setUser(userData);
 
-        // Non-critical: followers + following
         api.getUserProfile(username)
           .then((fullProfile) => {
             setUser(prev => ({
@@ -166,7 +174,6 @@ export default function Profile() {
           })
           .catch(() => {});
 
-        // Non-critical: saved posts
         api.getSavedPosts()
           .then((savedData) => {
             const saved = savedData?.results || savedData?.saved_ids || savedData || [];
@@ -207,12 +214,15 @@ export default function Profile() {
   const bio       = user.bio;
   const category  = user.category;
 
-  // Latest active exhibition — adapt to your actual data shape
-  const currentExhibition = isGallery
-    ? (user.current_exhibition || posts[0]
-        ? { title: user.current_exhibition?.title || posts[0]?.title || posts[0]?.caption, dates: user.current_exhibition?.dates || '' }
-        : null)
+  const currentExhibition = isGallery && posts.length > 0
+    ? {
+        title: user.current_exhibition?.title || posts[0]?.title || posts[0]?.caption,
+        dates: user.current_exhibition?.dates || '',
+      }
     : null;
+
+  // Fix: navigate to upload when + is clicked for gallery
+  const handleUpload = () => navigate('/upload');
 
   return (
     <div className={`ig-profile ${isGallery ? 'ig-profile--gallery' : ''}`}>
@@ -222,19 +232,16 @@ export default function Profile() {
       ════════════════════════════════ */}
       {isGallery ? (
         <>
-          <GalleryHeader user={user} />
+          <GalleryHeader user={user} onUpload={handleUpload} />
 
-          <div className="ig-profile__stats-wrap">
-            <GalleryStats
-              postsCount={posts.length}
-              followersCount={user.followers_count}
-              artistsCount={user.artists_count}
-            />
-          </div>
+          <GalleryStats
+            postsCount={posts.length}
+            followersCount={user.followers_count}
+            artistsCount={user.artists_count}
+          />
 
-          <CurrentExhibition exhibition={currentExhibition} />
+          {currentExhibition && <CurrentExhibition exhibition={currentExhibition} />}
 
-          {/* Gallery tabs */}
           <div className="ig-profile__tabs">
             <button
               className={`ig-profile__tab ${tab === 'posts' ? 'ig-profile__tab--active' : ''}`}
@@ -275,8 +282,8 @@ export default function Profile() {
                 <h1 className="ig-profile__username">{name}</h1>
                 <div className="ig-profile__actions">
                   <Link to="/profile/edit" className="ig-btn ig-btn--secondary">Edit profile</Link>
-                  <Link to="/wallet" className="ig-btn ig-btn--icon" aria-label="My wallet"><WalletIcon /></Link>
-                  <Link to="/upload" className="ig-btn ig-btn--icon" aria-label="Add post"><PlusIcon /></Link>
+                  <Link to="/wallet"  className="ig-btn ig-btn--icon" aria-label="My wallet"><WalletIcon /></Link>
+                  <Link to="/upload"  className="ig-btn ig-btn--icon" aria-label="Add post"><PlusIcon /></Link>
                 </div>
               </div>
 
@@ -302,7 +309,6 @@ export default function Profile() {
             </div>
           </div>
 
-          {/* Regular tabs */}
           <div className="ig-profile__tabs">
             <button
               className={`ig-profile__tab ${tab === 'posts' ? 'ig-profile__tab--active' : ''}`}
@@ -334,11 +340,11 @@ export default function Profile() {
                   expandable={true}
                   artwork={{
                     ...post,
-                    artist: post.user?.username || post.artist,
+                    artist:      post.user?.username || post.artist,
                     description: post.caption || post.description,
-                    mint_date: post.created_at,
+                    mint_date:   post.created_at,
                     is_for_sale: post.is_for_sale,
-                    price: post.price,
+                    price:       post.price,
                     mint_status: post.mint_status,
                   }}
                 />
@@ -359,9 +365,9 @@ export default function Profile() {
                 ? 'Open your first exhibition to be featured in the Galleries directory.'
                 : 'When you share photos, they will appear on your profile.'
               }</p>
-              <Link to="/upload" className="ig-btn ig-btn--link">
+              <button className="ig-btn ig-btn--link" onClick={() => navigate('/upload')}>
                 {isGallery ? 'Open an exhibition' : 'Share your first photo'}
-              </Link>
+              </button>
             </div>
           )
         )}
