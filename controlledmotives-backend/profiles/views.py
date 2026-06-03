@@ -322,6 +322,76 @@ class LoginView(APIView):
         return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def complete_profile(request):
+    """
+    GET  → return the current user's completable fields
+    POST → update gallery_name, city, website, bio, avatar (profile image)
+    """
+    user = request.user
+
+    if request.method == "GET":
+        return Response({
+            "username": user.username,
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "user_type": user.user_type,
+            "gallery_name": user.gallery_name or "",
+            "city": user.city or "",
+            "website": user.website or "",
+            "bio": getattr(user, "bio", "") or "",
+            "is_complete": _profile_is_complete(user),
+        })
+
+    # ── POST ─────────────────────────────────────────────────────────────────
+    data = request.data
+
+    # Basic fields — safe for all user types
+    if "first_name" in data:
+        user.first_name = data["first_name"].strip()
+    if "last_name" in data:
+        user.last_name = data["last_name"].strip()
+    if "city" in data:
+        user.city = data["city"].strip()
+    if "website" in data:
+        user.website = data["website"].strip()
+    if hasattr(user, "bio") and "bio" in data:
+        user.bio = data["bio"].strip()
+
+    # Gallery-specific
+    if user.user_type == "gallery" and "gallery_name" in data:
+        user.gallery_name = data["gallery_name"].strip()
+
+    # Artist-specific handle fields
+    if "twitter_handle" in data:
+        user.twitter_handle = data["twitter_handle"].strip().lstrip("@")
+    if "instagram_handle" in data:
+        user.instagram_handle = data["instagram_handle"].strip().lstrip("@")
+
+    user.save()
+
+    return Response({
+        "ok": True,
+        "is_complete": _profile_is_complete(user),
+        "user_type": user.user_type,
+        "gallery_name": user.gallery_name or "",
+    })
+
+
+def _profile_is_complete(user):
+    """
+    Returns True when the minimum required fields are filled in.
+    Adjust the rules to match your product requirements.
+    """
+    if user.user_type == "gallery":
+        return bool(user.gallery_name and user.city)
+    if user.user_type == "artist":
+        return bool(user.first_name)
+    return True  # collectors — nothing required beyond email
+
+
 class ArtistLoginView(APIView):
     def post(self, request, *args, **kwargs):
         username = request.data.get('username')

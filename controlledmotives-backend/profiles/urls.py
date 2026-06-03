@@ -56,6 +56,7 @@ from .views import (
     toggle_save_artwork,
     google_callback,
     register,
+    complete_profile,
 )
 from dj_rest_auth.registration.views import RegisterView
 
@@ -158,7 +159,7 @@ urlpatterns = [
     # ── Admin ─────────────────────────────────────────────────────────────
     path('admin/', admin.site.urls),
     path('auth/callback', google_callback),
-
+path('auth/complete-profile', views.complete_profile, name='complete_profile'),
     # ── Auth ──────────────────────────────────────────────────────────────
     path('api/auth/google/',        google_auth,                   name='google-auth'),
     path('api/google_auth/',        google_auth,                   name='google_auth'),
