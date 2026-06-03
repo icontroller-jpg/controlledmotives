@@ -171,40 +171,29 @@ export default function ViewProfile() {
           api.getUserPosts(username),
         ]);
 
-        // ── Detect gallery accounts ──────────────────────────────────────────
-        // The backend doesn't include user_type in getUserProfile responses.
-        // We check the /api/galleries/ endpoint to see if this username is
-        // registered as a gallery — it's a cheap paginated list call.
-        let detectedUserType = (
-          profileData.user_type      ||
-          profileData.user?.user_type ||
-          'artist'
-        );
+        // user_type isn't returned by getUserProfile (backend gap).
+        // Use the same search endpoint the Search page uses — it returns
+        // user_type per result. Fall back to 'artist' if not found.
+        let detectedUserType =
+          profileData.user_type ||
+          profileData.user?.user_type;
 
-        if (detectedUserType === 'artist') {
+        if (!detectedUserType) {
           try {
-            const PROXY = 'https://controlledmotives-jpg.onrender.com';
-            const galRes = await fetch(
-              `${PROXY}/api/galleries/?search=${encodeURIComponent(username)}`,
-              { headers: { 'Content-Type': 'application/json' } }
+            const searchData = await api.search(username);
+            const allResults = [
+              ...(searchData?.users    || []),
+              ...(searchData?.artists  || []),
+              ...(searchData?.galleries|| []),
+              ...(searchData?.results  || []),
+            ];
+            const match = allResults.find(r =>
+              (r.username || r.user?.username) === username
             );
-            if (galRes.ok) {
-              const galData = await galRes.json();
-              console.log('[ViewProfile] /api/galleries/ response:', JSON.stringify(galData, null, 2));
-              const results = galData?.results || galData || [];
-              // Match on every field that might hold the username
-              const match = results.find(g =>
-                g.username         === username ||
-                g.user?.username   === username ||
-                g.slug             === username ||
-                g.handle           === username
-              );
-              if (match) {
-                console.log('[ViewProfile] gallery match found:', match);
-                detectedUserType = 'gallery';
-              }
-            }
-          } catch { /* non-critical — stay as artist */ }
+            detectedUserType = match?.user_type || match?.user?.user_type || 'artist';
+          } catch {
+            detectedUserType = 'artist';
+          }
         }
 
         setProfile({ ...profileData, _detectedUserType: detectedUserType });
