@@ -272,14 +272,11 @@ def google_callback(request):
             last_name=" ".join(name.split(" ")[1:]) if name else "",
             user_type=user_type,
             website="",
-            twitter_handle="",
-            instagram_handle="",
-            avatar="",
             wallet_address="",
             city="",
             gallery_name="",
             previous_username="",
-            bio=None,
+
         )
         created = True
         try:
