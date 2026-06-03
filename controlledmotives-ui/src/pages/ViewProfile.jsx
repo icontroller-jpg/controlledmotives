@@ -36,11 +36,16 @@ const VerifiedBadge = () => (
 
 /* ── Gallery view header (read-only, visitor perspective) ── */
 function GalleryViewHeader({ user, following, followLoading, onFollow, isLoggedIn }) {
-  const name     = user.gallery_name || user.username || 'Gallery';
-  const initial  = name.charAt(0).toUpperCase();
-  const avatar   = user.profile_picture || user.artist?.profile_picture;
+  // user is the fully merged galleryUser object — fields may be at any nesting level
+  const name    = user.gallery_name || user.name || user.username || 'Gallery';
+  const initial = name.charAt(0).toUpperCase();
+  const avatar  = (
+    user.profile_picture       ||
+    user.gallery?.profile_picture ||
+    user.artist?.profile_picture
+  );
   const city     = user.city     || user.gallery?.city     || '';
-  const category = user.category || user.gallery?.category || 'Contemporary Art';
+  const category = user.category || user.gallery?.category || '';
   const bio      = user.bio      || user.gallery?.bio      || user.artist?.bio || '';
 
   return (
@@ -220,20 +225,42 @@ export default function ViewProfile() {
   /* ── Normalise data across different API shapes ── */
   const { user, artist, gallery, followers_count, following_count, artists_count } = profile;
 
-  // user_type can live on the top-level profile OR nested user object
-  const userType  = profile.user_type || user?.user_type || 'artist';
+  // Log the full profile so we can see what the API actually returns
+  console.log('[ViewProfile] raw profile response:', JSON.stringify(profile, null, 2));
+
+  // user_type can live in many places. Also treat presence of a `gallery`
+  // sub-object OR a gallery_name field as a reliable gallery signal.
+  const userType = (
+    profile.user_type   ||
+    user?.user_type     ||
+    gallery?.user_type  ||
+    (profile.gallery || user?.gallery_name || profile.gallery_name ? 'gallery' : null) ||
+    'artist'
+  );
   const isGallery = userType === 'gallery';
 
   // Flatten: prefer gallery/artist sub-objects, fall back to top-level / user
-  const name     = user?.username || username || 'Artist';
-  const avatar   = artist?.profile_picture || gallery?.profile_picture || user?.profile_picture;
-  const bio      = artist?.bio      || gallery?.bio      || user?.bio      || profile.bio;
-  const category = artist?.category || gallery?.category || user?.category || profile.category;
-  const medium   = artist?.medium   || user?.medium;
-  const location = artist?.location || gallery?.city     || user?.city;
+  const name     = user?.username || profile.username || username || 'Artist';
+  const avatar   = (
+    gallery?.profile_picture ||
+    artist?.profile_picture  ||
+    user?.profile_picture    ||
+    profile.profile_picture
+  );
+  const bio = (
+    gallery?.bio  || artist?.bio   || user?.bio   || profile.bio
+  );
+  const category = (
+    gallery?.category || artist?.category || user?.category || profile.category
+  );
+  const medium   = artist?.medium   || user?.medium   || profile.medium;
+  const location = gallery?.city    || artist?.location || user?.city || profile.city;
 
-  // For gallery: merge everything so GalleryViewHeader can find fields
+  // Merge everything for GalleryViewHeader — spread profile first (top-level
+  // fields like gallery_name / city / category when API doesn't nest them),
+  // then nested objects override, with our derived values winning at the end.
   const galleryUser = {
+    ...profile,
     ...(gallery  || {}),
     ...(user     || {}),
     ...(artist   || {}),
