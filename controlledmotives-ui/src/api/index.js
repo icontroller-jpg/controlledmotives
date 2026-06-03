@@ -218,7 +218,7 @@ export const api = {
   // ── Artists ────────────────────────────────────────────────────────────
   getArtists: ()   => get('/api/artists/'),
   getArtist:  (id) => get(`/api/artists/${id}/`),
-
+  completeProfile: (body) => post('/auth/complete-profile', body),
   // ── Galleries ──────────────────────────────────────────────────────────
   getArtGalleries: (params = '') => get(`/api/art-galleries/${params}`),
   getArtGallery:   (id)          => get(`/api/art-galleries/${id}/`),

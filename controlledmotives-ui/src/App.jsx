@@ -26,6 +26,8 @@ import Deposit            from './pages/Deposit';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
+import CompleteProfile from './pages/CompleteProfile';
+
 
 const Moments = lazy(() => import('./pages/Moments'));
 
@@ -99,6 +101,7 @@ export default function App() {
           <Route path="/login"  element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
           <Route path="/auth/callback" element={<AuthCallback />} />
+          <Route path="/complete-profile" element={<CompleteProfile />} />
 
           {/* ── Fullscreen, no navbar/footer ── */}
           <Route path="/moments" element={
