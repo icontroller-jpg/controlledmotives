@@ -121,7 +121,7 @@ export default function ViewProfile() {
   const [profile, setProfile]             = useState(null);
   const [artworks, setArtworks]           = useState([]);
   const [loading, setLoading]             = useState(true);
-  const [error, setError]                 = useState(false);
+  const [error, setError]             = useState(null);
   const [tab, setTab]                     = useState(null); // set after we know the type
   const [following, setFollowing]         = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
@@ -132,14 +132,27 @@ export default function ViewProfile() {
   useEffect(() => {
     if (!username) return;
 
+    const fetchWithRetry = async (fn, retries = 3, delay = 1500) => {
+      for (let i = 0; i < retries; i++) {
+        try {
+          return await fn();
+        } catch (err) {
+          const is429 = err?.message?.includes("429") || err?.status === 429;
+          if (is429 && i < retries - 1) {
+            await new Promise(res => setTimeout(res, delay * (i + 1)));
+          } else {
+            throw err;
+          }
+        }
+      }
+    };
+
     const loadProfile = async () => {
       try {
         try { await api.refreshToken(); } catch {}
 
-        const [profileData, worksData] = await Promise.all([
-          api.getUserProfile(username),
-          api.getUserPosts(username),
-        ]);
+        const profileData = await fetchWithRetry(() => api.getUserProfile(username));
+        const worksData   = await fetchWithRetry(() => api.getUserPosts(username));
 
         setProfile(profileData);
         setFollowing(profileData?.is_following ?? false);
@@ -147,22 +160,21 @@ export default function ViewProfile() {
         const all = Array.isArray(worksData) ? worksData : (worksData?.results || []);
         setArtworks(all.filter(p => p.user?.username === username));
 
-        // Set the default tab based on account type
         const isGallery =
-          profileData?.user?.user_type === 'gallery' ||
+          profileData?.user?.user_type === "gallery" ||
           !!profileData?.gallery;
-        setTab(isGallery ? 'exhibitions' : 'works');
+        setTab(isGallery ? "exhibitions" : "works");
 
       } catch (err) {
-        console.error('ViewProfile load error:', err);
-        setError(true);
+        console.error("ViewProfile load error:", err);
+        const is429 = err?.message?.includes("429"); setError(is429 ? "429" : "error");
       } finally {
         setLoading(false);
       }
     };
 
-    loadProfile();
-  }, [username]);
+    if (!error) loadProfile();
+  }, [username, error]);
 
   const handleFollow = async () => {
     if (!isLoggedIn) { navigate('/login'); return; }
@@ -184,9 +196,24 @@ export default function ViewProfile() {
   if (error) return (
     <div className="ig-profile">
       <div className="ig-profile__empty" style={{ marginTop: '4rem' }}>
-        <h3>Profile not found</h3>
-        <p>This profile doesn't exist or couldn't be loaded.</p>
-        <button className="ig-btn ig-btn--secondary" onClick={() => navigate(-1)}>Go back</button>
+        {error === '429' ? (
+          <>
+            <h3>Server is waking up</h3>
+            <p>Too many requests — please wait a moment and try again.</p>
+            <button
+              className="ig-btn ig-btn--secondary"
+              onClick={() => { setError(null); setLoading(true); }}
+            >
+              Retry
+            </button>
+          </>
+        ) : (
+          <>
+            <h3>Profile not found</h3>
+            <p>This profile doesn’t exist or couldn’t be loaded.</p>
+            <button className="ig-btn ig-btn--secondary" onClick={() => navigate(-1)}>Go back</button>
+          </>
+        )}
       </div>
     </div>
   );
