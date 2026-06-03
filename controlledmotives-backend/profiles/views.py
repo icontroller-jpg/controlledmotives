@@ -120,7 +120,7 @@ def google_signup(request):
         'username':          username,
         'google_id':         google_id,
         'profile_image_url': profile_image_url,
-        'is_artist':         True,
+        'is_artist':         False,
         'user_type':         user_type if user_type in VALID_USER_TYPES else 'artist',
     })
 
@@ -359,8 +359,9 @@ def register(request):
         username  = username,
         email     = email,
         password  = password,
-        user_type = user_type,
-        is_artist = (user_type == 'artist'),
+        user_type=user_type if user_type in VALID_USER_TYPES else 'artist',
+        is_artist=False,
+        
     )
 
     if user_type == 'gallery':

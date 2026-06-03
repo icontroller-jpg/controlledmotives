@@ -43,9 +43,22 @@ class CustomUser(AbstractUser):
     )
 
     # Gallery-specific fields (null for non-gallery users)
-    gallery_name = models.CharField(max_length=255, blank=True, null=True)
-    city         = models.CharField(max_length=100, blank=True, null=True)
-    website      = models.URLField(blank=True, null=True)
+    website = models.URLField(
+        blank=True,
+        null=True
+    )
+
+    gallery_name = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
+
+    city = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
     is_verified  = models.BooleanField(default=False)  # manually verified by admin
 
     # ── Plan ──────────────────────────────────────────────────────
@@ -68,9 +81,7 @@ class CustomUser(AbstractUser):
             old = CustomUser.objects.filter(pk=self.pk).values('username').first()
             if old and old['username'] != self.username:
                 self.previous_username = old['username']
-        # Keep is_artist in sync with user_type for backwards compatibility
-        if self.user_type == self.TYPE_ARTIST:
-            self.is_artist = True
+        # removed is_artist sync — set manually by admin only
         super().save(*args, **kwargs)
 
     @property
