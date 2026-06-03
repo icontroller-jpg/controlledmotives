@@ -9,13 +9,33 @@ from django.db import connection
 
 # ─── Helpers ────────────────────────────────────────────────────────────────
 
-def column_exists(cursor, table, column):
+def record_migration(cursor, app, name):
     cursor.execute("""
-        SELECT EXISTS (
-            SELECT FROM information_schema.columns
-            WHERE table_name = %s AND column_name = %s
+        INSERT INTO django_migrations (app, name, applied)
+        SELECT %s, %s, NOW()
+        WHERE NOT EXISTS (
+            SELECT 1 FROM django_migrations
+            WHERE app = %s AND name = %s
         );
-    """, [table, column])
+    """, [app, name, app, name])
+    print(f"    ✅ migration recorded → {app}.{name}")
+
+
+def get_all_columns(cursor, table):
+    """Return list of (column_name, data_type, is_nullable, column_default) for a table."""
+    cursor.execute("""
+        SELECT column_name, data_type, is_nullable, column_default
+        FROM information_schema.columns
+        WHERE table_name = %s
+        ORDER BY ordinal_position;
+    """, [table])
+    return cursor.fetchall()
+
+
+def count_nulls(cursor, table, column):
+    cursor.execute(
+        f'SELECT COUNT(*) FROM {table} WHERE "{column}" IS NULL;'
+    )
     return cursor.fetchone()[0]
 
 
@@ -29,189 +49,180 @@ def table_exists(cursor, table):
     return cursor.fetchone()[0]
 
 
-def index_exists(cursor, index_name):
-    cursor.execute("""
-        SELECT EXISTS (
-            SELECT FROM pg_indexes
-            WHERE indexname = %s
-        );
-    """, [index_name])
-    return cursor.fetchone()[0]
+# ─── Audit ──────────────────────────────────────────────────────────────────
+
+def audit_table(cursor, table):
+    """
+    Find every NOT NULL column that currently has NULL values in it.
+    Returns list of dicts with problem columns.
+    """
+    if not table_exists(cursor, table):
+        print(f"  ⚠️  Table '{table}' does not exist — skipping")
+        return []
+
+    columns = get_all_columns(cursor, table)
+    problems = []
+
+    for col_name, data_type, is_nullable, col_default in columns:
+        if is_nullable == 'NO':
+            null_count = count_nulls(cursor, table, col_name)
+            if null_count > 0:
+                problems.append({
+                    'column':    col_name,
+                    'data_type': data_type,
+                    'default':   col_default,
+                    'nulls':     null_count,
+                })
+
+    return problems
 
 
-def add_column(cursor, table, column, definition):
-    if column_exists(cursor, table, column):
-        print(f"    ↩  {column} already exists — skipping")
+# ─── Fix ────────────────────────────────────────────────────────────────────
+
+# Maps data_type → safe fallback value when no DEFAULT is set
+FALLBACK_DEFAULTS = {
+    'character varying': "''",
+    'text':              "''",
+    'boolean':           'FALSE',
+    'integer':           '0',
+    'bigint':            '0',
+    'smallint':          '0',
+    'numeric':           '0',
+    'double precision':  '0',
+    'real':              '0',
+    'timestamp with time zone':    'NOW()',
+    'timestamp without time zone': 'NOW()',
+    'date':              'NOW()',
+    'jsonb':             "'{}'",
+    'json':              "'{}'",
+    'uuid':              "gen_random_uuid()",
+}
+
+# Per-column overrides — add any you want here
+COLUMN_OVERRIDES = {
+    'website':          "''",
+    'twitter_handle':   "''",
+    'instagram_handle': "''",
+    'wallet_address':   "''",
+    'bio':              "''",
+    'avatar':           "''",
+    'city':             "''",
+    'gallery_name':     "''",
+    'user_type':        "'free'",
+    'is_verified':      'FALSE',
+    'is_artist':        'FALSE',
+    'is_active':        'TRUE',
+    'in_feed':          'FALSE',
+    'is_for_sale':      'TRUE',
+    'is_nft':           'FALSE',
+    'mint_status':      "'pending'",
+    'blockchain':       "'ethereum'",
+    'blockchain_address': "''",
+    'transaction_id':   "''",
+    'art_type':         "''",
+    'caption':          "''",
+}
+
+
+def safe_default(col_name, data_type, existing_default):
+    """Return the SQL literal to use for backfilling and DEFAULT."""
+    if col_name in COLUMN_OVERRIDES:
+        return COLUMN_OVERRIDES[col_name]
+    if existing_default:
+        return existing_default  # already has one, reuse it
+    return FALLBACK_DEFAULTS.get(data_type, "''")
+
+
+def fix_column(cursor, table, col):
+    column    = col['column']
+    data_type = col['data_type']
+    existing  = col['default']
+    nulls     = col['nulls']
+    fill      = safe_default(column, data_type, existing)
+
+    print(f"\n  ── {column} ({data_type}) — {nulls} NULL row(s)")
+
+    # 1. Drop NOT NULL temporarily
+    cursor.execute(f'ALTER TABLE {table} ALTER COLUMN "{column}" DROP NOT NULL;')
+    print(f"     → NOT NULL dropped")
+
+    # 2. Ensure a DEFAULT is set
+    if not existing:
+        cursor.execute(f'ALTER TABLE {table} ALTER COLUMN "{column}" SET DEFAULT {fill};')
+        print(f"     → DEFAULT set to {fill}")
     else:
-        cursor.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition};')
-        print(f"    ✅ {column} added")
+        print(f"     ↩  DEFAULT already exists ({existing})")
+
+    # 3. Backfill NULLs
+    cursor.execute(f'UPDATE {table} SET "{column}" = {fill} WHERE "{column}" IS NULL;')
+    print(f"     → backfilled {nulls} row(s) with {fill}")
+
+    # 4. Re-apply NOT NULL
+    cursor.execute(f'ALTER TABLE {table} ALTER COLUMN "{column}" SET NOT NULL;')
+    print(f"     ✅ NOT NULL restored")
 
 
-def create_index(cursor, index_name, table, column):
-    if index_exists(cursor, index_name):
-        print(f"    ↩  index {index_name} already exists — skipping")
-    else:
-        cursor.execute(f'CREATE INDEX {index_name} ON {table} ({column});')
-        print(f"    ✅ index {index_name} created")
+# ─── Tables to check ────────────────────────────────────────────────────────
 
-
-def record_migration(cursor, app, name):
-    cursor.execute("""
-        INSERT INTO django_migrations (app, name, applied)
-        SELECT %s, %s, NOW()
-        WHERE NOT EXISTS (
-            SELECT 1 FROM django_migrations
-            WHERE app = %s AND name = %s
-        );
-    """, [app, name, app, name])
-    print(f"    ✅ migration entry recorded → {app}.{name}")
-
-
-# ─── profiles_post ───────────────────────────────────────────────────────────
-
-def patch_profiles_post(cursor):
-    print("\n── profiles_post columns ──────────────────────────────────────────")
-
-    columns = [
-        ('token_id',           'VARCHAR(100) NULL'),
-        ('mint_status',        "VARCHAR(20)  NOT NULL DEFAULT 'pending'"),
-        ('art_type',           "VARCHAR(100) NOT NULL DEFAULT ''"),
-        ('blockchain',         "VARCHAR(50)  NOT NULL DEFAULT 'ethereum'"),
-        ('is_nft',             'BOOLEAN      NOT NULL DEFAULT FALSE'),
-        ('is_for_sale',        'BOOLEAN      NOT NULL DEFAULT TRUE'),
-        ('blockchain_address', "VARCHAR(42)  NOT NULL DEFAULT ''"),
-        ('transaction_id',     "VARCHAR(100) NOT NULL DEFAULT ''"),
-        ('mint_date',          'TIMESTAMPTZ NULL'),
-        ('caption',            'TEXT NULL'),
-        ('in_feed',            'BOOLEAN      NOT NULL DEFAULT FALSE'),
-        ('is_active',          'BOOLEAN      NOT NULL DEFAULT TRUE'),
-    ]
-
-    for col, defn in columns:
-        add_column(cursor, 'profiles_post', col, defn)
-
-    record_migration(cursor, 'profiles', '0002_post_missing_fields')
-
-
-# ─── profiles_savedartwork ───────────────────────────────────────────────────
-
-def patch_profiles_savedartwork(cursor):
-    print("\n── profiles_savedartwork table ────────────────────────────────────")
-
-    if table_exists(cursor, 'profiles_savedartwork'):
-        print("    ↩  profiles_savedartwork already exists — skipping")
-    else:
-        cursor.execute("""
-            CREATE TABLE profiles_savedartwork (
-                id          bigserial    PRIMARY KEY,
-                artwork_id  varchar(255) NOT NULL,
-                saved_at    timestamptz  NOT NULL DEFAULT now(),
-                artwork_data jsonb       NOT NULL DEFAULT '{}',
-                user_id     bigint       NOT NULL
-                            REFERENCES profiles_customuser(id) ON DELETE CASCADE,
-                CONSTRAINT profiles_savedartwork_user_id_artwork_id_key
-                    UNIQUE (user_id, artwork_id)
-            );
-        """)
-        create_index(cursor,
-                     'profiles_savedartwork_user_id_idx',
-                     'profiles_savedartwork', 'user_id')
-        record_migration(cursor, 'profiles', '0003_savedartwork')
-        print("    ✅ profiles_savedartwork created")
-
-
-# ─── profiles_follow (bonus — common companion table) ───────────────────────
-
-def patch_profiles_follow(cursor):
-    print("\n── profiles_follow table ──────────────────────────────────────────")
-
-    if table_exists(cursor, 'profiles_follow'):
-        print("    ↩  profiles_follow already exists — skipping")
-    else:
-        cursor.execute("""
-            CREATE TABLE profiles_follow (
-                id          bigserial   PRIMARY KEY,
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                follower_id bigint      NOT NULL
-                            REFERENCES profiles_customuser(id) ON DELETE CASCADE,
-                following_id bigint     NOT NULL
-                            REFERENCES profiles_customuser(id) ON DELETE CASCADE,
-                CONSTRAINT profiles_follow_follower_following_key
-                    UNIQUE (follower_id, following_id)
-            );
-        """)
-        create_index(cursor,
-                     'profiles_follow_follower_id_idx',
-                     'profiles_follow', 'follower_id')
-        create_index(cursor,
-                     'profiles_follow_following_id_idx',
-                     'profiles_follow', 'following_id')
-        record_migration(cursor, 'profiles', '0004_follow')
-        print("    ✅ profiles_follow created")
-
-
-# ─── profiles_notification (bonus) ──────────────────────────────────────────
-
-def patch_profiles_notification(cursor):
-    print("\n── profiles_notification table ────────────────────────────────────")
-
-    if table_exists(cursor, 'profiles_notification'):
-        print("    ↩  profiles_notification already exists — skipping")
-    else:
-        cursor.execute("""
-            CREATE TABLE profiles_notification (
-                id          bigserial    PRIMARY KEY,
-                verb        varchar(255) NOT NULL DEFAULT '',
-                is_read     boolean      NOT NULL DEFAULT FALSE,
-                created_at  timestamptz  NOT NULL DEFAULT now(),
-                extra_data  jsonb        NOT NULL DEFAULT '{}',
-                actor_id    bigint       NOT NULL
-                            REFERENCES profiles_customuser(id) ON DELETE CASCADE,
-                recipient_id bigint      NOT NULL
-                            REFERENCES profiles_customuser(id) ON DELETE CASCADE,
-                post_id     bigint       NULL
-                            REFERENCES profiles_post(id) ON DELETE SET NULL
-            );
-        """)
-        create_index(cursor,
-                     'profiles_notification_recipient_id_idx',
-                     'profiles_notification', 'recipient_id')
-        record_migration(cursor, 'profiles', '0005_notification')
-        print("    ✅ profiles_notification created")
-
-
-# ─── profiles_customuser extra columns (bonus) ──────────────────────────────
-
-def patch_profiles_customuser(cursor):
-    print("\n── profiles_customuser extra columns ──────────────────────────────")
-
-    columns = [
-        ('bio',              'TEXT NULL'),
-        ('avatar',           "VARCHAR(200) NOT NULL DEFAULT ''"),
-        ('wallet_address',   "VARCHAR(42)  NOT NULL DEFAULT ''"),
-        ('is_artist',        'BOOLEAN      NOT NULL DEFAULT FALSE'),
-        ('website',          "VARCHAR(200) NOT NULL DEFAULT ''"),
-        ('twitter_handle',   "VARCHAR(100) NOT NULL DEFAULT ''"),
-        ('instagram_handle', "VARCHAR(100) NOT NULL DEFAULT ''"),
-    ]
-
-    for col, defn in columns:
-        add_column(cursor, 'profiles_customuser', col, defn)
-
-    record_migration(cursor, 'profiles', '0006_customuser_extra_fields')
+TABLES = [
+    'profiles_customuser',
+    'profiles_post',
+    'profiles_savedartwork',
+    'profiles_follow',
+    'profiles_notification',
+    'profiles_artwork',
+    'profiles_gallery',
+    'profiles_profile',
+]
 
 
 # ─── Entry point ────────────────────────────────────────────────────────────
 
 def main():
-    with connection.cursor() as cursor:
-        patch_profiles_post(cursor)
-        patch_profiles_savedartwork(cursor)
-        patch_profiles_follow(cursor)
-        patch_profiles_notification(cursor)
-        patch_profiles_customuser(cursor)
+    print("=" * 60)
+    print("  fix_nulls.py")
+    print("  Audits and fixes NOT NULL violations across all tables")
+    print("=" * 60)
 
-    print("\n🎉 Done! All missing columns and tables have been patched.\n")
+    total_fixed = 0
+
+    with connection.cursor() as cursor:
+
+        for table in TABLES:
+            print(f"\n{'─'*60}")
+            print(f"  Checking: {table}")
+            print(f"{'─'*60}")
+
+            problems = audit_table(cursor, table)
+
+            if not problems:
+                print("  ✅ No NOT NULL violations found")
+                continue
+
+            print(f"  ⚠️  Found {len(problems)} column(s) with NULL violations:")
+            for p in problems:
+                print(f"     • {p['column']} ({p['data_type']}) — {p['nulls']} NULL row(s)")
+
+            for col in problems:
+                fix_column(cursor, table, col)
+                total_fixed += 1
+
+        # Record the migrations that were causing trouble
+        print(f"\n{'─'*60}")
+        print("  Syncing Django migration table")
+        print(f"{'─'*60}")
+        record_migration(cursor, 'profiles', '0008_customuser_city_customuser_gallery_name_and_more')
+        record_migration(cursor, 'profiles', '0009_customuser_website_alter_customuser_city')
+
+    print(f"\n{'='*60}")
+    if total_fixed:
+        print(f"  🎉 Fixed {total_fixed} column(s) across {len(TABLES)} table(s).")
+    else:
+        print(f"  🎉 All clean — no NULL violations found.")
+    print(f"{'='*60}")
+    print("\n  Run this to confirm everything is synced:")
+    print("  python manage.py migrate")
+    print("  → Should print: No migrations to apply.\n")
 
 
 if __name__ == '__main__':
