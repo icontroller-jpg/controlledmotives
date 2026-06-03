@@ -295,8 +295,8 @@ export default function ViewProfile() {
         </div>
         <h3>{isGallery ? 'No exhibitions yet' : 'No Posts Yet'}</h3>
         <p>{isGallery
-          ? "This gallery hasn&apos;t opened any exhibitions yet."
-          : "When works are shared, they&apos;ll appear here."
+          ? "This gallery hasn\u2019t opened any exhibitions yet."
+          : "When works are shared, they\u2019ll appear here."
         }</p>
       </div>
     );
