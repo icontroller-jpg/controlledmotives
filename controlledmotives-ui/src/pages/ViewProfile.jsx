@@ -171,7 +171,43 @@ export default function ViewProfile() {
           api.getUserPosts(username),
         ]);
 
-        setProfile(profileData);
+        // ── Detect gallery accounts ──────────────────────────────────────────
+        // The backend doesn't include user_type in getUserProfile responses.
+        // We check the /api/galleries/ endpoint to see if this username is
+        // registered as a gallery — it's a cheap paginated list call.
+        let detectedUserType = (
+          profileData.user_type      ||
+          profileData.user?.user_type ||
+          'artist'
+        );
+
+        if (detectedUserType === 'artist') {
+          try {
+            const PROXY = 'https://controlledmotives-jpg.onrender.com';
+            const galRes = await fetch(
+              `${PROXY}/api/galleries/?search=${encodeURIComponent(username)}`,
+              { headers: { 'Content-Type': 'application/json' } }
+            );
+            if (galRes.ok) {
+              const galData = await galRes.json();
+              console.log('[ViewProfile] /api/galleries/ response:', JSON.stringify(galData, null, 2));
+              const results = galData?.results || galData || [];
+              // Match on every field that might hold the username
+              const match = results.find(g =>
+                g.username         === username ||
+                g.user?.username   === username ||
+                g.slug             === username ||
+                g.handle           === username
+              );
+              if (match) {
+                console.log('[ViewProfile] gallery match found:', match);
+                detectedUserType = 'gallery';
+              }
+            }
+          } catch { /* non-critical — stay as artist */ }
+        }
+
+        setProfile({ ...profileData, _detectedUserType: detectedUserType });
         setFollowing(profileData?.is_following ?? false);
 
         const all = Array.isArray(worksData)
@@ -225,18 +261,9 @@ export default function ViewProfile() {
   /* ── Normalise data across different API shapes ── */
   const { user, artist, gallery, followers_count, following_count, artists_count } = profile;
 
-  // Log the full profile so we can see what the API actually returns
-  console.log('[ViewProfile] raw profile response:', JSON.stringify(profile, null, 2));
-
-  // user_type can live in many places. Also treat presence of a `gallery`
-  // sub-object OR a gallery_name field as a reliable gallery signal.
-  const userType = (
-    profile.user_type   ||
-    user?.user_type     ||
-    gallery?.user_type  ||
-    (profile.gallery || user?.gallery_name || profile.gallery_name ? 'gallery' : null) ||
-    'artist'
-  );
+  // _detectedUserType is set during load — either from the API directly,
+  // or confirmed via the /api/galleries/ lookup when the API omits user_type.
+  const userType  = profile._detectedUserType || profile.user_type || user?.user_type || 'artist';
   const isGallery = userType === 'gallery';
 
   // Flatten: prefer gallery/artist sub-objects, fall back to top-level / user
