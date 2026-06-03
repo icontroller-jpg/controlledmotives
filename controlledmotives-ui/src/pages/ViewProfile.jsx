@@ -4,26 +4,164 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import './Profile.css';
 
+/* ── Icons ── */
+const GridIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.5" width="12" height="12">
+    <rect x="3" y="3" width="7" height="7" rx="1" />
+    <rect x="14" y="3" width="7" height="7" rx="1" />
+    <rect x="3" y="14" width="7" height="7" rx="1" />
+    <rect x="14" y="14" width="7" height="7" rx="1" />
+  </svg>
+);
+
+const SavedIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+    width="12" height="12">
+    <path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/>
+  </svg>
+);
+
+const VerifiedBadge = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path
+      d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"
+      stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+    />
+    <polyline points="9 12 11 14 15 10" stroke="currentColor" strokeWidth="2" fill="none"
+      strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
+
+/* ── Gallery view header (read-only, visitor perspective) ── */
+function GalleryViewHeader({ user, following, followLoading, onFollow, isLoggedIn }) {
+  const name     = user.gallery_name || user.username || 'Gallery';
+  const initial  = name.charAt(0).toUpperCase();
+  const avatar   = user.profile_picture || user.artist?.profile_picture;
+  const city     = user.city     || user.gallery?.city     || '';
+  const category = user.category || user.gallery?.category || 'Contemporary Art';
+  const bio      = user.bio      || user.gallery?.bio      || user.artist?.bio || '';
+
+  return (
+    <div className="gallery-header">
+      <div className="gallery-header__inner">
+
+        {/* Top row: badge + follow/share actions */}
+        <div className="gallery-header__top">
+          <div className="gallery-badge">
+            <VerifiedBadge />
+            <span>Verified Gallery</span>
+          </div>
+          <div className="gallery-header__actions">
+            <button
+              className="ig-btn ig-btn--secondary"
+              onClick={onFollow}
+              disabled={followLoading}
+              style={
+                !following
+                  ? { background: '#0095f6', border: '1px solid #0095f6', color: '#fff' }
+                  : {}
+              }
+            >
+              {followLoading ? '…' : following ? 'Following' : 'Follow'}
+            </button>
+            <button
+              className="ig-btn ig-btn--secondary"
+              onClick={() => navigator.clipboard?.writeText(window.location.href)}
+            >
+              Share
+            </button>
+          </div>
+        </div>
+
+        {/* Avatar + identity */}
+        <div className="gallery-header__identity">
+          <div className="gallery-header__avatar">
+            {avatar
+              ? <img src={avatar} alt={name} className="gallery-header__avatar-img" />
+              : <span>{initial}</span>
+            }
+          </div>
+          <div className="gallery-header__identity-text">
+            <h1 className="gallery-header__name">{name}</h1>
+            {(city || category) && (
+              <p className="gallery-header__meta">
+                {[city, category].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {bio && <p className="gallery-header__bio">{bio}</p>}
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+/* ── Gallery Stats ── */
+function GalleryStats({ postsCount, followersCount, artistsCount }) {
+  return (
+    <div className="ig-profile__stats ig-profile__stats--gallery">
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{postsCount}</span>
+        <span className="ig-profile__stat-label">exhibitions</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{followersCount ?? 0}</span>
+        <span className="ig-profile__stat-label">followers</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{artistsCount ?? 0}</span>
+        <span className="ig-profile__stat-label">artists</span>
+      </div>
+    </div>
+  );
+}
+
+/* ── Current Exhibition Banner ── */
+function CurrentExhibition({ exhibition }) {
+  if (!exhibition) return null;
+  return (
+    <div className="current-exhibition">
+      <span className="current-exhibition__label">Current Exhibition</span>
+      <div className="current-exhibition__card">
+        <div>
+          <p className="current-exhibition__name">{exhibition.title}</p>
+          {exhibition.dates && (
+            <p className="current-exhibition__dates">{exhibition.dates}</p>
+          )}
+        </div>
+        <span className="current-exhibition__live">Live</span>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════
+    Main ViewProfile Component
+═══════════════════════════════════════════ */
 export default function ViewProfile() {
-  const { username } = useParams();
-
-  const [profile, setProfile] = useState(null);
-  const [artworks, setArtworks] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [tab, setTab] = useState('works');
-  const [following, setFollowing] = useState(false);
+  const { username }                      = useParams();
+  const [profile,       setProfile]       = useState(null);
+  const [artworks,      setArtworks]      = useState([]);
+  const [loading,       setLoading]       = useState(true);
+  const [error,         setError]         = useState(false);
+  const [tab,           setTab]           = useState('works');
+  const [following,     setFollowing]     = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
+  const navigate                          = useNavigate();
 
-  const navigate = useNavigate();
   const isLoggedIn = !!localStorage.getItem('access_token');
 
   useEffect(() => {
     if (!username) return;
 
-    const load = async () => {
+    const loadProfile = async () => {
       try {
-        const [profileData, postsData] = await Promise.all([
+        try { await api.refreshToken(); } catch {}
+
+        const [profileData, worksData] = await Promise.all([
           api.getUserProfile(username),
           api.getUserPosts(username),
         ]);
@@ -31,182 +169,345 @@ export default function ViewProfile() {
         setProfile(profileData);
         setFollowing(profileData?.is_following ?? false);
 
-        const posts = Array.isArray(postsData)
-          ? postsData
-          : (postsData?.results || []);
-
-        setArtworks(posts.filter(p => p?.id));
-
-        const userType =
-          profileData?.user?.user_type ||
-          profileData?.user_type ||
-          profileData?.profile?.user_type;
-
-        const isGallery =
-          userType === 'gallery' || !!profileData?.gallery;
-
-        setTab(isGallery ? 'exhibitions' : 'works');
+        const all = Array.isArray(worksData)
+          ? worksData
+          : (worksData?.results || []);
+        setArtworks(all.filter(p => p.user?.username === username));
 
       } catch (err) {
-        console.error(err);
+        console.error('ViewProfile load error:', err);
         setError(true);
       } finally {
         setLoading(false);
       }
     };
 
-    load();
+    loadProfile();
   }, [username]);
 
   const handleFollow = async () => {
-    if (!isLoggedIn) return navigate('/login');
-
+    if (!isLoggedIn) { navigate('/login'); return; }
     setFollowLoading(true);
     try {
-      await api.toggleFollow(profile.user.id);
-      setFollowing(v => !v);
-    } catch {}
-    finally {
-      setFollowLoading(false);
-    }
+      await api.toggleFollow(profile.user?.id || profile.id);
+      setFollowing(f => !f);
+    } catch { /* ignore */ }
+    finally { setFollowLoading(false); }
   };
 
-  if (loading) return <div className="ig-profile">Loading...</div>;
+  /* ── Loading ── */
+  if (loading) return (
+    <div className="ig-profile ig-profile--loading">
+      <div className="ig-skel-header" />
+    </div>
+  );
 
+  /* ── Error ── */
   if (error) return (
     <div className="ig-profile">
-      <h3>Profile not found</h3>
-      <button onClick={() => navigate(-1)}>Go back</button>
+      <div className="ig-profile__empty" style={{ marginTop: '4rem' }}>
+        <h3>Profile not found</h3>
+        <p>This profile doesn't exist or couldn't be loaded.</p>
+        <button className="ig-btn ig-btn--secondary" onClick={() => navigate(-1)}>
+          Go back
+        </button>
+      </div>
     </div>
   );
 
   if (!profile) return null;
 
-  /* ── SAFE NORMALIZATION (THIS FIXES EVERYTHING) ── */
-  const user = profile?.user || profile;
-  const artist = profile?.artist || {};
-  const gallery = profile?.gallery || {};
+  /* ── Normalise data across different API shapes ── */
+  const { user, artist, gallery, followers_count, following_count, artists_count } = profile;
 
-  const userType =
-    user?.user_type ||
-    profile?.user_type ||
-    null;
+  // user_type can live on the top-level profile OR nested user object
+  const userType  = profile.user_type || user?.user_type || 'artist';
+  const isGallery = userType === 'gallery';
 
-  const isGallery =
-    userType === 'gallery' || !!gallery?.gallery_name;
+  // Flatten: prefer gallery/artist sub-objects, fall back to top-level / user
+  const name     = user?.username || username || 'Artist';
+  const avatar   = artist?.profile_picture || gallery?.profile_picture || user?.profile_picture;
+  const bio      = artist?.bio      || gallery?.bio      || user?.bio      || profile.bio;
+  const category = artist?.category || gallery?.category || user?.category || profile.category;
+  const medium   = artist?.medium   || user?.medium;
+  const location = artist?.location || gallery?.city     || user?.city;
 
-  const name =
-    gallery?.gallery_name ||
-    user?.username ||
-    'User';
+  // For gallery: merge everything so GalleryViewHeader can find fields
+  const galleryUser = {
+    ...(gallery  || {}),
+    ...(user     || {}),
+    ...(artist   || {}),
+    bio,
+    category,
+    followers_count,
+  };
 
-  const avatar =
-    gallery?.profile_picture ||
-    artist?.profile_picture ||
-    user?.profile_picture;
+  // Current exhibition: most recent post if no dedicated field
+  const currentExhibition = isGallery && artworks.length > 0
+    ? {
+        title: galleryUser.current_exhibition?.title
+          || artworks[0]?.title
+          || artworks[0]?.caption,
+        dates: galleryUser.current_exhibition?.dates || '',
+      }
+    : null;
 
-  const bio =
-    gallery?.bio ||
-    artist?.bio ||
-    '';
-
-  const followers = profile?.followers_count ?? 0;
-  const followingCount = profile?.following_count ?? 0;
-
-  const followBtn = (
-    <button
-      onClick={handleFollow}
-      disabled={followLoading}
-      className="ig-btn ig-btn--secondary"
-    >
-      {following ? 'Following' : 'Follow'}
-    </button>
-  );
-
-  const ShareBtn = (
-    <button
-      className="ig-btn ig-btn--secondary"
-      onClick={() => navigator.clipboard.writeText(window.location.href)}
-    >
-      Share
-    </button>
-  );
-
-  const ArtworkGrid = () => (
-    <div className="ig-profile__grid">
-      {artworks.map((post, i) => (
-        <CollectorCard
-          key={post.id}
-          artwork={{
-            ...post,
-            artist: post.user?.username,
-            description: post.caption,
-            mint_date: post.created_at,
-          }}
-          index={i}
-        />
-      ))}
-    </div>
-  );
-
-  /* ── GALLERY ── */
+  /* ═══════════════════════════════════════════
+      GALLERY LAYOUT
+  ═══════════════════════════════════════════ */
   if (isGallery) {
     return (
-      <div className="ig-profile ig-profile--gallery">
+      <div className="ig-profile ig-profile--gallery page-enter">
 
-        <div className="gallery-header">
-          <h1>{name}</h1>
-          <p>{bio}</p>
+        <GalleryViewHeader
+          user={galleryUser}
+          following={following}
+          followLoading={followLoading}
+          onFollow={handleFollow}
+          isLoggedIn={isLoggedIn}
+        />
 
-          <div>
-            {followBtn}
-            {ShareBtn}
-          </div>
-        </div>
+        <GalleryStats
+          postsCount={artworks.length}
+          followersCount={followers_count}
+          artistsCount={artists_count}
+        />
 
-        <div className="ig-profile__stats">
-          <span>{artworks.length} exhibitions</span>
-          <span>{followers} followers</span>
-        </div>
+        {currentExhibition && <CurrentExhibition exhibition={currentExhibition} />}
 
+        {/* Gallery tabs */}
         <div className="ig-profile__tabs">
-          <button onClick={() => setTab('exhibitions')}>Exhibitions</button>
-          <button onClick={() => setTab('artists')}>Artists</button>
+          <button
+            className={`ig-profile__tab ${tab === 'works' ? 'ig-profile__tab--active' : ''}`}
+            onClick={() => setTab('works')}
+          >
+            <GridIcon /> Exhibitions {artworks.length > 0 && `(${artworks.length})`}
+          </button>
+          <button
+            className={`ig-profile__tab ${tab === 'artists' ? 'ig-profile__tab--active' : ''}`}
+            onClick={() => setTab('artists')}
+          >
+            Artists
+          </button>
         </div>
 
-        {tab === 'exhibitions' && <ArtworkGrid />}
+        {/* Gallery body */}
+        <div className="ig-profile__body">
+          {tab === 'works' && (
+            artworks.length > 0 ? (
+              <div className="ig-profile__grid">
+                {artworks.map((post, i) => (
+                  <CollectorCard
+                    key={post.id}
+                    index={i}
+                    expandable={true}
+                    artwork={{
+                      ...post,
+                      artist:      post.user?.username || post.artist,
+                      description: post.caption || post.description,
+                      mint_date:   post.created_at,
+                      is_for_sale: post.is_for_sale,
+                      price:       post.price,
+                      mint_status: post.mint_status,
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="ig-profile__empty">
+                <div className="ig-profile__empty-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"
+                    width="48" height="48">
+                    <rect x="3" y="3" width="18" height="18" rx="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <path d="M21 15l-5-5L5 21"/>
+                  </svg>
+                </div>
+                <h3>No exhibitions yet</h3>
+                <p>This gallery hasn't opened any exhibitions yet.</p>
+              </div>
+            )
+          )}
+
+          {tab === 'artists' && (
+            <div className="ig-profile__empty">
+              <div className="ig-profile__empty-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"
+                  width="48" height="48">
+                  <circle cx="12" cy="8" r="4"/>
+                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+                </svg>
+              </div>
+              <h3>No artists listed</h3>
+              <p>Artists featured by this gallery will appear here.</p>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
 
-  /* ── ARTIST ── */
+  /* ═══════════════════════════════════════════
+      ARTIST LAYOUT
+  ═══════════════════════════════════════════ */
   return (
-    <div className="ig-profile">
+    <div className="ig-profile page-enter">
 
+      {/* ── Header ── */}
       <div className="ig-profile__header">
-        <img src={avatar} alt="" />
-        <h1>{name}</h1>
 
-        <div>
-          {followBtn}
-          {ShareBtn}
+        {/* Avatar */}
+        <div className="ig-profile__avatar-wrap">
+          {avatar ? (
+            <img src={avatar} alt={name} className="ig-profile__avatar" />
+          ) : (
+            <div className="ig-profile__avatar-placeholder">
+              {name.charAt(0).toUpperCase()}
+            </div>
+          )}
         </div>
 
-        <p>{bio}</p>
+        {/* Info */}
+        <div className="ig-profile__info">
 
-        <div>
-          <span>{artworks.length} works</span>
-          <span>{followers} followers</span>
-          <span>{followingCount} following</span>
+          <div className="ig-profile__top-row">
+            <h1 className="ig-profile__username">{name}</h1>
+
+            <div className="ig-profile__actions">
+              <button
+                className="ig-btn ig-btn--secondary"
+                onClick={handleFollow}
+                disabled={followLoading}
+                style={
+                  !following
+                    ? { background: '#0095f6', border: '1px solid #0095f6', color: '#fff' }
+                    : {}
+                }
+              >
+                {followLoading ? '…' : following ? 'Following' : 'Follow'}
+              </button>
+
+              <button
+                className="ig-btn ig-btn--secondary"
+                onClick={() => navigator.clipboard?.writeText(window.location.href)}
+                aria-label="Share profile"
+              >
+                Share
+              </button>
+
+              <button className="ig-btn ig-btn--icon" aria-label="More options">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+                  <circle cx="5"  cy="12" r="1.5" />
+                  <circle cx="12" cy="12" r="1.5" />
+                  <circle cx="19" cy="12" r="1.5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          {/* Stats */}
+          <div className="ig-profile__stats">
+            <div className="ig-profile__stat">
+              <span className="ig-profile__stat-value">{artworks.length}</span>
+              <span className="ig-profile__stat-label">works</span>
+            </div>
+            <div className="ig-profile__stat">
+              <span className="ig-profile__stat-value">{followers_count ?? 0}</span>
+              <span className="ig-profile__stat-label">followers</span>
+            </div>
+            <div className="ig-profile__stat">
+              <span className="ig-profile__stat-value">{following_count ?? 0}</span>
+              <span className="ig-profile__stat-label">following</span>
+            </div>
+          </div>
+
+          {/* Bio block */}
+          <div className="ig-profile__bio-block">
+            {category && <p className="ig-profile__category">{category}</p>}
+            {bio       && <p className="ig-profile__bio">{bio}</p>}
+            {(medium || location) && (
+              <p className="ig-profile__bio" style={{ color: 'var(--text-muted, #8e8e8e)' }}>
+                {[medium, location].filter(Boolean).join(' · ')}
+              </p>
+            )}
+          </div>
+
         </div>
       </div>
 
+      {/* ── Tabs ── */}
       <div className="ig-profile__tabs">
-        <button onClick={() => setTab('works')}>Works</button>
-        <button onClick={() => setTab('saved')}>Saved</button>
+        <button
+          className={`ig-profile__tab ${tab === 'works' ? 'ig-profile__tab--active' : ''}`}
+          onClick={() => setTab('works')}
+        >
+          <GridIcon /> Works {artworks.length > 0 && `(${artworks.length})`}
+        </button>
+        <button
+          className={`ig-profile__tab ${tab === 'saved' ? 'ig-profile__tab--active' : ''}`}
+          onClick={() => setTab('saved')}
+        >
+          <SavedIcon /> Saved
+        </button>
       </div>
 
-      {tab === 'works' && <ArtworkGrid />}
+      {/* ── Body ── */}
+      <div className="ig-profile__body">
+
+        {tab === 'works' && (
+          artworks.length > 0 ? (
+            <div className="ig-profile__grid">
+              {artworks.map((post, i) => (
+                <CollectorCard
+                  key={post.id}
+                  index={i}
+                  expandable={true}
+                  artwork={{
+                    ...post,
+                    artist:      post.user?.username || post.artist,
+                    description: post.caption || post.description,
+                    mint_date:   post.created_at,
+                    is_for_sale: post.is_for_sale,
+                    price:       post.price,
+                    mint_status: post.mint_status,
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="ig-profile__empty">
+              <div className="ig-profile__empty-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.2" width="28" height="28">
+                  <rect x="3" y="3" width="7" height="7" rx="1" />
+                  <rect x="14" y="3" width="7" height="7" rx="1" />
+                  <rect x="3" y="14" width="7" height="7" rx="1" />
+                  <rect x="14" y="14" width="7" height="7" rx="1" />
+                </svg>
+              </div>
+              <h3>No Posts Yet</h3>
+              <p>When works are shared, they'll appear here.</p>
+            </div>
+          )
+        )}
+
+        {tab === 'saved' && (
+          <div className="ig-profile__empty">
+            <div className="ig-profile__empty-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"
+                width="28" height="28">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/>
+              </svg>
+            </div>
+            <h3>Nothing saved yet</h3>
+            <p>Works this artist saves will appear here.</p>
+          </div>
+        )}
+
+      </div>
     </div>
   );
 }
