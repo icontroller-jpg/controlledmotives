@@ -264,12 +264,22 @@ def google_callback(request):
         while CustomUser.objects.filter(username=username).exists():
             username = f"{base_username}{counter}"
             counter += 1
+
         user = CustomUser.objects.create_user(
-            username   = username,
-            email      = email,
-            first_name = name.split(" ")[0] if name else "",
-            last_name  = " ".join(name.split(" ")[1:]) if name else "",
-            user_type  = user_type,
+            username=username,
+            email=email,
+            first_name=name.split(" ")[0] if name else "",
+            last_name=" ".join(name.split(" ")[1:]) if name else "",
+            user_type=user_type,
+            website="",
+            twitter_handle="",
+            instagram_handle="",
+            avatar="",
+            wallet_address="",
+            city="",
+            gallery_name="",
+            previous_username="",
+            bio=None,
         )
         created = True
         try:
