@@ -93,17 +93,29 @@ export default function Navbar() {
   // Also reveal navbar when drawer is open
   const isHidden = navHidden && !menuOpen;
 
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    const fetchCount = () => {
-      api.getUnreadCount()
-        .then(r => setUnreadCount(r.unread_count ?? 0))
-        .catch(() => {});
-    };
-    fetchCount();
-    const interval = setInterval(fetchCount, 30000);
-    return () => clearInterval(interval);
-  }, [isLoggedIn]);
+useEffect(() => {
+  if (!isLoggedIn) return;
+
+  let active = true;
+
+  const fetchCount = () => {
+    api.getUnreadCount()
+      .then(r => {
+        if (active) setUnreadCount(r.unread_count ?? 0);
+      })
+      .catch(() => {});
+  };
+
+  fetchCount();
+  const interval = setInterval(fetchCount, 30000);
+
+  return () => {
+    active = false;
+    clearInterval(interval);
+  };
+}, [isLoggedIn]);
+
+
 
   useEffect(() => {
     if (location.pathname === '/notifications') setUnreadCount(0);
