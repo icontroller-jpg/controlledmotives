@@ -153,7 +153,46 @@ class Feedback(models.Model):
         self.is_flagged = False
         self.save()
 
-        
+
+class GalleryArtist(models.Model):
+    """
+    Tracks which artists belong to which gallery roster.
+    Created when a gallery sends an invite; status changes when artist responds.
+    """
+    STATUS_PENDING = 'pending'
+    STATUS_ACCEPTED = 'accepted'
+    STATUS_DECLINED = 'declined'
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_ACCEPTED, 'Accepted'),
+        (STATUS_DECLINED, 'Declined'),
+    ]
+
+    gallery = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='gallery_roster',  # gallery.gallery_roster.all()
+        limit_choices_to={'user_type': 'gallery'},
+    )
+    artist = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='gallery_memberships',  # artist.gallery_memberships.all()
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    invited_at = models.DateTimeField(auto_now_add=True)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('gallery', 'artist')
+        ordering = ['-invited_at']
+
+    def __str__(self):
+        return f"{self.gallery.username} → {self.artist.username} [{self.status}]"
+
+
+
 # Models for Art and Moments
 class Moment(models.Model):
     title = models.CharField(max_length=255)  # Moment title

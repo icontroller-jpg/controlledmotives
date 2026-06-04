@@ -57,6 +57,10 @@ from .views import (
     google_callback,
     register,
     complete_profile,
+    gallery_artists,
+    gallery_invite,
+    gallery_invites_pending,
+    gallery_invite_respond,
 )
 from dj_rest_auth.registration.views import RegisterView
 
@@ -168,6 +172,11 @@ path('auth/complete-profile', views.complete_profile, name='complete_profile'),
     path('api/token/refresh/',      TokenRefreshView.as_view(),    name='token_refresh'),
     path('login/',                  LoginView.as_view(),           name='login'),
     path('api/artist-login/',       ArtistLoginView.as_view(),     name='artist_login'),
+    path('api/gallery-artists/<int:gallery_id>/', views.gallery_artists, name='gallery_artists'),
+    path('api/gallery-invites/', views.gallery_invite, name='gallery_invite'),
+    path('api/gallery-invites/pending/', views.gallery_invites_pending, name='gallery_invites_pending'),
+    path('api/gallery-invites/<int:invite_id>/accept/', lambda req, invite_id: views.gallery_invite_respond(req, invite_id, 'accept'), name='gallery_invite_accept'),
+    path('api/gallery-invites/<int:invite_id>/decline/', lambda req, invite_id: views.gallery_invite_respond(req, invite_id, 'decline'), name='gallery_invite_decline'),
     path('api/logout/',             auth_views.LogoutView.as_view(next_page='/'), name='logout'),
     path('api/signup/',             RegisterArtistView.as_view(),  name='register-artist'),
     path('auth/registration/',      RegisterView.as_view(),        name='rest_register'),

@@ -6,7 +6,7 @@ from .models import (
     UserSubscription, BlockchainWallet, EthereumTransaction, Post, Like,
     Feedback, CinematographyGallery, PhotographyContent, ArtGallery,
     ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    CustomUser, PostImage
+    CustomUser, PostImage, GalleryArtist
 )
 
 
@@ -121,6 +121,62 @@ class ArtistSignupSerializer(serializers.ModelSerializer):
         return artist
 
 # ── Profile ────────────────────────────────────────────────────────────────
+
+class GalleryArtistSerializer(serializers.ModelSerializer):
+    """Serializes an artist on a gallery's roster — public-facing."""
+    username = serializers.CharField(source='artist.username')
+    user_type = serializers.CharField(source='artist.user_type')
+    profile_picture = serializers.SerializerMethodField()
+    bio = serializers.SerializerMethodField()
+    medium = serializers.SerializerMethodField()
+    category = serializers.SerializerMethodField()
+    first_name = serializers.CharField(source='artist.first_name')
+    last_name = serializers.CharField(source='artist.last_name')
+
+    class Meta:
+        model = GalleryArtist
+        fields = [
+            'id', 'username', 'user_type', 'first_name', 'last_name',
+            'profile_picture', 'bio', 'medium', 'category', 'invited_at',
+        ]
+
+    def _artist_profile(self, obj):
+        try:
+            return obj.artist.artist  # OneToOne reverse
+        except Exception:
+            return None
+
+    def get_profile_picture(self, obj):
+        ap = self._artist_profile(obj)
+        if ap and ap.profile_picture:
+            request = self.context.get('request')
+            url = ap.profile_picture.url
+            return request.build_absolute_uri(url) if request else url
+        return obj.artist.profile_image_url or None
+
+    def get_bio(self, obj):
+        ap = self._artist_profile(obj)
+        return (ap.bio if ap else None) or ''
+
+    def get_medium(self, obj):
+        ap = self._artist_profile(obj)
+        return ap.medium if ap else ''
+
+    def get_category(self, obj):
+        ap = self._artist_profile(obj)
+        return ap.category if ap else ''
+
+
+class GalleryInviteSerializer(serializers.ModelSerializer):
+    """Serializes a pending invite from the artist's perspective."""
+    gallery_name = serializers.CharField(source='gallery.gallery_name')
+    username = serializers.CharField(source='gallery.username')
+    city = serializers.CharField(source='gallery.city')
+
+    class Meta:
+        model = GalleryArtist
+        fields = ['id', 'gallery_name', 'username', 'city', 'invited_at', 'status']
+
 
 class ProfileSerializer(serializers.ModelSerializer):
     user = CustomUserSerializer(read_only=True)

@@ -404,6 +404,119 @@ class ArtistLoginView(APIView):
         return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def gallery_artists(request, gallery_id):
+    roster = GalleryArtist.objects.filter(
+        gallery_id=gallery_id,
+        status=GalleryArtist.STATUS_ACCEPTED,
+    ).select_related('artist', 'artist__artist')
+
+    serializer = GalleryArtistSerializer(roster, many=True, context={'request': request})
+    return Response(serializer.data)
+
+
+# ── POST /api/gallery-invites/
+#    Gallery sends an invite to an artist by username.
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def gallery_invite(request):
+    if request.user.user_type != 'gallery':
+        return Response({'error': 'Only gallery accounts can invite artists.'}, status=403)
+
+    username = request.data.get('username', '').strip()
+    if not username:
+        return Response({'error': 'username is required.'}, status=400)
+
+    try:
+        artist_user = CustomUser.objects.get(username=username)
+    except CustomUser.DoesNotExist:
+        return Response({'error': f'No user found with username "{username}".'}, status=404)
+
+    if artist_user.user_type == 'gallery':
+        return Response({'error': 'Cannot invite another gallery.'}, status=400)
+
+    if artist_user == request.user:
+        return Response({'error': 'Cannot invite yourself.'}, status=400)
+
+    invite, created = GalleryArtist.objects.get_or_create(
+        gallery=request.user,
+        artist=artist_user,
+        defaults={'status': GalleryArtist.STATUS_PENDING},
+    )
+
+    if not created:
+        if invite.status == GalleryArtist.STATUS_ACCEPTED:
+            return Response({'error': 'This artist is already on your roster.'}, status=400)
+        if invite.status == GalleryArtist.STATUS_PENDING:
+            return Response({'error': 'Invite already sent and pending.'}, status=400)
+        # Declined previously — re-invite
+        invite.status = GalleryArtist.STATUS_PENDING
+        invite.responded_at = None
+        invite.save()
+
+    # Fire a notification to the artist
+    Notification.objects.create(
+        user=artist_user,
+        actor=request.user,
+        notif_type='follow',  # reuse existing type; you can add 'gallery_invite' later
+        message=f"{request.user.gallery_name or request.user.username} invited you to join their gallery roster.",
+    )
+
+    return Response({'ok': True, 'invite_id': invite.id, 'status': invite.status}, status=201)
+
+
+# ── GET  /api/gallery-invites/pending/
+#    Artist sees their pending invitations.
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def gallery_invites_pending(request):
+    invites = GalleryArtist.objects.filter(
+        artist=request.user,
+        status=GalleryArtist.STATUS_PENDING,
+    ).select_related('gallery')
+    serializer = GalleryInviteSerializer(invites, many=True)
+    return Response(serializer.data)
+
+
+# ── POST /api/gallery-invites/<invite_id>/accept/
+# ── POST /api/gallery-invites/<invite_id>/decline/
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def gallery_invite_respond(request, invite_id, action):
+    if action not in ('accept', 'decline'):
+        return Response({'error': 'Invalid action.'}, status=400)
+
+    try:
+        invite = GalleryArtist.objects.get(id=invite_id, artist=request.user)
+    except GalleryArtist.DoesNotExist:
+        return Response({'error': 'Invite not found.'}, status=404)
+
+    if invite.status != GalleryArtist.STATUS_PENDING:
+        return Response({'error': f'Invite already {invite.status}.'}, status=400)
+
+    invite.status = GalleryArtist.STATUS_ACCEPTED if action == 'accept' else GalleryArtist.STATUS_DECLINED
+    invite.responded_at = timezone.now()
+    invite.save()
+
+    # Notify the gallery
+    Notification.objects.create(
+        user=invite.gallery,
+        actor=request.user,
+        notif_type='follow',
+        message=(
+            f"{request.user.username} accepted your invitation to join {invite.gallery.gallery_name or invite.gallery.username}."
+            if action == 'accept'
+            else f"{request.user.username} declined your gallery invitation."
+        ),
+    )
+
+    return Response({'ok': True, 'status': invite.status})
+
+
 # ──────────────────────────────────────────────
 # REGISTER  (new — add path('auth/register', views.register) to urls.py)
 # ──────────────────────────────────────────────
@@ -584,32 +697,47 @@ def artist_profile(request, artist_id):
 
 
 @api_view(['GET'])
-@permission_classes([IsAuthenticated])
+@permission_classes([AllowAny])
 def user_profile_by_username(request, username):
     try:
         user = CustomUser.objects.get(username=username)
     except CustomUser.DoesNotExist:
         return Response({'detail': 'Not found.'}, status=404)
 
-    artist       = Artist.objects.filter(user=user).first()
-    is_following = Follow.objects.filter(follower=request.user, following=user).exists()
+    artist = Artist.objects.filter(user=user).first()
+    is_following = (
+        Follow.objects.filter(follower=request.user, following=user).exists()
+        if request.user.is_authenticated else False
+    )
 
     profile_picture_url = None
     if artist and artist.profile_picture:
         profile_picture_url = request.build_absolute_uri(artist.profile_picture.url)
 
     return Response({
-        'user':            {'id': user.id, 'username': user.username, 'date_joined': user.date_joined},
-        'artist':          {
-            'bio':             artist.bio if artist else None,
-            'profile_picture': profile_picture_url,
-            'category':        artist.category if artist else None,
-            'medium':          artist.medium if artist else None,
-            'location':        None,
+        'user': {
+            'id': user.id,
+            'username': user.username,
+            'user_type': user.user_type,  # ← THIS IS THE FIX
+            'date_joined': user.date_joined,
+            'gallery_name': user.gallery_name or '',
+            'city': user.city or '',
+            'website': user.website or '',
+            'is_verified': user.is_verified,
         },
-        'is_following':    is_following,
+        'artist': {
+            'bio': artist.bio if artist else None,
+            'profile_picture': profile_picture_url,
+            'category': artist.category if artist else None,
+            'medium': artist.medium if artist else None,
+            'location': None,
+        },
+        'is_following': is_following,
         'followers_count': Follow.objects.filter(following=user).count(),
         'following_count': Follow.objects.filter(follower=user).count(),
+        'artists_count': GalleryArtist.objects.filter(
+            gallery=user, status='accepted'
+        ).count() if user.user_type == 'gallery' else 0,
     })
 
 
