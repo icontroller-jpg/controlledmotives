@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import CollectorCard from '../components/CollectorCard';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { GalleryArtistsTab } from './GalleryArtists';
+import './GalleryArtists.css';
 import './Profile.css';
 
 /* ── Icons ── */
@@ -384,18 +386,10 @@ export default function ViewProfile() {
           )}
 
           {tab === 'artists' && (
-            <div className="ig-profile__empty">
-              <div className="ig-profile__empty-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"
-                  width="48" height="48">
-                  <circle cx="12" cy="8" r="4"/>
-                  <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-                </svg>
-              </div>
-              <h3>No artists listed</h3>
-              <p>Artists featured by this gallery will appear here.</p>
-            </div>
+            <GalleryArtistsTab
+              isOwner={false}
+              galleryId={user?.id || profile?.user?.id}
+            />
           )}
         </div>
       </div>

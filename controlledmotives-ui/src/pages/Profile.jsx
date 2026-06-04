@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import CollectorCard from '../components/CollectorCard';
+import { GalleryArtistsTab, ArtistInvitations } from './GalleryArtists';
+import './GalleryArtists.css';
 import './Profile.css';
 
 /* ── Icons ── */
@@ -153,6 +155,8 @@ export default function Profile() {
 
         const profile  = await api.getMyProfile();
         const username = profile?.user?.username;
+        // Store username so ViewProfile can match it against localStorage user_type
+        if (username) localStorage.setItem('username', username);
 
         const userData = {
           ...(profile?.artist  || {}),
@@ -326,6 +330,13 @@ export default function Profile() {
         </>
       )}
 
+      {/* Gallery invitations for artist accounts */}
+      {!isGallery && (
+        <div style={{ padding: '0 0 4px' }}>
+          <ArtistInvitations />
+        </div>
+      )}
+
       {/* ════════════════════════════════
           SHARED GRID BODY
       ════════════════════════════════ */}
@@ -394,16 +405,10 @@ export default function Profile() {
         )}
 
         {tab === 'artists' && isGallery && (
-          <div className="ig-profile__empty">
-            <div className="ig-profile__empty-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2"
-                strokeLinecap="round" strokeLinejoin="round" width="48" height="48">
-                <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-              </svg>
-            </div>
-            <h3>No artists yet</h3>
-            <p>Artists you feature will appear here.</p>
-          </div>
+          <GalleryArtistsTab
+            isOwner={true}
+            galleryId={user.id}
+          />
         )}
       </div>
     </div>
