@@ -1495,6 +1495,7 @@ class Notification(models.Model):
         ('flower', 'Flower'),
         ('follow', 'Follow'),
         ('comment', 'Comment'),
+        ('gallery_invite', 'Gallery Invite'),
     ]
 
     user       = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications')

@@ -460,7 +460,7 @@ def gallery_invite(request):
     Notification.objects.create(
         user=artist_user,
         actor=request.user,
-        notif_type='follow',  # reuse existing type; you can add 'gallery_invite' later
+        notif_type='gallery_invite',
         message=f"{request.user.gallery_name or request.user.username} invited you to join their gallery roster.",
     )
 
@@ -506,7 +506,7 @@ def gallery_invite_respond(request, invite_id, action):
     Notification.objects.create(
         user=invite.gallery,
         actor=request.user,
-        notif_type='follow',
+        notif_type='gallery_invite',
         message=(
             f"{request.user.username} accepted your invitation to join {invite.gallery.gallery_name or invite.gallery.username}."
             if action == 'accept'
