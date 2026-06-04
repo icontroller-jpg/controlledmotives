@@ -480,14 +480,26 @@ def gallery_invite(request):
 #    Artist sees their pending invitations.
 
 @api_view(['GET'])
+@api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def gallery_invites_pending(request):
     invites = GalleryArtist.objects.filter(
         artist=request.user,
         status=GalleryArtist.STATUS_PENDING,
     ).select_related('gallery')
-    serializer = GalleryInviteSerializer(invites, many=True)
-    return Response(serializer.data)
+
+    data = []
+    for inv in invites:
+        data.append({
+            'id':           inv.id,
+            'gallery_name': inv.gallery.gallery_name or inv.gallery.username,
+            'username':     inv.gallery.username,
+            'city':         inv.gallery.city or '',
+            'invited_at':   inv.invited_at,
+            'status':       inv.status,
+        })
+
+    return Response(data)
 
 
 # ── POST /api/gallery-invites/<invite_id>/decline/
