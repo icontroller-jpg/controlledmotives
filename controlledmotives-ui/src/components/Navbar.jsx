@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { api } from '../api';
+import { useNotificationCount } from '../hooks/useNotificationCount';
 import './Navbar.css';
 
 const links = [
@@ -65,7 +65,6 @@ function useScrollHide(threshold = 8) {
         const y     = window.scrollY;
         const delta = y - lastY.current;
         if (Math.abs(delta) > threshold) {
-          // hide when scrolling down past 60px, reveal when scrolling up
           setHidden(delta > 0 && y > 60);
           lastY.current = y;
         }
@@ -80,46 +79,20 @@ function useScrollHide(threshold = 8) {
 }
 
 export default function Navbar() {
-  const [menuOpen,    setMenuOpen]    = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const location   = useLocation();
-  const navHidden  = useScrollHide();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const location  = useLocation();
+  const navHidden = useScrollHide();
 
   const isLoggedIn = !!localStorage.getItem('access_token');
+
+  // React Query replaces manual polling — no more 429s
+  const { data: unreadCount = 0 } = useNotificationCount(isLoggedIn);
 
   // Close drawer on route change
   useEffect(() => setMenuOpen(false), [location]);
 
   // Also reveal navbar when drawer is open
   const isHidden = navHidden && !menuOpen;
-
-useEffect(() => {
-  if (!isLoggedIn) return;
-
-  let active = true;
-
-  const fetchCount = () => {
-    api.getUnreadCount()
-      .then(r => {
-        if (active) setUnreadCount(r.unread_count ?? 0);
-      })
-      .catch(() => {});
-  };
-
-  fetchCount();
-  const interval = setInterval(fetchCount, 30000);
-
-  return () => {
-    active = false;
-    clearInterval(interval);
-  };
-}, [isLoggedIn]);
-
-
-
-  useEffect(() => {
-    if (location.pathname === '/notifications') setUnreadCount(0);
-  }, [location.pathname]);
 
   return (
     <nav className={`navbar${isHidden ? ' navbar--hidden' : ''}`}>
