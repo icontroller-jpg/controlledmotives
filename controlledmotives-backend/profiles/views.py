@@ -412,9 +412,24 @@ def gallery_artists(request, gallery_id):
         status=GalleryArtist.STATUS_ACCEPTED,
     ).select_related('artist', 'artist__artist')
 
-    serializer = GalleryArtistSerializer(roster, many=True, context={'request': request})
-    return Response(serializer.data)
+    data = []
+    for r in roster:
+        ap = getattr(r.artist, 'artist', None)
+        pic = None
+        if ap and ap.profile_picture:
+            pic = request.build_absolute_uri(ap.profile_picture.url)
+        data.append({
+            'username':        r.artist.username,
+            'first_name':      r.artist.first_name,
+            'last_name':       r.artist.last_name,
+            'profile_picture': pic or r.artist.profile_image_url,
+            'bio':             ap.bio if ap else '',
+            'medium':          ap.medium if ap else '',
+            'category':        ap.category if ap else '',
+            'invited_at':      r.invited_at,
+        })
 
+    return Response(data)
 
 # ── POST /api/gallery-invites/
 #    Gallery sends an invite to an artist by username.
@@ -480,7 +495,6 @@ def gallery_invite(request):
 #    Artist sees their pending invitations.
 
 @api_view(['GET'])
-@api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def gallery_invites_pending(request):
     invites = GalleryArtist.objects.filter(
@@ -500,7 +514,6 @@ def gallery_invites_pending(request):
         })
 
     return Response(data)
-
 
 # ── POST /api/gallery-invites/<invite_id>/decline/
 
