@@ -517,8 +517,6 @@ def gallery_invites_pending(request):
 
 # ── POST /api/gallery-invites/<invite_id>/decline/
 
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
 def gallery_invite_respond(request, invite_id, action):
     if action not in ('accept', 'decline'):
         return Response({'error': 'Invalid action.'}, status=400)
@@ -533,16 +531,16 @@ def gallery_invite_respond(request, invite_id, action):
     if invite.status != GalleryArtist.STATUS_PENDING:
         return Response({'error': f'Invite already {invite.status}.'}, status=400)
 
-    invite.status = GalleryArtist.STATUS_ACCEPTED if action == 'accept' else GalleryArtist.STATUS_DECLINED
+    invite.status       = GalleryArtist.STATUS_ACCEPTED if action == 'accept' else GalleryArtist.STATUS_DECLINED
     invite.responded_at = timezone.now()
     invite.save()
 
     try:
         Notification.objects.create(
-            user=invite.gallery,
-            actor=request.user,
-            notif_type='gallery_invite',
-            message=(
+            user       = invite.gallery,
+            actor      = request.user,
+            notif_type = 'gallery_invite',
+            message    = (
                 f"{request.user.username} accepted your invitation to join "
                 f"{invite.gallery.gallery_name or invite.gallery.username}."
                 if action == 'accept'
@@ -553,6 +551,7 @@ def gallery_invite_respond(request, invite_id, action):
         print(f"[gallery_invite_respond] Notification failed (non-fatal): {e}")
 
     return Response({'ok': True, 'status': invite.status})
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
