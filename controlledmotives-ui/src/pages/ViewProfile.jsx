@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import CollectorCard from '../components/CollectorCard';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { GalleryArtistsTab } from './GalleryArtists';
-import './GalleryArtists.css';
+import { GalleryArtistsTab, ArtistInvitations } from '../components/GalleryArtists';
+import  '../components/GalleryArtists.css'
 import './Profile.css';
 
 /* ── Icons ── */
