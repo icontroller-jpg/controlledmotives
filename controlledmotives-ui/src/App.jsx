@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -28,8 +29,16 @@ import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
 import CompleteProfile from './pages/CompleteProfile';
 
-
 const Moments = lazy(() => import('./pages/Moments'));
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 30_000,
+    },
+  },
+});
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -39,12 +48,10 @@ function ScrollToTop() {
 
 const isLoggedIn = () => !!localStorage.getItem('access_token');
 
-/** Redirect logged-in users away from login/signup → home */
 function PublicOnly({ children }) {
   return isLoggedIn() ? <Navigate to="/" replace /> : children;
 }
 
-/** Redirect unauthenticated users to login */
 function RequireAuth() {
   return isLoggedIn() ? <Outlet /> : <Navigate to="/login" replace />;
 }
@@ -91,7 +98,7 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
 
   return (
-    <>
+    <QueryClientProvider client={queryClient}>
       {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
 
       <BrowserRouter>
@@ -138,6 +145,6 @@ export default function App() {
 
         </Routes>
       </BrowserRouter>
-    </>
+    </QueryClientProvider>
   );
 }
