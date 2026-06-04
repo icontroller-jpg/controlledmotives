@@ -308,10 +308,10 @@ export function GalleryArtistsTab({ isOwner = false, galleryId }) {
               </svg>
             </div>
             <p className="ga-empty__title">No artists yet</p>
-            <p className="ga-empty__sub">
+         <p className="ga-empty__sub">
               {isOwner
-                ? 'Invite artists to your roster — they'll appear here once they accept.'
-                : 'This gallery hasn't added any artists yet.'
+                ? "Invite artists to your roster — they'll appear here once they accept."
+                : "This gallery hasn't added any artists yet."
               }
             </p>
             {isOwner && (
