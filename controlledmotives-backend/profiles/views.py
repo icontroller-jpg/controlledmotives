@@ -529,6 +529,16 @@ def gallery_invite_respond(request, invite_id, action):
 
     return Response({'ok': True, 'status': invite.status})
 
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def gallery_invite_accept(request, invite_id):
+    return gallery_invite_respond(request, invite_id, 'accept')
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def gallery_invite_decline(request, invite_id):
+    return gallery_invite_respond(request, invite_id, 'decline')
+
 # ──────────────────────────────────────────────
 # REGISTER  (new — add path('auth/register', views.register) to urls.py)
 # ──────────────────────────────────────────────
