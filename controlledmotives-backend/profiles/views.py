@@ -4,7 +4,7 @@ from .models import (
     AestheticMoment, Notification, SubscriptionPlan, BlockchainWallet,
     EthereumTransaction, Post, Like, Feedback, CinematographyGallery, PhotographyContent,
     ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser
+    ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist
 )
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated, AllowAny
 from rest_framework.filters import SearchFilter, OrderingFilter
