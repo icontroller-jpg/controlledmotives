@@ -422,10 +422,15 @@ def gallery_artists(request, gallery_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def gallery_invite(request):
-    if request.user.user_type != 'gallery':
+    user = request.user
+
+    # Debug log — remove after confirmed working
+    print(f"[gallery_invite] user={user.username} user_type={user.user_type} data={request.data}")
+
+    if user.user_type != 'gallery':
         return Response({'error': 'Only gallery accounts can invite artists.'}, status=403)
 
-    username = request.data.get('username', '').strip()
+    username = (request.data.get('username') or '').strip()
     if not username:
         return Response({'error': 'username is required.'}, status=400)
 
@@ -437,11 +442,11 @@ def gallery_invite(request):
     if artist_user.user_type == 'gallery':
         return Response({'error': 'Cannot invite another gallery.'}, status=400)
 
-    if artist_user == request.user:
+    if artist_user.pk == user.pk:
         return Response({'error': 'Cannot invite yourself.'}, status=400)
 
     invite, created = GalleryArtist.objects.get_or_create(
-        gallery=request.user,
+        gallery=user,
         artist=artist_user,
         defaults={'status': GalleryArtist.STATUS_PENDING},
     )
@@ -451,21 +456,25 @@ def gallery_invite(request):
             return Response({'error': 'This artist is already on your roster.'}, status=400)
         if invite.status == GalleryArtist.STATUS_PENDING:
             return Response({'error': 'Invite already sent and pending.'}, status=400)
-        # Declined previously — re-invite
+        # Previously declined — re-invite
         invite.status = GalleryArtist.STATUS_PENDING
         invite.responded_at = None
         invite.save()
 
-    # Fire a notification to the artist
-    Notification.objects.create(
-        user=artist_user,
-        actor=request.user,
-        notif_type='gallery_invite',
-        message=f"{request.user.gallery_name or request.user.username} invited you to join their gallery roster.",
-    )
+    # Fire notification — wrapped so it never crashes the invite itself
+    try:
+        Notification.objects.create(
+            user=artist_user,
+            actor=user,
+            notif_type='gallery_invite',
+            message=(
+                f"{user.gallery_name or user.username} invited you to join their gallery roster."
+            ),
+        )
+    except Exception as e:
+        print(f"[gallery_invite] Notification failed (non-fatal): {e}")
 
     return Response({'ok': True, 'invite_id': invite.id, 'status': invite.status}, status=201)
-
 
 # ── GET  /api/gallery-invites/pending/
 #    Artist sees their pending invitations.
@@ -481,7 +490,6 @@ def gallery_invites_pending(request):
     return Response(serializer.data)
 
 
-# ── POST /api/gallery-invites/<invite_id>/accept/
 # ── POST /api/gallery-invites/<invite_id>/decline/
 
 @api_view(['POST'])
@@ -491,7 +499,9 @@ def gallery_invite_respond(request, invite_id, action):
         return Response({'error': 'Invalid action.'}, status=400)
 
     try:
-        invite = GalleryArtist.objects.get(id=invite_id, artist=request.user)
+        invite = GalleryArtist.objects.select_related('gallery', 'artist').get(
+            id=invite_id, artist=request.user
+        )
     except GalleryArtist.DoesNotExist:
         return Response({'error': 'Invite not found.'}, status=404)
 
@@ -502,20 +512,22 @@ def gallery_invite_respond(request, invite_id, action):
     invite.responded_at = timezone.now()
     invite.save()
 
-    # Notify the gallery
-    Notification.objects.create(
-        user=invite.gallery,
-        actor=request.user,
-        notif_type='gallery_invite',
-        message=(
-            f"{request.user.username} accepted your invitation to join {invite.gallery.gallery_name or invite.gallery.username}."
-            if action == 'accept'
-            else f"{request.user.username} declined your gallery invitation."
-        ),
-    )
+    try:
+        Notification.objects.create(
+            user=invite.gallery,
+            actor=request.user,
+            notif_type='gallery_invite',
+            message=(
+                f"{request.user.username} accepted your invitation to join "
+                f"{invite.gallery.gallery_name or invite.gallery.username}."
+                if action == 'accept'
+                else f"{request.user.username} declined your gallery invitation."
+            ),
+        )
+    except Exception as e:
+        print(f"[gallery_invite_respond] Notification failed (non-fatal): {e}")
 
     return Response({'ok': True, 'status': invite.status})
-
 
 # ──────────────────────────────────────────────
 # REGISTER  (new — add path('auth/register', views.register) to urls.py)
