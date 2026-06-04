@@ -119,16 +119,12 @@ const uploadFile = async (path, formData, _retry = true) => {
 
 // ── Auth helpers ───────────────────────────────────────────────────────────
 
-/**
- * Persist tokens + user_type from any auth response.
- * Call this after login, register, or Google OAuth callback.
- */
 const storeAuthResponse = (data) => {
-  if (data.access)    localStorage.setItem('access_token',  data.access);
-  if (data.refresh)   localStorage.setItem('refresh_token', data.refresh);
-  if (data.user_type) localStorage.setItem('user_type',     data.user_type);
-  // Also store from nested user object (LoginView shape)
-  if (data.user?.user_type) localStorage.setItem('user_type', data.user.user_type);
+  if (data.access)          localStorage.setItem('access_token',  data.access);
+  if (data.refresh)         localStorage.setItem('refresh_token', data.refresh);
+  if (data.user_type)       localStorage.setItem('user_type',     data.user_type);
+  if (data.user?.user_type) localStorage.setItem('user_type',     data.user.user_type);
+  if (data.user?.username)  localStorage.setItem('username',      data.user.username);
 };
 
 export const getUserType = () => localStorage.getItem('user_type') || 'artist';
@@ -149,6 +145,7 @@ export const logout = () => {
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
   localStorage.removeItem('user_type');
+  localStorage.removeItem('username');
 };
 
 export const refreshToken = doRefreshToken;
@@ -162,10 +159,6 @@ export const api = {
   logout,
   refreshToken,
 
-  /**
-   * Email/password signup.
-   * Accepts: { username, email, password, user_type, gallery_name?, city?, website? }
-   */
   register: async (body) => {
     const res = await fetch(`${BASE}/auth/register`, {
       method:  'POST',
@@ -181,11 +174,6 @@ export const api = {
     return data;
   },
 
-  /**
-   * Called from the frontend /auth/callback route after Google OAuth redirect.
-   * Reads access, refresh, user_type from the URL query params and stores them.
-   * Usage: api.handleOAuthCallback(new URLSearchParams(window.location.search))
-   */
   handleOAuthCallback: (params) => {
     const data = {
       access:    params.get('access'),
@@ -216,10 +204,11 @@ export const api = {
   },
 
   // ── Artists ────────────────────────────────────────────────────────────
-  getArtists: ()   => get('/api/artists/'),
-  getArtist:  (id) => get(`/api/artists/${id}/`),
+  getArtists:      ()     => get('/api/artists/'),
+  getArtist:       (id)   => get(`/api/artists/${id}/`),
   completeProfile: (body) => post('/auth/complete-profile', body),
-  // ── Galleries ──────────────────────────────────────────────────────────
+
+  // ── Art Galleries (ArtGallery model, not user galleries) ───────────────
   getArtGalleries: (params = '') => get(`/api/art-galleries/${params}`),
   getArtGallery:   (id)          => get(`/api/art-galleries/${id}/`),
   uploadToGallery: (formData)    => uploadFile('/api/art-galleries/', formData),
@@ -297,6 +286,29 @@ export const api = {
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
     return get(path, true);
   },
+
+  // ── Gallery roster & invites ───────────────────────────────────────────
+
+  // Public: get accepted artists on a gallery's roster
+  // galleryId = the gallery's CustomUser.id (from user.id in profile response)
+  getGalleryArtists: (galleryId) =>
+    get(`/api/gallery-artists/${galleryId}/`, false),
+
+  // Gallery owner: invite an artist by username
+  sendGalleryInvite: (username) =>
+    post('/api/gallery-invites/', { username }),
+
+  // Artist: see pending invitations
+  getGalleryInvitesPending: () =>
+    get('/api/gallery-invites/pending/', true),
+
+  // Artist: accept an invite
+  acceptGalleryInvite: (inviteId) =>
+    post(`/api/gallery-invites/${inviteId}/accept/`, {}),
+
+  // Artist: decline an invite
+  declineGalleryInvite: (inviteId) =>
+    post(`/api/gallery-invites/${inviteId}/decline/`, {}),
 };
 
 export default api;
