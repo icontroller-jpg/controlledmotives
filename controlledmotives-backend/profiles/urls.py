@@ -61,6 +61,8 @@ from .views import (
     gallery_invite,
     gallery_invites_pending,
     gallery_invite_respond,
+    gallery_invite_accept,
+    gallery_invite_decline,
 )
 from dj_rest_auth.registration.views import RegisterView
 
