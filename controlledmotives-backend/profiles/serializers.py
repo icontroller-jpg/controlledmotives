@@ -59,6 +59,7 @@ class CustomUserSerializer(serializers.ModelSerializer):
             'profile_image_url',
             'wallet_address',
             'plan',
+            'balance_eth',
             'plan_expires_at',
             'google_id',
         ]
