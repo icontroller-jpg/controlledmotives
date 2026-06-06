@@ -997,71 +997,104 @@ class PostViewSet(viewsets.ModelViewSet):
         allowed, reason, limit, current = can_post(request.user)
         if not allowed:
             messages = {
-                'free_limit':         (f'You have used all {limit} free posts this month. Upgrade to keep posting.'),
+                'free_limit': (f'You have used all {limit} free posts this month. Upgrade to keep posting.'),
                 'free_renewal_limit': ('Free plan allows 1 post per month after your first month. Upgrade for more.'),
-                'monthly_limit':      (f'You have posted {current}/{limit} times this month. Upgrade to Pro for unlimited posts.'),
+                'monthly_limit': (
+                    f'You have posted {current}/{limit} times this month. Upgrade to Pro for unlimited posts.'),
             }
             return Response({
-                'error':       'Post limit reached.',
-                'detail':      messages.get(reason, 'Upgrade your plan to post more.'),
-                'current':     current,
-                'limit':       limit,
-                'plan':        getattr(request.user, 'plan', 'free'),
-                'reason':      reason,
+                'error': 'Post limit reached.',
+                'detail': messages.get(reason, 'Upgrade your plan to post more.'),
+                'current': current,
+                'limit': limit,
+                'plan': getattr(request.user, 'plan', 'free'),
+                'reason': reason,
                 'upgrade_url': '/pricing',
             }, status=403)
 
-        title       = request.data.get('title', '').strip()
-        description = request.data.get('description', '').strip()
-        art_type    = request.data.get('art_type', '')
-        price       = request.data.get('price', '0.001')
-        blockchain  = request.data.get('blockchain', 'ethereum')
-        is_nft      = str(request.data.get('is_nft',     'false')).lower() == 'true'
-        is_for_sale = str(request.data.get('is_for_sale', 'true')).lower()  == 'true'
-        files       = request.FILES.getlist('images')
+        is_gallery = getattr(request.user, 'user_type', 'artist') == 'gallery'
 
+        title = request.data.get('title', '').strip()
+        description = request.data.get('description', '').strip()
+        art_type = request.data.get('art_type', '')
+        price = request.data.get('price', '0.001')
+        blockchain = request.data.get('blockchain', 'ethereum')
+        is_nft = str(request.data.get('is_nft', 'false')).lower() == 'true'
+        is_for_sale = str(request.data.get('is_for_sale', 'true')).lower() == 'true'
+        files = request.FILES.getlist('images')
+
+        # Exhibition fields — only used when user_type == 'gallery'
+        exhibition_title = request.data.get('exhibition_title', '').strip()
+        exhibition_type = request.data.get('exhibition_type', '')
+        curator = request.data.get('curator', '').strip()
+        venue = request.data.get('venue', '').strip()
+        city = request.data.get('city', '').strip()
+        exhibition_start = request.data.get('exhibition_start') or None
+        exhibition_end = request.data.get('exhibition_end') or None
+        press_note = request.data.get('press_note', '').strip()
+        admission = request.data.get('admission', '')
+        artist_count = request.data.get('artist_count') or None
+
+        # Validation
         if not title:
             return Response({'error': 'Title is required.'}, status=400)
         if not files:
             return Response({'error': 'At least one image is required.'}, status=400)
+        if not is_gallery and not art_type:
+            return Response({'error': 'art_type is required.'}, status=400)
+        if is_gallery and not exhibition_title:
+            return Response({'error': 'exhibition_title is required for gallery posts.'}, status=400)
+        if exhibition_start and exhibition_end and exhibition_end < exhibition_start:
+            return Response({'error': 'exhibition_end must be on or after exhibition_start.'}, status=400)
 
         post = Post.objects.create(
-            user        = request.user,
-            title       = title,
-            content     = description,
-            art_type    = art_type,
-            blockchain  = blockchain,
-            is_nft      = is_nft,
-            is_for_sale = is_for_sale,
-            mint_status = 'pending',
+            user=request.user,
+            title=title,
+            content=description,
+            art_type=art_type,
+            blockchain=blockchain,
+            is_nft=is_nft,
+            is_for_sale=is_for_sale,
+            mint_status='pending',
+            # exhibition fields — null for artist posts
+            exhibition_title=exhibition_title or None,
+            exhibition_type=exhibition_type or None,
+            curator=curator or None,
+            venue=venue or None,
+            city=city or None,
+            exhibition_start=exhibition_start,
+            exhibition_end=exhibition_end,
+            press_note=press_note or None,
+            admission=admission or None,
+            artist_count=int(artist_count) if artist_count else None,
         )
         for i, f in enumerate(files):
             PostImage.objects.create(post=post, image=f, order=i)
 
-        if is_nft:
+        if is_nft and not is_gallery:
             try:
                 image_url = pin_image_to_ipfs(files[0])
                 token_uri = pin_metadata_to_ipfs(
-                    title           = title,
-                    description     = description,
-                    image_url       = image_url,
-                    artist_username = request.user.username,
-                    art_type        = art_type,
+                    title=title,
+                    description=description,
+                    image_url=image_url,
+                    artist_username=request.user.username,
+                    art_type=art_type,
                 )
-                artist_wallet           = getattr(request.user, 'wallet_address', None) or settings.PLATFORM_WALLET_ADDRESS
-                nonce                   = int(time.time())
-                voucher                 = create_lazy_voucher(
-                    token_uri     = token_uri,
-                    artist_wallet = artist_wallet,
-                    min_price_eth = float(price) if price else 0.001,
-                    nonce         = nonce,
+                artist_wallet = getattr(request.user, 'wallet_address', None) or settings.PLATFORM_WALLET_ADDRESS
+                nonce = int(time.time())
+                voucher = create_lazy_voucher(
+                    token_uri=token_uri,
+                    artist_wallet=artist_wallet,
+                    min_price_eth=float(price) if price else 0.001,
+                    nonce=nonce,
                 )
-                post.token_uri          = token_uri
-                post.voucher_signature  = voucher['signature']
-                post.voucher_nonce      = nonce
-                post.min_price_eth      = voucher['minPrice']
+                post.token_uri = token_uri
+                post.voucher_signature = voucher['signature']
+                post.voucher_nonce = nonce
+                post.min_price_eth = voucher['minPrice']
                 post.blockchain_address = settings.NFT_CONTRACT_ADDRESS
-                post.mint_status        = 'voucher_ready'
+                post.mint_status = 'voucher_ready'
                 post.save()
             except Exception as e:
                 post.mint_status = 'failed'
