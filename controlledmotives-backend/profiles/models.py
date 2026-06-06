@@ -1316,6 +1316,41 @@ class Post(models.Model):
         default='pending'
     )
 
+    exhibition_title = models.CharField(max_length=255, blank=True, null=True)
+    exhibition_type = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        choices=[
+            ('solo', 'Solo exhibition'),
+            ('group', 'Group exhibition'),
+            ('curated', 'Curated show'),
+            ('art_fair', 'Art fair'),
+            ('pop_up', 'Pop-up'),
+            ('virtual', 'Virtual / online'),
+            ('permanent', 'Permanent collection'),
+            ('auction', 'Auction / sale'),
+        ],
+    )
+    curator = models.CharField(max_length=120, blank=True, null=True)
+    venue = models.CharField(max_length=180, blank=True, null=True)
+    city = models.CharField(max_length=80, blank=True, null=True)
+    exhibition_start = models.DateField(blank=True, null=True)
+    exhibition_end = models.DateField(blank=True, null=True)
+    press_note = models.TextField(blank=True, null=True)
+    admission = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        choices=[
+            ('free', 'Free'),
+            ('ticketed', 'Ticketed'),
+            ('invitation', 'By invitation'),
+            ('members', 'Members only'),
+        ],
+    )
+    artist_count = models.PositiveIntegerField(blank=True, null=True)
+
     # Other fields...
     def __str__(self):
         return self.content[:50]
