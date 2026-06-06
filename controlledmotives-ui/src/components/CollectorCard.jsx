@@ -19,6 +19,24 @@ const CHAIN_LABELS = {
   other:    'Other',
 };
 
+const EXHIBITION_TYPE_LABELS = {
+  solo:      'Solo exhibition',
+  group:     'Group exhibition',
+  curated:   'Curated show',
+  art_fair:  'Art fair',
+  pop_up:    'Pop-up',
+  virtual:   'Virtual / online',
+  permanent: 'Permanent collection',
+  auction:   'Auction / sale',
+};
+
+const ADMISSION_LABELS = {
+  free:       'Free entry',
+  ticketed:   'Ticketed',
+  invitation: 'By invitation',
+  members:    'Members only',
+};
+
 // ── Shared artist resolution helper ─────────────────────────────────────────
 function resolveArtist(artist) {
   if (!artist) return { username: null, displayName: 'Unknown Artist' };
@@ -32,8 +50,19 @@ function resolveArtist(artist) {
     return { username, displayName };
   }
 
-  // Plain string (legacy / flat serializer)
   return { username: artist, displayName: artist };
+}
+
+// ── Date range formatter ─────────────────────────────────────────────────────
+function formatDateRange(start, end) {
+  if (!start && !end) return null;
+  const fmt = (d) =>
+    new Date(d).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'short', year: 'numeric',
+    });
+  if (start && end) return `${fmt(start)} — ${fmt(end)}`;
+  if (start) return `From ${fmt(start)}`;
+  return `Until ${fmt(end)}`;
 }
 
 function ArtPlaceholder() {
@@ -49,12 +78,25 @@ function ArtPlaceholder() {
   );
 }
 
+/* ── Exhibition badge ────────────────────────────────────────────── */
+function ExhibitionBadge({ type }) {
+  if (!type) return null;
+  return (
+    <div className="cc__exhibition-badge">
+      {EXHIBITION_TYPE_LABELS[type] || type}
+    </div>
+  );
+}
+
 /* ── Modal ──────────────────────────────────────────────────────── */
 function Modal({ artwork, allImages, onClose }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [purchased, setPurchased] = useState(false);
   const navigate = useNavigate();
+
+  // ── detect gallery post ──
+  const isExhibition = !!artwork.exhibition_title;
 
   useEffect(() => {
     const scrollY = window.scrollY;
@@ -83,6 +125,10 @@ function Modal({ artwork, allImages, onClose }) {
     description, curator_note,
     edition_total, edition_number, mint_date,
     voucher_signature, mint_status,
+    // exhibition fields
+    exhibition_title, exhibition_type, curator,
+    venue, city, exhibition_start, exhibition_end,
+    press_note, admission, artist_count,
   } = artwork;
 
   const artType = art_type
@@ -122,6 +168,12 @@ function Modal({ artwork, allImages, onClose }) {
   const formattedDate = mint_date
     ? new Date(mint_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
     : null;
+
+  const dateRange    = formatDateRange(exhibition_start, exhibition_end);
+  const venueDisplay = [venue, city].filter(Boolean).join(', ');
+  const priceLabel   = isExhibition
+    ? admission === 'free' ? 'Free entry' : ADMISSION_LABELS[admission] || 'Ticketed'
+    : isSold ? 'Sold for' : 'Asking price';
 
   const prev = () => { setActiveIdx(i => (i - 1 + allImages.length) % allImages.length); setImgLoaded(false); };
   const next = () => { setActiveIdx(i => (i + 1) % allImages.length); setImgLoaded(false); };
@@ -177,22 +229,77 @@ function Modal({ artwork, allImages, onClose }) {
         {/* Right — details */}
         <div className="cc-modal__right">
           <div className="cc-modal__right-inner">
-            {artType && <p className="cc-modal__eyebrow">{artType}</p>}
-            <h2 className="cc-modal__title">{title || 'Untitled'}</h2>
 
-            {artistName && (
-              <p
-                className="cc-modal__artist"
-                onClick={() => { onClose(); if (artistUsername) navigate(`/profile/${artistUsername}`); }}
-                style={{ cursor: artistUsername ? 'pointer' : 'default' }}
-              >
-                {artistName}
-              </p>
+            {/* ── Eyebrow ── */}
+            {isExhibition ? (
+              <div className="cc-modal__eyebrow-row">
+                {exhibition_type && (
+                  <span className="cc-modal__eyebrow cc-modal__eyebrow--exhibition">
+                    {EXHIBITION_TYPE_LABELS[exhibition_type] || exhibition_type}
+                  </span>
+                )}
+                {venueDisplay && (
+                  <span className="cc-modal__eyebrow cc-modal__eyebrow--venue">
+                    {venueDisplay}
+                  </span>
+                )}
+              </div>
+            ) : (
+              artType && <p className="cc-modal__eyebrow">{artType}</p>
+            )}
+
+            {/* ── Title ── */}
+            <h2 className="cc-modal__title">
+              {isExhibition ? (exhibition_title || title) : (title || 'Untitled')}
+            </h2>
+
+            {/* ── Subtitle for exhibitions — work title ── */}
+            {isExhibition && title && title !== exhibition_title && (
+              <p className="cc-modal__subtitle">{title}</p>
+            )}
+
+            {/* ── Byline ── */}
+            {isExhibition ? (
+              curator && (
+                <p className="cc-modal__artist">
+                  Curated by {curator}
+                </p>
+              )
+            ) : (
+              artistName && (
+                <p
+                  className="cc-modal__artist"
+                  onClick={() => { onClose(); if (artistUsername) navigate(`/profile/${artistUsername}`); }}
+                  style={{ cursor: artistUsername ? 'pointer' : 'default' }}
+                >
+                  {artistName}
+                </p>
+              )
             )}
 
             <div className="cc-modal__divider" />
 
-            {curator_note && (
+            {/* ── Date range (exhibitions) ── */}
+            {isExhibition && dateRange && (
+              <div className="cc-modal__date-range">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.5 }}>
+                  <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/>
+                </svg>
+                {dateRange}
+              </div>
+            )}
+
+            {/* ── Press note (exhibitions) ── */}
+            {isExhibition && press_note && (
+              <div className="cc-modal__curator">
+                <p className="cc-modal__curator-label">Press note</p>
+                <p className="cc-modal__curator-text">{press_note}</p>
+              </div>
+            )}
+
+            {/* ── Curator note / description (artworks) ── */}
+            {!isExhibition && curator_note && (
               <div className="cc-modal__curator">
                 <p className="cc-modal__curator-label">Curator's note</p>
                 <p className="cc-modal__curator-text">"{curator_note}"</p>
@@ -201,67 +308,125 @@ function Modal({ artwork, allImages, onClose }) {
 
             {description && <p className="cc-modal__description">{description}</p>}
 
+            {/* ── Meta grid ── */}
             <div className="cc-modal__meta-grid">
-              {artType && (
-                <div className="cc-modal__meta-item">
-                  <span className="cc-modal__meta-label">Medium</span>
-                  <span className="cc-modal__meta-value">{artType}</span>
-                </div>
-              )}
-              {editionLabel && (
-                <div className="cc-modal__meta-item">
-                  <span className="cc-modal__meta-label">Edition</span>
-                  <span className="cc-modal__meta-value">{editionLabel}</span>
-                </div>
-              )}
-              {is_nft && blockchain && (
-                <div className="cc-modal__meta-item">
-                  <span className="cc-modal__meta-label">Blockchain</span>
-                  <span className="cc-modal__meta-value" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ width: 8, height: 8, borderRadius: '50%', background: chainColor, display: 'inline-block' }} />
-                    {chainLabel}
-                    {shortToken && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{shortToken}</span>}
-                  </span>
-                </div>
-              )}
-              {formattedDate && (
-                <div className="cc-modal__meta-item">
-                  <span className="cc-modal__meta-label">Posted</span>
-                  <span className="cc-modal__meta-value">{formattedDate}</span>
-                </div>
-              )}
-              <div className="cc-modal__meta-item">
-                <span className="cc-modal__meta-label">Availability</span>
-                <span className={`cc-modal__avail cc-modal__avail--${availStatus}`}>{availLabel}</span>
-              </div>
-              {price && (
-                <div className="cc-modal__meta-item">
-                  <span className="cc-modal__meta-label">{isSold ? 'Sold for' : 'Asking price'}</span>
-                  <span className={`cc-modal__price ${isSold ? 'cc-modal__price--sold' : ''}`}>
-                    ${parseFloat(price).toLocaleString()}
-                  </span>
-                </div>
+              {isExhibition ? (
+                <>
+                  {venueDisplay && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Venue</span>
+                      <span className="cc-modal__meta-value">{venueDisplay}</span>
+                    </div>
+                  )}
+                  {artist_count && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Artists</span>
+                      <span className="cc-modal__meta-value">{artist_count}</span>
+                    </div>
+                  )}
+                  {admission && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Admission</span>
+                      <span className="cc-modal__meta-value">
+                        {ADMISSION_LABELS[admission] || admission}
+                      </span>
+                    </div>
+                  )}
+                  {price && admission !== 'free' && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Ticket price</span>
+                      <span className="cc-modal__price">
+                        ${parseFloat(price).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {artType && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Medium</span>
+                      <span className="cc-modal__meta-value">{artType}</span>
+                    </div>
+                  )}
+                  {editionLabel && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Edition</span>
+                      <span className="cc-modal__meta-value">{editionLabel}</span>
+                    </div>
+                  )}
+                  {is_nft && blockchain && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Blockchain</span>
+                      <span className="cc-modal__meta-value" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: chainColor, display: 'inline-block' }} />
+                        {chainLabel}
+                        {shortToken && <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>{shortToken}</span>}
+                      </span>
+                    </div>
+                  )}
+                  {formattedDate && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Posted</span>
+                      <span className="cc-modal__meta-value">{formattedDate}</span>
+                    </div>
+                  )}
+                  <div className="cc-modal__meta-item">
+                    <span className="cc-modal__meta-label">Availability</span>
+                    <span className={`cc-modal__avail cc-modal__avail--${availStatus}`}>{availLabel}</span>
+                  </div>
+                  {price && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">{isSold ? 'Sold for' : 'Asking price'}</span>
+                      <span className={`cc-modal__price ${isSold ? 'cc-modal__price--sold' : ''}`}>
+                        ${parseFloat(price).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
-            {/* ── Acquire section ───────────────────────────── */}
+            {/* ── Acquire / ticket section ── */}
             <div className="cc-modal__acquire">
               <div onClick={e => e.stopPropagation()}>
-                {canBuy && (
-                  <BuyArtwork
-                    post={artwork}
-                    onSuccess={() => setPurchased(true)}
-                  />
-                )}
-                {isSold && (
-                  <button className="cc__cta cc__cta--disabled" disabled>
-                    No longer available
-                  </button>
-                )}
-                {!isSold && !is_for_sale && (
-                  <button className="cc__cta cc__cta--disabled" disabled>
-                    Not for sale
-                  </button>
+                {isExhibition ? (
+                  /* ── Buy ticket placeholder — wire up later ── */
+                  admission !== 'free' && price && is_for_sale ? (
+                    <button
+                      className="cc__cta cc__cta--ticket"
+                      onClick={() => {/* TODO: getMoonPayUrl with ticket context */}}
+                    >
+                      Get tickets · ${parseFloat(price).toLocaleString()}
+                    </button>
+                  ) : admission === 'free' ? (
+                    <button className="cc__cta cc__cta--disabled" disabled>
+                      Free entry
+                    </button>
+                  ) : (
+                    <button className="cc__cta cc__cta--disabled" disabled>
+                      By {ADMISSION_LABELS[admission]?.toLowerCase() || 'invitation'}
+                    </button>
+                  )
+                ) : (
+                  <>
+                    {canBuy && (
+                      <BuyArtwork
+                        post={artwork}
+                        onSuccess={() => setPurchased(true)}
+                      />
+                    )}
+                    {isSold && (
+                      <button className="cc__cta cc__cta--disabled" disabled>
+                        No longer available
+                      </button>
+                    )}
+                    {!isSold && !is_for_sale && (
+                      <button className="cc__cta cc__cta--disabled" disabled>
+                        Not for sale
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -293,7 +458,14 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     mint_date, is_for_sale, art_type, category,
     description, curator_note, edition_total, edition_number,
     images, voucher_signature, mint_status,
+    // exhibition fields
+    exhibition_title, exhibition_type, curator,
+    venue, city, exhibition_start, exhibition_end,
+    press_note, admission, artist_count,
   } = artwork;
+
+  // ── detect gallery post ──
+  const isExhibition = !!exhibition_title;
 
   const allImages = (() => {
     if (Array.isArray(images) && images.length > 0) {
@@ -306,8 +478,8 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     return [];
   })();
 
-  const hasMultiple = allImages.length > 1;
-  const currentImg  = allImages[slideIdx] ?? null;
+  const hasMultiple  = allImages.length > 1;
+  const currentImg   = allImages[slideIdx] ?? null;
 
   const prev = (e) => {
     e.stopPropagation();
@@ -348,6 +520,9 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
     : remainingCount !== null && remainingCount <= 2 ? 'scarce'
     : isForSale ? 'available' : 'inquiry';
 
+  const dateRange    = formatDateRange(exhibition_start, exhibition_end);
+  const venueDisplay = [venue, city].filter(Boolean).join(', ');
+
   const goToArtist = (e) => {
     e.stopPropagation();
     if (artistUsername) navigate(`/profile/${artistUsername}`);
@@ -372,7 +547,7 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
       )}
 
       <div
-        className={`cc ${flipped ? 'is-flipped' : ''}`}
+        className={`cc ${flipped ? 'is-flipped' : ''} ${isExhibition ? 'cc--exhibition' : ''}`}
         style={{ animationDelay: `${index * 0.06}s`, cursor: 'pointer' }}
         onClick={handleCardClick}
       >
@@ -418,9 +593,14 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
             <div className="cc__counter">{allImages.length} images</div>
           )}
 
-          {editionLabel && <div className="cc__edition-chip">{editionLabel}</div>}
+          {/* Exhibition badge — replaces edition chip for gallery posts */}
+          {isExhibition
+            ? <ExhibitionBadge type={exhibition_type} />
+            : editionLabel && <div className="cc__edition-chip">{editionLabel}</div>
+          }
 
-          {is_nft && blockchain && (
+          {/* Chain pill — artists only */}
+          {!isExhibition && is_nft && blockchain && (
             <div className="cc__chain-pill">
               <span className="cc__chain-dot" style={{ background: chainColor }} />
               <span className="cc__chain-name">{chainLabel}</span>
@@ -430,71 +610,142 @@ export default function CollectorCard({ artwork, index = 0, expandable = false }
 
           {/* ── Resting state ── */}
           <div className="cc__resting">
-            {artType && (
-              <div className="cc__eyebrow">
-                {artType}{is_nft && blockchain ? ` · ${chainLabel}` : ''}
-              </div>
+            {isExhibition ? (
+              <>
+                <div className="cc__eyebrow">
+                  {EXHIBITION_TYPE_LABELS[exhibition_type] || 'Exhibition'}
+                  {venueDisplay ? ` · ${venueDisplay}` : ''}
+                </div>
+                <h2 className="cc__title">{exhibition_title || title || 'Untitled'}</h2>
+                {dateRange && <p className="cc__date-range">{dateRange}</p>}
+                {curator && (
+                  <p className="cc__artist">Curated by {curator}</p>
+                )}
+              </>
+            ) : (
+              <>
+                {artType && (
+                  <div className="cc__eyebrow">
+                    {artType}{is_nft && blockchain ? ` · ${chainLabel}` : ''}
+                  </div>
+                )}
+                <h2 className="cc__title">{title || 'Untitled'}</h2>
+                <p
+                  className="cc__artist"
+                  onClick={goToArtist}
+                  style={{ cursor: artistUsername ? 'pointer' : 'default' }}
+                >
+                  {artistName}
+                </p>
+              </>
             )}
-            <h2 className="cc__title">{title || 'Untitled'}</h2>
-            <p
-              className="cc__artist"
-              onClick={goToArtist}
-              style={{ cursor: artistUsername ? 'pointer' : 'default' }}
-            >
-              {artistName}
-            </p>
           </div>
 
           {/* ── Flipped / reveal state ── */}
           {!expandable && (
             <div className="cc__reveal">
               <div className="cc__reveal-top">
-                {curator_note && (
+                {isExhibition ? (
                   <>
-                    <div className="cc__curator-label">Curator's note</div>
-                    <p className="cc__curator-note">"{curator_note}"</p>
+                    {press_note && <p className="cc__story">{press_note}</p>}
+                    {dateRange && (
+                      <p className="cc__story" style={{ opacity: 0.6, fontSize: '0.75rem' }}>
+                        {dateRange}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {curator_note && (
+                      <>
+                        <div className="cc__curator-label">Curator's note</div>
+                        <p className="cc__curator-note">"{curator_note}"</p>
+                      </>
+                    )}
+                    {description && <p className="cc__story">{description}</p>}
                   </>
                 )}
-                {description && <p className="cc__story">{description}</p>}
               </div>
 
               <div className="cc__reveal-bottom">
                 <div className="cc__divider" />
-                <div className="cc__meta-row">
-                  <div>
-                    <div className="cc__meta-label">Availability</div>
-                    <div className={`cc__avail cc__avail--${availStatus}`}>
-                      {{ sold: 'Sold', scarce: `${remainingCount} remaining`, available: 'Available', inquiry: 'By inquiry' }[availStatus]}
-                    </div>
-                  </div>
-                  {price && (
-                    <div className="cc__price-wrap">
-                      <div className="cc__meta-label">{isSold ? 'Sold for' : 'Asking price'}</div>
-                      <div className={`cc__price ${isSold ? 'cc__price--sold' : ''}`}>
-                        ${parseFloat(price).toLocaleString()}
-                      </div>
-                      {editionLabel && <div className="cc__price-sub">{editionLabel}</div>}
-                    </div>
-                  )}
-                </div>
 
-                {/* ── Acquire button (card flipped state) ── */}
+                {isExhibition ? (
+                  /* ── Exhibition reveal bottom ── */
+                  <div className="cc__meta-row">
+                    <div>
+                      <div className="cc__meta-label">Admission</div>
+                      <div className="cc__avail cc__avail--available">
+                        {ADMISSION_LABELS[admission] || 'See details'}
+                      </div>
+                    </div>
+                    {price && admission !== 'free' && (
+                      <div className="cc__price-wrap">
+                        <div className="cc__meta-label">Tickets</div>
+                        <div className="cc__price">
+                          ${parseFloat(price).toLocaleString()}
+                        </div>
+                        {artist_count && (
+                          <div className="cc__price-sub">{artist_count} artists</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* ── Artwork reveal bottom ── */
+                  <div className="cc__meta-row">
+                    <div>
+                      <div className="cc__meta-label">Availability</div>
+                      <div className={`cc__avail cc__avail--${availStatus}`}>
+                        {{ sold: 'Sold', scarce: `${remainingCount} remaining`, available: 'Available', inquiry: 'By inquiry' }[availStatus]}
+                      </div>
+                    </div>
+                    {price && (
+                      <div className="cc__price-wrap">
+                        <div className="cc__meta-label">{isSold ? 'Sold for' : 'Asking price'}</div>
+                        <div className={`cc__price ${isSold ? 'cc__price--sold' : ''}`}>
+                          ${parseFloat(price).toLocaleString()}
+                        </div>
+                        {editionLabel && <div className="cc__price-sub">{editionLabel}</div>}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* ── CTA ── */}
                 <div onClick={e => e.stopPropagation()}>
-                  {canBuy && (
-                    <BuyArtwork
-                      post={artwork}
-                      onSuccess={() => setPurchased(true)}
-                    />
-                  )}
-                  {isSold && (
-                    <button className="cc__cta cc__cta--disabled" disabled>
-                      No longer available
-                    </button>
-                  )}
-                  {!isSold && !is_for_sale && (
-                    <button className="cc__cta cc__cta--disabled" disabled>
-                      Not for sale
-                    </button>
+                  {isExhibition ? (
+                    admission !== 'free' && price && is_for_sale ? (
+                      <button
+                        className="cc__cta cc__cta--ticket"
+                        onClick={() => {/* TODO: ticket flow */}}
+                      >
+                        Get tickets
+                      </button>
+                    ) : (
+                      <button className="cc__cta cc__cta--disabled" disabled>
+                        {admission === 'free' ? 'Free entry' : ADMISSION_LABELS[admission] || 'See details'}
+                      </button>
+                    )
+                  ) : (
+                    <>
+                      {canBuy && (
+                        <BuyArtwork
+                          post={artwork}
+                          onSuccess={() => setPurchased(true)}
+                        />
+                      )}
+                      {isSold && (
+                        <button className="cc__cta cc__cta--disabled" disabled>
+                          No longer available
+                        </button>
+                      )}
+                      {!isSold && !is_for_sale && (
+                        <button className="cc__cta cc__cta--disabled" disabled>
+                          Not for sale
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
 

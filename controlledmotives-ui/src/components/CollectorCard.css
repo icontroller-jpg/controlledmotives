@@ -479,6 +479,81 @@
   transition: background 0.2s ease, transform 0.2s ease;
 }
 
+
+
+/* exhibition badge — replaces edition chip */
+.cc__exhibition-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 3px 8px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 0.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.85);
+  text-transform: uppercase;
+}
+
+/* date range line in resting state */
+.cc__date-range {
+  font-size: 0.7rem;
+  opacity: 0.55;
+  margin-top: 2px;
+  letter-spacing: 0.02em;
+}
+
+/* ticket CTA */
+.cc__cta--ticket {
+  background: rgba(255, 255, 255, 0.1);
+  border: 0.5px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.cc__cta--ticket:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* modal eyebrow row for exhibitions */
+.cc-modal__eyebrow-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.cc-modal__eyebrow--exhibition {
+  background: rgba(120, 100, 220, 0.15);
+  color: #a99ef5;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.cc-modal__eyebrow--venue {
+  opacity: 0.5;
+  font-size: 11px;
+  padding: 2px 0;
+}
+
+/* modal date range */
+.cc-modal__date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.6;
+  margin-bottom: 14px;
+}
+
+/* modal subtitle (work title under exhibition title) */
+.cc-modal__subtitle {
+  font-size: 13px;
+  opacity: 0.55;
+  margin-top: -6px;
+  margin-bottom: 8px;
+}
+
+
 .cc-modal__arrow:hover {
   background: white;
   transform: translateY(-50%) scale(1.05);
