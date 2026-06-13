@@ -190,6 +190,11 @@ def google_auth(request):
             first_name = name.split(" ")[0] if name else "",
             last_name  = " ".join(name.split(" ")[1:]) if name else "",
             user_type  = user_type if user_type in VALID_USER_TYPES else 'artist',
+            website=models.CharField(max_length=255, blank=True, null=True),
+            wallet_address="",
+            city="",
+            gallery_name="",
+            previous_username="",
         )
         try:
             send_welcome_email(user)
