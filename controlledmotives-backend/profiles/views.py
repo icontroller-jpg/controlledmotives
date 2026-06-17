@@ -185,12 +185,13 @@ def google_auth(request):
             username = f"{base_username}{counter}"
             counter += 1
         user = CustomUser.objects.create_user(
-            username   = username,
-            email      = email,
-            first_name = name.split(" ")[0] if name else "",
-            last_name  = " ".join(name.split(" ")[1:]) if name else "",
-            user_type  = user_type if user_type in VALID_USER_TYPES else 'artist',
-            website=models.CharField(max_length=255, blank=True, null=True),
+            username=username,
+            email=email,
+            first_name=name.split(" ")[0] if name else "",
+            last_name=" ".join(name.split(" ")[1:]) if name else "",
+            user_type=user_type if user_type in VALID_USER_TYPES else "artist",
+
+            website="",
             wallet_address="",
             city="",
             gallery_name="",
