@@ -162,10 +162,10 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
       onClick={onClose}
       role="presentation"
       style={{
-        position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.45)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        paddingTop: 24,
-        zIndex: 50,
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)',
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-end',
+        paddingTop: 88, paddingRight: 24,
+        zIndex: 1000,
       }}
     >
       <div
@@ -176,8 +176,8 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
         aria-label="Suggested for you"
         style={{
           background: 'var(--bg-primary, #fff)',
-          width: '92%',
-          maxHeight: '85%',
+          width: 'min(380px, 90vw)',
+          maxHeight: '80vh',
           borderRadius: 12,
           display: 'flex',
           flexDirection: 'column',
@@ -257,7 +257,7 @@ function RightSidebar() {
   const previewSuggestions = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
 
   return (
-    <aside className="rightsidebar" style={{ position: 'relative', overflow: 'hidden' }}>
+    <aside className="rightsidebar">
       <div className="rs-profile">
         <div className="rs-avatar" style={{
           background: me?.avatar ? 'transparent' : getAvatarColor(me?.username),
