@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import StoriesBar from '../components/StoriesBar';
@@ -156,7 +157,7 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="suggestions-modal-overlay"
       onClick={onClose}
@@ -194,7 +195,8 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
