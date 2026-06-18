@@ -19,8 +19,10 @@ import CollectorProfile from './pages/CollectorProfile';
 import ViewCollectorProfile from './pages/ViewCollectorProfile';
 import Search from './pages/Search';
 import Terms from './components/Terms';
-import Help from './components/Privacy';
+import Help from './components/Help';
 import About from './components/About';
+import Privacy from './components/Privacy';
+
 import SplashScreen from './components/SplashScreen';
 import './index.css';
 import AuthCallback from "./components/AuthCallback";
