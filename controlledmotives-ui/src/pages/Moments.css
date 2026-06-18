@@ -136,21 +136,10 @@
   color: rgba(255,255,255,0.5);
 }
 
-/* ─── Actions — outside the frame, to the right ─────── */
-/*
-  Instagram puts the action rail to the RIGHT of the video frame,
-  not overlaid on top of it. We achieve this with absolute positioning
-  relative to moments-shell, offset from the frame edge.
-  Since we can't easily do that across component boundaries,
-  we keep them inside .reel but push them outside the visible frame
-  by making .moments-frame overflow: visible for the actions only.
-
-  Simpler approach: keep actions inside reel, right-aligned,
-  but give them a translucent pill background so they read on any video.
-*/
+/* ─── Actions — overlaid on the video, bottom-right ─── */
 .reel__actions {
   position: absolute;
-  right: -72px;          /* sits outside the frame to the right */
+  right: 12px;
   bottom: 80px;
   display: flex;
   flex-direction: column;
@@ -159,18 +148,6 @@
   align-items: center;
 }
 
-/* Allow actions to overflow the clipped frame */
-.moments-frame {
-  overflow: visible;
-}
-.moments {
-  overflow-x: visible;
-}
-.reel {
-  overflow: visible;
-}
-
-/* But keep the video clipped — wrap video + overlay in a clip container */
 .reel__clip {
   position: absolute;
   inset: 0;
@@ -278,7 +255,6 @@
     height: 100svh;
   }
 
-  /* On mobile, actions go back inside the video */
   .reel__actions {
     right: 12px;
     bottom: 90px;
