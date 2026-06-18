@@ -112,10 +112,10 @@ export default function App() {
           {/* ── Fully public — no navbar, no auth ── */}
           <Route path="/login"  element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
-          <Route path="/about" element={<PublicOnly><About /></PublicOnly>} />
-          <Route path="/help" element={<PublicOnly><Help /></PublicOnly>} />
-          <Route path="/privacy" element={<PublicOnly><Privacy /></PublicOnly>} />
-          <Route path="/terms" element={<PublicOnly><Terms /></PublicOnly>} />
+          <Route path="/about" element={<About />} />
+          <Route path="/help" element={<Help />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/complete-profile" element={<CompleteProfile />} />
 
