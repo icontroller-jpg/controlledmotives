@@ -18,6 +18,9 @@ import PricingPage from './pages/PricingPage';
 import CollectorProfile from './pages/CollectorProfile';
 import ViewCollectorProfile from './pages/ViewCollectorProfile';
 import Search from './pages/Search';
+import Terms from './components/Terms';
+import Help from './components/Privacy';
+import About from './components/About';
 import SplashScreen from './components/SplashScreen';
 import './index.css';
 import AuthCallback from "./components/AuthCallback";
@@ -107,6 +110,10 @@ export default function App() {
           {/* ── Fully public — no navbar, no auth ── */}
           <Route path="/login"  element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+          <Route path="/about" element={<PublicOnly><About /></PublicOnly>} />
+          <Route path="/help" element={<PublicOnly><Help /></PublicOnly>} />
+          <Route path="/privacy" element={<PublicOnly><Privacy /></PublicOnly>} />
+          <Route path="/terms" element={<PublicOnly><Terms /></PublicOnly>} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/complete-profile" element={<CompleteProfile />} />
 

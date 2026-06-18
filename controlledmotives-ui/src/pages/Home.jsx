@@ -273,8 +273,12 @@ function RightSidebar() {
         ))}
       </div>
 
-      <p className="rs-footer">About · Help · Privacy · Terms<br />© 2026 Controlled Motives</p>
-
+        <p className="rs-footer">
+          <a href="/about">About</a> · <a href="/help">Help</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+          <br />
+          © 2026 Controlled Motives
+        </p>
+        
       {showAllOpen && (
         <SuggestionsModal
           suggestions={suggestions}

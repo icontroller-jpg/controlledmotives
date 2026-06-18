@@ -72,7 +72,7 @@ export default function Footer() {
       {/* ── Desktop: minimal strip ─────────────────────────────── */}
       <div className="footer__inner">
         <div className="footer__brand">
-          <span className="footer__logo-cm">CM</span>
+          <span className="footer__logo-cm">controlled.motives</span>
           <p className="footer__tagline">A curated platform for independent artists.</p>
         </div>
 
