@@ -100,11 +100,139 @@ function LeftNav() {
   );
 }
 
+// How many suggestions show in the sidebar before "see all" is needed.
+const SIDEBAR_PREVIEW_COUNT = 5;
+
+function getInitials(u) {
+  return (u || '??').slice(0, 2).toUpperCase();
+}
+
+function getAvatarColor(u) {
+  const colors = ['#F5D6E8', '#D6F5EE', '#E8D6F5', '#F5EED6', '#D6E8F5'];
+  return colors[(u?.charCodeAt(0) ?? 0) % colors.length];
+}
+
+// Single suggested-user row, shared between the sidebar list and the
+// "see all" modal so they always stay visually in sync.
+function SuggestionRow({ user, isFollowing, onFollow }) {
+  return (
+    <div className="rs-suggest">
+      <div
+        className="rs-suggest-av"
+        style={{
+          background: user.profile_image_url ? 'transparent' : getAvatarColor(user.username),
+          overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}
+      >
+        {user.profile_image_url
+          ? <img src={user.profile_image_url} alt={user.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+          : getInitials(user.username)}
+      </div>
+      <div className="rs-suggest-info">
+        <Link to={`/profile/${user.username}`} className="rs-suggest-name">{user.username}</Link>
+        <span className="rs-suggest-sub">{isFollowing ? 'following' : 'suggested for you'}</span>
+      </div>
+      <button
+        className={`follow-btn${isFollowing ? ' follow-btn--following' : ''}`}
+        onClick={() => onFollow(user)}
+      >
+        {isFollowing ? 'following' : 'follow'}
+      </button>
+    </div>
+  );
+}
+
+// Overlay modal showing the full suggestions list, opened by "see all".
+function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="suggestions-modal-overlay"
+      onClick={onClose}
+      role="presentation"
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        zIndex: 1000,
+      }}
+    >
+      <div
+        className="suggestions-modal"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Suggested for you"
+        style={{
+          background: 'var(--bg-primary, #fff)',
+          width: 'min(420px, 90vw)',
+          maxHeight: '80vh',
+          borderRadius: 12,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          boxShadow: '0 10px 40px rgba(0,0,0,0.25)',
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            padding: '14px 16px',
+            textAlign: 'center',
+            fontWeight: 600,
+            borderBottom: '1px solid var(--border-color, #eee)',
+          }}
+        >
+          Suggested for you
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            style={{
+              position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
+              background: 'none', border: 'none', fontSize: 22, lineHeight: 1,
+              cursor: 'pointer', color: 'var(--text-secondary, #888)',
+            }}
+          >
+            &times;
+          </button>
+        </div>
+
+        <div style={{ overflowY: 'auto', padding: '4px 16px 12px' }}>
+          {suggestions.length === 0 && (
+            <p style={{ textAlign: 'center', color: 'var(--text-secondary, #888)', padding: '2rem 0' }}>
+              No suggestions right now.
+            </p>
+          )}
+          {suggestions.map(u => (
+            <SuggestionRow
+              key={u.id}
+              user={u}
+              isFollowing={!!followed[u.id]}
+              onFollow={onFollow}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RightSidebar() {
   const [suggestions, setSuggestions] = useState([]);
   const [followed,    setFollowed]    = useState({});
   const [me,          setMe]          = useState(null);
   const [loading,     setLoading]     = useState(true);
+  const [showAllOpen, setShowAllOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([api.getMyProfile(), api.getSuggestedUsers()])
@@ -125,17 +253,13 @@ function RightSidebar() {
     catch { setFollowed(f => ({ ...f, [user.id]: !f[user.id] })); }
   };
 
-  const getInitials = (u) => (u || '??').slice(0, 2).toUpperCase();
-  const getColor = (u) => {
-    const colors = ['#F5D6E8','#D6F5EE','#E8D6F5','#F5EED6','#D6E8F5'];
-    return colors[(u?.charCodeAt(0) ?? 0) % colors.length];
-  };
+  const previewSuggestions = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
 
   return (
     <aside className="rightsidebar">
       <div className="rs-profile">
         <div className="rs-avatar" style={{
-          background: me?.avatar ? 'transparent' : getColor(me?.username),
+          background: me?.avatar ? 'transparent' : getAvatarColor(me?.username),
           overflow: 'hidden', display: 'flex', alignItems: 'center',
           justifyContent: 'center', fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)',
         }}>
@@ -154,7 +278,11 @@ function RightSidebar() {
       <div className="rs-section">
         <div className="rs-section-head">
           <span className="rs-section-title">suggested for you</span>
-          <button className="rs-section-action">see all</button>
+          {!loading && suggestions.length > 0 && (
+            <button className="rs-section-action" onClick={() => setShowAllOpen(true)}>
+              see all
+            </button>
+          )}
         </div>
         {loading && Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="rs-suggest" style={{ opacity: 0.4 }}>
@@ -162,31 +290,26 @@ function RightSidebar() {
             <div className="rs-suggest-info"><span className="rs-suggest-name">loading…</span></div>
           </div>
         ))}
-        {!loading && suggestions.map(u => (
-          <div className="rs-suggest" key={u.id}>
-            <div className="rs-suggest-av" style={{
-              background: u.profile_image_url ? 'transparent' : getColor(u.username),
-              overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              {u.profile_image_url
-                ? <img src={u.profile_image_url} alt={u.username} style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
-                : getInitials(u.username)}
-            </div>
-            <div className="rs-suggest-info">
-              <Link to={`/profile/${u.username}`} className="rs-suggest-name">{u.username}</Link>
-              <span className="rs-suggest-sub">{followed[u.id] ? 'following' : 'suggested for you'}</span>
-            </div>
-            <button
-              className={`follow-btn${followed[u.id] ? ' follow-btn--following' : ''}`}
-              onClick={() => handleFollow(u)}
-            >
-              {followed[u.id] ? 'following' : 'follow'}
-            </button>
-          </div>
+        {!loading && previewSuggestions.map(u => (
+          <SuggestionRow
+            key={u.id}
+            user={u}
+            isFollowing={!!followed[u.id]}
+            onFollow={handleFollow}
+          />
         ))}
       </div>
 
       <p className="rs-footer">About · Help · Privacy · Terms<br />© 2026 Controlled Motives</p>
+
+      {showAllOpen && (
+        <SuggestionsModal
+          suggestions={suggestions}
+          followed={followed}
+          onFollow={handleFollow}
+          onClose={() => setShowAllOpen(false)}
+        />
+      )}
     </aside>
   );
 }
