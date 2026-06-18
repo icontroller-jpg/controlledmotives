@@ -161,12 +161,6 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
       className="suggestions-modal-overlay"
       onClick={onClose}
       role="presentation"
-      style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-end',
-        paddingTop: 88, paddingRight: 24,
-        zIndex: 1000,
-      }}
     >
       <div
         className="suggestions-modal"
@@ -174,45 +168,21 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
         role="dialog"
         aria-modal="true"
         aria-label="Suggested for you"
-        style={{
-          background: 'var(--bg-primary, #fff)',
-          width: 'min(380px, 90vw)',
-          maxHeight: '80vh',
-          borderRadius: 12,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          boxShadow: '0 10px 40px rgba(0,0,0,0.3)',
-        }}
       >
-        <div
-          style={{
-            position: 'relative',
-            padding: '14px 16px',
-            textAlign: 'center',
-            fontWeight: 600,
-            borderBottom: '1px solid var(--border-color, #eee)',
-          }}
-        >
+        <div className="suggestions-modal-header">
           Suggested for you
           <button
+            className="suggestions-modal-close"
             onClick={onClose}
             aria-label="Close"
-            style={{
-              position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
-              background: 'none', border: 'none', fontSize: 22, lineHeight: 1,
-              cursor: 'pointer', color: 'var(--text-secondary, #888)',
-            }}
           >
             &times;
           </button>
         </div>
 
-        <div style={{ overflowY: 'auto', padding: '4px 16px 12px' }}>
+        <div className="suggestions-modal-list">
           {suggestions.length === 0 && (
-            <p style={{ textAlign: 'center', color: 'var(--text-secondary, #888)', padding: '2rem 0' }}>
-              No suggestions right now.
-            </p>
+            <p className="suggestions-modal-empty">No suggestions right now.</p>
           )}
           {suggestions.map(u => (
             <SuggestionRow
