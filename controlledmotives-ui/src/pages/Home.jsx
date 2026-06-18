@@ -257,7 +257,7 @@ function RightSidebar() {
   const previewSuggestions = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
 
   return (
-    <aside className="rightsidebar" style={{ position: 'relative' }}>
+    <aside className="rightsidebar" style={{ position: 'relative', overflow: 'hidden' }}>
       <div className="rs-profile">
         <div className="rs-avatar" style={{
           background: me?.avatar ? 'transparent' : getAvatarColor(me?.username),
