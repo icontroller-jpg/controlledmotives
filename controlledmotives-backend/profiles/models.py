@@ -1557,3 +1557,102 @@ class SavedArtwork(models.Model):
 
     def __str__(self):
         return f"{self.user.username} saved {self.artwork_id}"
+
+
+import uuid
+from django.db import transaction
+
+
+class FiatWallet(models.Model):
+    """
+    Mirrors BlockchainWallet, but for the user's spendable USD balance.
+    Kept separate from CustomUser so balance writes don't lock the user row
+    (auth/session reads happen constantly; balance writes should be isolated).
+    """
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='fiat_wallet')
+    balance_usd = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - ${self.balance_usd}"
+
+    @classmethod
+    def credit(cls, user, amount):
+        """
+        Atomically adds `amount` to the user's balance. Uses select_for_update
+        so two concurrent webhook deliveries for the same user can't race.
+        Returns the new balance.
+        """
+        with transaction.atomic():
+            wallet, _ = cls.objects.select_for_update().get_or_create(user=user)
+            wallet.balance_usd = wallet.balance_usd + amount
+            wallet.save(update_fields=['balance_usd', 'updated_at'])
+            return wallet.balance_usd
+
+
+class Deposit(models.Model):
+    """
+    One row per deposit attempt, for both Binance Pay and Paynow.
+    `reference` is the value we hand to the payment provider and the value
+    the frontend polls on — the API layer exposes it as `prepay_id` so the
+    existing Deposit.jsx frontend doesn't need to change.
+    """
+    METHOD_BINANCE = 'binance'
+    METHOD_PAYNOW = 'paynow'
+    METHOD_CHOICES = [
+        (METHOD_BINANCE, 'Binance Pay'),
+        (METHOD_PAYNOW, 'Paynow'),
+    ]
+
+    SUBMETHOD_ECOCASH = 'ecocash'
+    SUBMETHOD_ONEMONEY = 'onemoney'
+    SUBMETHOD_TELECASH = 'telecash'
+    SUBMETHOD_CARD = 'card'
+    SUBMETHOD_CHOICES = [
+        (SUBMETHOD_ECOCASH, 'EcoCash'),
+        (SUBMETHOD_ONEMONEY, 'OneMoney'),
+        (SUBMETHOD_TELECASH, 'Telecash'),
+        (SUBMETHOD_CARD, 'Visa / Mastercard'),
+    ]
+    MOBILE_SUBMETHODS = {SUBMETHOD_ECOCASH, SUBMETHOD_ONEMONEY, SUBMETHOD_TELECASH}
+
+    STATUS_PENDING = 'pending'
+    STATUS_PAID = 'paid'
+    STATUS_EXPIRED = 'expired'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_PAID, 'Paid'),
+        (STATUS_EXPIRED, 'Expired'),
+        (STATUS_FAILED, 'Failed'),
+    ]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='deposits')
+    method = models.CharField(max_length=20, choices=METHOD_CHOICES)
+    submethod = models.CharField(max_length=20, choices=SUBMETHOD_CHOICES, blank=True, null=True)
+    amount_usd = models.DecimalField(max_digits=10, decimal_places=2)
+    phone = models.CharField(max_length=20, blank=True)
+
+    reference = models.CharField(max_length=64, unique=True)  # our order id, sent to the provider
+    poll_url = models.URLField(blank=True, null=True)  # Paynow: where we check status
+    redirect_url = models.URLField(blank=True, null=True)  # Paynow card / Binance web fallback
+    prepay_id = models.CharField(max_length=100, blank=True, null=True)  # Binance order id
+    qr_link = models.URLField(blank=True, null=True)
+    qr_content = models.TextField(blank=True, null=True)
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    credited = models.BooleanField(default=False)
+    expire_time = models.DateTimeField(blank=True, null=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.reference} · {self.user.username} · {self.method} · {self.status}"
+
+    @staticmethod
+    def make_reference():
+        return f"DEP-{uuid.uuid4().hex[:12].upper()}"

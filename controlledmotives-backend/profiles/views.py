@@ -4,7 +4,7 @@ from .models import (
     AestheticMoment, Notification, SubscriptionPlan, BlockchainWallet,
     EthereumTransaction, Post, Like, Feedback, CinematographyGallery, PhotographyContent,
     ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist
+    ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist, Deposit, FiatWallet
 )
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated, AllowAny
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -1841,3 +1841,199 @@ class IngestStatusView(APIView):
         done  = _JOB.get("done") or 0
         pct   = round(done / total * 100, 1) if total else 0
         return Response({**_JOB, "pct": pct})
+
+
+def _get_paynow_client():
+    return Paynow(
+        settings.PAYNOW_INTEGRATION_ID,
+        settings.PAYNOW_INTEGRATION_KEY,
+        settings.PAYNOW_RETURN_URL,
+        settings.PAYNOW_RESULT_URL,
+    )
+
+
+def _credit_deposit(deposit):
+    """Idempotent: only credits once, guarded by `credited`."""
+    if deposit.credited:
+        return
+    FiatWallet.credit(deposit.user, deposit.amount_usd)
+    deposit.status = Deposit.STATUS_PAID
+    deposit.credited = True
+    deposit.save(update_fields=['status', 'credited', 'updated_at'])
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def create_deposit(request):
+    method = request.data.get('method')
+    submethod = request.data.get('submethod')
+    phone = (request.data.get('phone') or '').strip()
+    amount_raw = request.data.get('amount_usd')
+
+    if method not in (Deposit.METHOD_BINANCE, Deposit.METHOD_PAYNOW):
+        return Response({'error': 'Invalid payment method.'}, status=400)
+
+    try:
+        amount = float(amount_raw)
+    except (TypeError, ValueError):
+        return Response({'error': 'A valid amount_usd is required.'}, status=400)
+    if amount < 1 or amount > 10000:
+        return Response({'error': 'Amount must be between $1.00 and $10,000.'}, status=400)
+
+    reference = Deposit.make_reference()
+
+    # ── Binance Pay ──────────────────────────────────────────────────────
+    if method == Deposit.METHOD_BINANCE:
+        deposit = Deposit.objects.create(
+            user=request.user, method=method, amount_usd=amount, reference=reference,
+        )
+        # TODO: call Binance Pay's create-order endpoint here and fill in:
+        #   deposit.prepay_id  = resp['data']['prepayId']
+        #   deposit.qr_link    = resp['data']['qrcodeLink']
+        #   deposit.qr_content = resp['data']['qrContent']
+        #   deposit.expire_time = timezone.now() + timedelta(minutes=15)
+        #   deposit.save()
+        # Left unimplemented for now — the QR screen in Deposit.jsx has
+        # nothing real to render against until this call is wired up.
+        deposit.status = Deposit.STATUS_FAILED
+        deposit.save(update_fields=['status'])
+        return Response({'error': 'Binance Pay is not connected yet.'}, status=501)
+
+    # ── Paynow ───────────────────────────────────────────────────────────
+    if submethod not in dict(Deposit.SUBMETHOD_CHOICES):
+        return Response({'error': 'Invalid submethod.'}, status=400)
+
+    is_mobile = submethod in Deposit.MOBILE_SUBMETHODS
+    if is_mobile and not phone:
+        return Response({'error': 'A phone number is required for mobile money.'}, status=400)
+
+    deposit = Deposit.objects.create(
+        user=request.user,
+        method=Deposit.METHOD_PAYNOW,
+        submethod=submethod,
+        amount_usd=amount,
+        phone=phone if is_mobile else '',
+        reference=reference,
+        expire_time=timezone.now() + timedelta(minutes=10),
+    )
+
+    paynow = _get_paynow_client()
+    payment = paynow.create_payment(reference, request.user.email)
+    payment.add(f"Wallet deposit ({submethod})", amount)
+
+    try:
+        if is_mobile:
+            provider_map = {
+                Deposit.SUBMETHOD_ECOCASH: 'ecocash',
+                Deposit.SUBMETHOD_ONEMONEY: 'onemoney',
+                Deposit.SUBMETHOD_TELECASH: 'telecash',
+            }
+            paynow_response = paynow.send_mobile(payment, phone, provider_map[submethod])
+        else:
+            paynow_response = paynow.send(payment)
+    except Exception as e:
+        deposit.status = Deposit.STATUS_FAILED
+        deposit.save(update_fields=['status'])
+        return Response({'error': f'Paynow request failed: {e}'}, status=502)
+
+    if not paynow_response.success:
+        deposit.status = Deposit.STATUS_FAILED
+        deposit.save(update_fields=['status'])
+        return Response(
+            {'error': getattr(paynow_response, 'error', 'Paynow rejected the request.')},
+            status=400,
+        )
+
+    deposit.poll_url = paynow_response.poll_url
+    update_fields = ['poll_url']
+    if not is_mobile:
+        deposit.redirect_url = paynow_response.redirect_url
+        update_fields.append('redirect_url')
+    deposit.save(update_fields=update_fields)
+
+    return Response(DepositSerializer(deposit).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def deposit_status(request, reference):
+    """
+    Deposit.jsx polls this every 3s using order.prepay_id (== our reference).
+    For Paynow we actively check the provider here rather than waiting for
+    the webhook, since webhook delivery isn't guaranteed to be instant.
+    """
+    deposit = Deposit.objects.filter(reference=reference, user=request.user).first()
+    if not deposit:
+        return Response({'error': 'Deposit not found.'}, status=404)
+
+    if deposit.status == Deposit.STATUS_PENDING and deposit.method == Deposit.METHOD_PAYNOW and deposit.poll_url:
+        try:
+            paynow = _get_paynow_client()
+            result = paynow.check_transaction_status(deposit.poll_url)
+            if result.paid:
+                _credit_deposit(deposit)
+            elif result.status.lower() in ('cancelled', 'disputed'):
+                deposit.status = Deposit.STATUS_FAILED
+                deposit.save(update_fields=['status'])
+        except Exception as e:
+            print(f"[deposit_status] Paynow status check failed for {reference}: {e}")
+
+    if (
+            deposit.status == Deposit.STATUS_PENDING
+            and deposit.expire_time
+            and timezone.now() > deposit.expire_time
+    ):
+        deposit.status = Deposit.STATUS_EXPIRED
+        deposit.save(update_fields=['status'])
+
+    return Response({
+        'status': 'PAID' if deposit.status == Deposit.STATUS_PAID else deposit.status.upper(),
+        'credited': deposit.credited,
+        'amount_usd': str(deposit.amount_usd),
+    })
+
+
+@csrf_exempt
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def paynow_result_webhook(request):
+    """
+    Paynow POSTs form-encoded data here whenever a transaction's status
+    changes. Rather than trust the POST body's hash directly (SDK versions
+    differ on how they expose the verification helper), we re-check the
+    status against Paynow's own poll_url before crediting anything.
+    """
+    reference = request.data.get('reference') or request.POST.get('reference')
+    if not reference:
+        return Response({'error': 'Missing reference.'}, status=400)
+
+    deposit = Deposit.objects.filter(reference=reference, method=Deposit.METHOD_PAYNOW).first()
+    if not deposit:
+        return Response({'error': 'Unknown deposit.'}, status=404)
+
+    if deposit.credited:
+        return Response({'ok': True})  # already processed — webhook may fire more than once
+
+    if not deposit.poll_url:
+        return Response({'error': 'Deposit has no poll_url.'}, status=400)
+
+    try:
+        paynow = _get_paynow_client()
+        result = paynow.check_transaction_status(deposit.poll_url)
+    except Exception as e:
+        return Response({'error': str(e)}, status=502)
+
+    if result.paid:
+        _credit_deposit(deposit)
+    elif result.status.lower() in ('cancelled', 'disputed'):
+        deposit.status = Deposit.STATUS_FAILED
+        deposit.save(update_fields=['status'])
+
+    return Response({'ok': True})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def my_balance(request):
+    wallet, _ = FiatWallet.objects.get_or_create(user=request.user)
+    return Response({'balance_usd': str(wallet.balance_usd)})

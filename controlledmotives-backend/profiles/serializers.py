@@ -6,7 +6,7 @@ from .models import (
     UserSubscription, BlockchainWallet, EthereumTransaction, Post, Like,
     Feedback, CinematographyGallery, PhotographyContent, ArtGallery,
     ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    CustomUser, PostImage, GalleryArtist
+    CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet
 )
 
 
@@ -96,6 +96,10 @@ class SignupSerializer(serializers.ModelSerializer):
         model = CustomUser
         fields = ['username', 'email', 'password']
         extra_kwargs = {'email': {'required': True}}
+
+
+from .models import Deposit  # add Deposit to the existing models import instead if you prefer
+
 
 
 class ArtistSignupSerializer(serializers.ModelSerializer):
@@ -520,3 +524,26 @@ class NotificationSerializer(serializers.ModelSerializer):
 
     def get_artwork_title(self, obj):
         return obj.artwork.title if obj.artwork else None
+
+
+class DepositSerializer(serializers.ModelSerializer):
+    # Deposit.jsx polls on order.prepay_id regardless of method — map our
+    # internal `reference` onto that field name so the frontend needs no changes.
+    prepay_id = serializers.CharField(source='reference', read_only=True)
+    expire_time = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Deposit
+        fields = [
+            'id', 'prepay_id', 'method', 'submethod', 'amount_usd',
+            'status', 'credited', 'qr_link', 'qr_content', 'redirect_url',
+            'expire_time', 'created_at',
+        ]
+
+    def get_expire_time(self, obj):
+        # Deposit.jsx does `expireTime - Date.now()`, so this needs to be epoch ms.
+        if not obj.expire_time:
+            return None
+        return int(obj.expire_time.timestamp() * 1000)
+
+

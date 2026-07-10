@@ -237,6 +237,10 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     path('api/my-plan/',          views.my_plan,              name='my_plan'),
     path('api/moonpay-url/',      views.get_moonpay_url,      name='moonpay_url'),
     path('api/webhooks/moonpay/', views.moonpay_webhook,      name='moonpay_webhook'),
+    path('deposits/create', views.create_deposit, name='create_deposit'),
+    path('deposits/<str:reference>/status', views.deposit_status, name='deposit_status'),
+    path('deposits/paynow/webhook', views.paynow_result_webhook, name='paynow_webhook'),
+    path('wallet/balance', views.my_balance, name='my_balance'),
 
     # ── Wallet / Ethereum ──────────────────────────────────────────────────
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
