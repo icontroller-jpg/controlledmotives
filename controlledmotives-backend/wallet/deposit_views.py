@@ -220,7 +220,8 @@ def _create_paynow_order(request, amount_usd: Decimal):
         update_fields.append("redirect_url")
     order.save(update_fields=update_fields)
 
-    return Response({
+    # ── Build response payload ──
+    response_data = {
         "prepay_id":         merchant_trade_no,
         "merchant_trade_no": merchant_trade_no,
         "qr_link":           None,
@@ -228,7 +229,37 @@ def _create_paynow_order(request, amount_usd: Decimal):
         "redirect_url":      order.redirect_url or None,
         "expire_time":       int(order.expire_time.timestamp() * 1000) if order.expire_time else None,
         "amount_usd":        str(amount_usd),
-    })
+    }
+
+    # ── Debug logging (only when DEBUG is on — avoid noisy prod logs) ──
+    if settings.DEBUG:
+        log.debug("========== PAYNOW RESPONSE DEBUG ==========")
+        for key, value in response_data.items():
+            log.debug(f"{key}")
+            log.debug(f"    TYPE : {type(value)}")
+            log.debug(f"    VALUE: {repr(value)}")
+        log.debug("-------------------------------------------")
+        try:
+            encoded = json.dumps(response_data)
+            log.debug("JSON serialization succeeded")
+            log.debug(encoded)
+        except Exception as e:
+            log.error("JSON serialization FAILED")
+            log.error(f"Exception: {e}")
+            log.error(traceback.format_exc())
+            for key, value in response_data.items():
+                try:
+                    json.dumps(value)
+                    log.debug(f"{key} serializes correctly")
+                except Exception as inner:
+                    log.error(f"{key} FAILED to serialize")
+                    log.error(f"    TYPE : {type(value)}")
+                    log.error(f"    VALUE: {repr(value)}")
+                    log.error(f"    ERROR: {inner}")
+            raise
+        log.debug("===========================================")
+
+    return Response(response_data)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
