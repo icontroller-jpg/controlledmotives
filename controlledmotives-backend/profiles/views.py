@@ -1931,27 +1931,57 @@ def create_deposit(request):
             paynow_response = paynow.send_mobile(payment, phone, provider_map[submethod])
         else:
             paynow_response = paynow.send(payment)
-    except Exception as e:
-        deposit.status = Deposit.STATUS_FAILED
-        deposit.save(update_fields=['status'])
-        return Response({'error': f'Paynow request failed: {e}'}, status=502)
 
-    if not paynow_response.success:
-        deposit.status = Deposit.STATUS_FAILED
-        deposit.save(update_fields=['status'])
-        return Response(
-            {'error': getattr(paynow_response, 'error', 'Paynow rejected the request.')},
-            status=400,
+    except requests.exceptions.Timeout as e:
+        error_type = 'PAYNOW_TIMEOUT'
+        message = 'Paynow did not respond in time.'
+
+    except requests.exceptions.ConnectionError as e:
+        error_type = 'PAYNOW_CONNECTION_ERROR'
+        message = 'Could not reach Paynow (DNS, firewall, or network egress issue on our server).'
+
+    except requests.exceptions.HTTPError as e:
+        error_type = 'PAYNOW_HTTP_ERROR'
+        code = e.response.status_code if e.response is not None else '?'
+        message = f'Paynow returned HTTP {code}.'
+
+    except XMLParseError as e:
+        # Paynow's API returns XML on success. If the integration ID/key is
+        # wrong, Paynow often returns an HTML error/login page instead — the
+        # SDK then fails to parse it as XML. This is the #1 real-world cause
+        # of a persistent, unexplained failure here.
+        error_type = 'PAYNOW_MALFORMED_RESPONSE'
+        message = (
+            'Paynow returned a response we could not parse. This almost always '
+            'means PAYNOW_INTEGRATION_ID or PAYNOW_INTEGRATION_KEY is wrong, '
+            'or the integration is not yet activated on your Paynow dashboard.'
         )
 
-    deposit.poll_url = paynow_response.poll_url
-    update_fields = ['poll_url']
-    if not is_mobile:
-        deposit.redirect_url = paynow_response.redirect_url
-        update_fields.append('redirect_url')
-    deposit.save(update_fields=update_fields)
+    except (AttributeError, TypeError) as e:
+        # Usually means the installed `paynow` package version has a
+        # different method signature than what this code assumes.
+        error_type = 'PAYNOW_SDK_MISMATCH'
+        message = f'Unexpected Paynow SDK usage: {e}'
 
-    return Response(DepositSerializer(deposit).data, status=status.HTTP_201_CREATED)
+    except Exception as e:
+        error_type = 'PAYNOW_UNKNOWN'
+        message = str(e) or e.__class__.__name__
+
+    else:
+        error_type = None
+        message = None
+
+    if error_type:
+        tb = traceback.format_exc()
+        print(f"[create_deposit] {error_type} for reference={reference}:\n{tb}")
+
+        deposit.status = Deposit.STATUS_FAILED
+        deposit.save(update_fields=['status'])
+
+        error_body = {'error': message, 'error_type': error_type}
+        if settings.DEBUG:
+            error_body['traceback'] = tb
+        return Response(error_body, status=502)
 
 
 @api_view(['GET'])
