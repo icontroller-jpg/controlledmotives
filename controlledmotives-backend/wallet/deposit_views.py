@@ -213,6 +213,16 @@ def _create_paynow_order(request, amount_usd: Decimal):
             "error_type": "PAYNOW_REJECTED",
         }, status=400)
 
+    # ── Log raw SDK response attributes BEFORE we touch the model at all ──
+    # This is the actual point of interest: if paynow_response.poll_url or
+    # .redirect_url come back as something other than str/None, we want to
+    # know before Django's ORM or DRF's renderer ever sees it.
+    log.warning("========== RAW PAYNOW SDK RESPONSE ==========")
+    for attr in ("success", "poll_url", "redirect_url", "error", "status"):
+        val = getattr(paynow_response, attr, "<missing>")
+        log.warning(f"paynow_response.{attr} = {val!r}  (type={type(val)})")
+    log.warning("===============================================")
+
     order.poll_url = paynow_response.poll_url
     update_fields = ["poll_url"]
     if not is_mobile:
@@ -231,33 +241,27 @@ def _create_paynow_order(request, amount_usd: Decimal):
         "amount_usd":        str(amount_usd),
     }
 
-    # ── Debug logging (only when DEBUG is on — avoid noisy prod logs) ──
-    if settings.DEBUG:
-        log.debug("========== PAYNOW RESPONSE DEBUG ==========")
+    # ── Debug logging — unconditional (DEBUG=False in prod would otherwise
+    # hide this entirely). Uses log.warning so it survives typical prod log
+    # levels (INFO/WARNING) even when DEBUG-level logs are filtered out.
+    log.warning("========== PAYNOW RESPONSE DEBUG ==========")
+    for key, value in response_data.items():
+        log.warning(f"{key} = {value!r}  (type={type(value)})")
+    log.warning("-------------------------------------------")
+    try:
+        encoded = json.dumps(response_data)
+        log.warning("JSON serialization succeeded")
+    except Exception as e:
+        log.error("JSON serialization FAILED")
+        log.error(f"Exception: {e}")
+        log.error(traceback.format_exc())
         for key, value in response_data.items():
-            log.debug(f"{key}")
-            log.debug(f"    TYPE : {type(value)}")
-            log.debug(f"    VALUE: {repr(value)}")
-        log.debug("-------------------------------------------")
-        try:
-            encoded = json.dumps(response_data)
-            log.debug("JSON serialization succeeded")
-            log.debug(encoded)
-        except Exception as e:
-            log.error("JSON serialization FAILED")
-            log.error(f"Exception: {e}")
-            log.error(traceback.format_exc())
-            for key, value in response_data.items():
-                try:
-                    json.dumps(value)
-                    log.debug(f"{key} serializes correctly")
-                except Exception as inner:
-                    log.error(f"{key} FAILED to serialize")
-                    log.error(f"    TYPE : {type(value)}")
-                    log.error(f"    VALUE: {repr(value)}")
-                    log.error(f"    ERROR: {inner}")
-            raise
-        log.debug("===========================================")
+            try:
+                json.dumps(value)
+            except Exception as inner:
+                log.error(f"OFFENDING FIELD: {key} = {value!r}  (type={type(value)})  error={inner}")
+        raise
+    log.warning("===========================================")
 
     return Response(response_data)
 
