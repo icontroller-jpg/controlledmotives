@@ -235,7 +235,10 @@ def _create_paynow_order(request, amount_usd: Decimal):
         order.status = DepositOrder.Status.FAILED
         order.save(update_fields=["status"])
         return Response({
-            "error": getattr(paynow_response, "error", "Paynow rejected the request."),
+            "error": _safe_str(
+                getattr(paynow_response, "error", None),
+                default="Paynow rejected the request.",
+            ),
             "error_type": "PAYNOW_REJECTED",
         }, status=400)
 
