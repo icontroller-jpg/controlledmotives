@@ -1,3 +1,9 @@
+# ─────────────────────────────────────────────────────────────────────────
+# wallet/deposit_models.py — add these fields to the existing DepositOrder
+# class. All are blank/nullable with safe defaults so this is a pure
+# additive migration — nothing about the existing Binance flow changes.
+# ─────────────────────────────────────────────────────────────────────────
+
 from django.db import models
 from django.conf import settings
 from decimal import Decimal
@@ -23,6 +29,14 @@ class DepositOrder(models.Model):
     credited          = models.BooleanField(default=False)
     created_at        = models.DateTimeField(auto_now_add=True)
     updated_at        = models.DateTimeField(auto_now=True)
+
+    # ── New fields for Paynow (and to generally distinguish the rail) ──────
+    method       = models.CharField(max_length=10, default="binance")   # "binance" | "paynow"
+    submethod    = models.CharField(max_length=20, blank=True, default="")  # ecocash/onemoney/telecash/card
+    phone        = models.CharField(max_length=20, blank=True, default="")
+    poll_url     = models.URLField(blank=True, default="")   # Paynow: where we check status
+    redirect_url = models.URLField(blank=True, default="")   # Paynow card: hosted payment page
+    expire_time  = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

@@ -293,9 +293,8 @@ PAYNOW_INTEGRATION_KEY = os.environ.get('PAYNOW_INTEGRATION_KEY')
 
 # Where Paynow sends the user back after a card payment
 PAYNOW_RETURN_URL = f"{FRONTEND_URL}/wallet/deposit/return"
+PAYNOW_RESULT_URL = "https://api.controlledmotives.com/api/wallet/deposit/paynow/webhook/"
 
-# Where Paynow POSTs async status updates — must be publicly reachable, not localhost
-PAYNOW_RESULT_URL = "https://api.controlledmotives.com/api/deposits/paynow/webhook"
 
 # settings.py
 import os

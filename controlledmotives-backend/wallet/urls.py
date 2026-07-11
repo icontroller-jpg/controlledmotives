@@ -12,9 +12,10 @@ from .payout_views import (
      payout_cards_list,
      payout_card_delete,
      payout_withdraw,
+
  )
 from .views import request_withdrawal_otp, buy_artwork
-from .deposit_views import deposit_create, deposit_status, deposit_webhook
+from .deposit_views import deposit_create, deposit_status, deposit_webhook, paynow_webhook
 
 
 urlpatterns = [
@@ -33,6 +34,7 @@ urlpatterns = [
     path("deposit/create/",  deposit_create,  name="deposit-create"),
     path("deposit/status/",  deposit_status,  name="deposit-status"),
     path("deposit/webhook/", deposit_webhook, name="deposit-webhook"),
+    path('deposit/paynow/webhook/', deposit_views.paynow_webhook, name='paynow_webhook'),
     path(
         "quote/",
         views.get_swap_quote,
