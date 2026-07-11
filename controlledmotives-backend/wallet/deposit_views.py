@@ -42,6 +42,32 @@ PAYNOW_MOBILE_SUBMETHODS = {"ecocash", "onemoney", "telecash"}
 PAYNOW_ALL_SUBMETHODS = PAYNOW_MOBILE_SUBMETHODS | {"card"}
 
 
+def _safe_str(value, default=None):
+    """
+    Coerce any value coming from an external SDK (Paynow, Binance, etc.)
+    into something guaranteed JSON-serializable: a str, or `default`.
+
+    This exists because third-party SDKs occasionally return unset
+    attributes as a class/type, a descriptor, or some other non-instance
+    object instead of a plain string or None — and that silently corrupts
+    the DB and crashes DRF's renderer far away from where the bad value
+    actually originated. Guard at the boundary, not after the fact.
+    """
+    if value is None:
+        return default
+    if isinstance(value, type):
+        # A raw class leaked through — never let this reach the DB or JSON.
+        log.error(f"_safe_str received a raw type/class: {value!r} — coercing to default.")
+        return default
+    if isinstance(value, str):
+        return value or default
+    # Anything else (int, object with __str__, etc.) — stringify defensively.
+    try:
+        return str(value)
+    except Exception:
+        return default
+
+
 def _get_paynow_client():
     return Paynow(
         settings.PAYNOW_INTEGRATION_ID,
@@ -213,24 +239,22 @@ def _create_paynow_order(request, amount_usd: Decimal):
             "error_type": "PAYNOW_REJECTED",
         }, status=400)
 
-    # ── Log raw SDK response attributes BEFORE we touch the model at all ──
-    # This is the actual point of interest: if paynow_response.poll_url or
-    # .redirect_url come back as something other than str/None, we want to
-    # know before Django's ORM or DRF's renderer ever sees it.
-    log.warning("========== RAW PAYNOW SDK RESPONSE ==========")
-    for attr in ("success", "poll_url", "redirect_url", "error", "status"):
-        val = getattr(paynow_response, attr, "<missing>")
-        log.warning(f"paynow_response.{attr} = {val!r}  (type={type(val)})")
-    log.warning("===============================================")
+    # ── Neutralize the SDK response at the boundary. Whatever the `paynow`
+    # package hands back — a proper string, None, a class, a weird object —
+    # only a plain str or None ever gets past this point. ──
+    safe_poll_url     = _safe_str(getattr(paynow_response, "poll_url", None), default="")
+    safe_redirect_url = _safe_str(getattr(paynow_response, "redirect_url", None), default="")
 
-    order.poll_url = paynow_response.poll_url
+    order.poll_url = safe_poll_url
     update_fields = ["poll_url"]
     if not is_mobile:
-        order.redirect_url = paynow_response.redirect_url
+        order.redirect_url = safe_redirect_url
         update_fields.append("redirect_url")
     order.save(update_fields=update_fields)
 
-    # ── Build response payload ──
+    # ── Build response payload — every value here is already a guaranteed
+    # JSON-safe primitive (str, int, or None), so this can never fail to
+    # serialize regardless of what the SDK returned upstream. ──
     response_data = {
         "prepay_id":         merchant_trade_no,
         "merchant_trade_no": merchant_trade_no,
@@ -241,27 +265,26 @@ def _create_paynow_order(request, amount_usd: Decimal):
         "amount_usd":        str(amount_usd),
     }
 
-    # ── Debug logging — unconditional (DEBUG=False in prod would otherwise
-    # hide this entirely). Uses log.warning so it survives typical prod log
-    # levels (INFO/WARNING) even when DEBUG-level logs are filtered out.
-    log.warning("========== PAYNOW RESPONSE DEBUG ==========")
-    for key, value in response_data.items():
-        log.warning(f"{key} = {value!r}  (type={type(value)})")
-    log.warning("-------------------------------------------")
+    log.info(f"[deposit_create/paynow] order created reference={merchant_trade_no} "
+              f"submethod={submethod} poll_url_set={bool(safe_poll_url)} "
+              f"redirect_url_set={bool(safe_redirect_url)}")
+
+    # ── Belt-and-suspenders: even though every field above is already a
+    # primitive, verify serializability explicitly and fail loudly-but-
+    # gracefully (502 with a clear error) rather than an unhandled 500,
+    # in case a future edit reintroduces a non-primitive value here. ──
     try:
-        encoded = json.dumps(response_data)
-        log.warning("JSON serialization succeeded")
+        json.dumps(response_data)
     except Exception as e:
-        log.error("JSON serialization FAILED")
-        log.error(f"Exception: {e}")
-        log.error(traceback.format_exc())
-        for key, value in response_data.items():
-            try:
-                json.dumps(value)
-            except Exception as inner:
-                log.error(f"OFFENDING FIELD: {key} = {value!r}  (type={type(value)})  error={inner}")
-        raise
-    log.warning("===========================================")
+        log.error(f"[deposit_create/paynow] response_data failed to serialize "
+                   f"for reference={merchant_trade_no}: {e}\n{response_data!r}")
+        return Response(
+            {"error": "Order was created but the response could not be built. "
+                      "Check status via prepay_id.",
+             "error_type": "PAYNOW_RESPONSE_BUILD_FAILED",
+             "prepay_id": merchant_trade_no},
+            status=502,
+        )
 
     return Response(response_data)
 
