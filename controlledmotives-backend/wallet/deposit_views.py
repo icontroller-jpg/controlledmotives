@@ -185,7 +185,15 @@ def _create_paynow_order(request, amount_usd: Decimal):
     )
 
     paynow = _get_paynow_client()
-    payment = paynow.create_payment(merchant_trade_no, request.user.email)
+
+    # NOTE: while this integration is still in Paynow's test mode, authemail
+    # MUST match your Paynow merchant login email or you won't be able to
+    # complete a test transaction at all (see Paynow's test mode docs).
+    # Once Paynow has approved this integration as live, switch back to
+    # request.user.email — the merchant-email restriction is test-mode only.
+    auth_email = getattr(settings, "PAYNOW_MERCHANT_LOGIN_EMAIL", None) or request.user.email
+
+    payment = paynow.create_payment(merchant_trade_no, auth_email)
     payment.add(f"Wallet deposit ({submethod})", float(amount_usd))
 
     try:
@@ -205,6 +213,9 @@ def _create_paynow_order(request, amount_usd: Decimal):
         code = e.response.status_code if e.response is not None else "?"
         message = f"Paynow returned HTTP {code}."
     except XMLParseError:
+        # Note: this package actually parses key=value query-string style
+        # responses (via urllib.parse.parse_qs), never XML — this branch is
+        # effectively dead code for this SDK, but harmless to leave in.
         error_type = "PAYNOW_MALFORMED_RESPONSE"
         message = (
             "Paynow returned a response we could not parse. This almost always means "
@@ -232,15 +243,29 @@ def _create_paynow_order(request, amount_usd: Decimal):
         return Response(error_body, status=502)
 
     if not paynow_response.success:
+        # The installed `paynow` package has a bug where `.error` is never
+        # actually set on a failed InitResponse (an early `return` in its
+        # __init__ makes the line that sets `.error` unreachable). The raw
+        # response dict from Paynow IS always stored as `.data` though —
+        # that's where the real rejection reason lives.
+        raw = getattr(paynow_response, "data", None)
+        raw = raw if isinstance(raw, dict) else {}
+
+        rejection_reason = _safe_str(raw.get("error")) or _safe_str(raw.get("status")) \
+            or "Paynow rejected the request."
+
+        log.error(
+            f"[deposit_create/paynow] Paynow rejected reference={merchant_trade_no}: "
+            f"{rejection_reason} (full raw response: {raw})"
+        )
+
         order.status = DepositOrder.Status.FAILED
         order.save(update_fields=["status"])
-        return Response({
-            "error": _safe_str(
-                getattr(paynow_response, "error", None),
-                default="Paynow rejected the request.",
-            ),
-            "error_type": "PAYNOW_REJECTED",
-        }, status=400)
+
+        error_body = {"error": rejection_reason, "error_type": "PAYNOW_REJECTED"}
+        if settings.DEBUG:
+            error_body["raw_paynow_response"] = raw
+        return Response(error_body, status=400)
 
     # ── Neutralize the SDK response at the boundary. Whatever the `paynow`
     # package hands back — a proper string, None, a class, a weird object —
