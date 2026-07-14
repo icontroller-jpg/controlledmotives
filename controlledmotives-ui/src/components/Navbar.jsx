@@ -41,7 +41,7 @@ function FlowerIcon({ size = 20 }) {
       <circle cx="16" cy="16" r="2" fill="#B5527F" />
     </svg>
   );
-}
+},
 
 function useScrollHide(threshold = 8) {
   const [hidden, setHidden] = useState(false);
