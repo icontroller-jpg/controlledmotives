@@ -59,7 +59,6 @@ const NAV = [
   { to: '/',        Icon: IconHome,    label: 'Home'    },
   { to: '/gallery', Icon: IconGallery, label: 'Gallery' },
   { to: '/moments', Icon: IconMoments, label: 'Moments' },
-  { to: '/artists', Icon: IconArtists, label: 'Artists' },
   { to: '/profile', Icon: IconProfile, label: 'Profile' },
 ];
 
