@@ -6,7 +6,6 @@ export default function ArtistCard({ artist, index = 0 }) {
   const name = user?.username || 'Unknown Artist';
 
   return (
-
     <Link
       to={`/profile/${user?.username}`}
       className="artist-card"
@@ -25,7 +24,7 @@ export default function ArtistCard({ artist, index = 0 }) {
 
       <div className="artist-card__info">
         <h3 className="artist-card__name">{name}</h3>
-        {category && <p className="artist-card__category">{category}</p>}
+        <p className="artist-card__category">{category || '\u00A0'}</p>
       </div>
     </Link>
   );

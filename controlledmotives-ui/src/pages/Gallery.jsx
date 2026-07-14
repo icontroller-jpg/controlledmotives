@@ -204,7 +204,7 @@ export default function Gallery() {
           </div>
         )}
 
-        {allItems.length > 0 || loading ? (
+        {allItems.length > 0 ? (
           <>
             <div className="gallery__grid">
               {allItems.map((aw, i) => (
@@ -215,15 +215,17 @@ export default function Gallery() {
                   siblings={allItems}
                 />
               ))}
-              {loading && [...Array(initialLoad ? PAGE_SIZE : 6)].map((_, i) => (
-                <div key={`skeleton-more-${i}`} className="skeleton" />
-              ))}
             </div>
             <div ref={loaderRef} className="gallery__loader-trigger" />
+            {loading && (
+              <p className="gallery__end">Loading more…</p>
+            )}
             {page >= totalPages && !loading && (
               <p className="gallery__end">You've seen it all · {allItems.length.toLocaleString()} works</p>
             )}
           </>
+        ) : initialLoad ? (
+          <p className="gallery__end">Loading…</p>
         ) : (
           <div className="gallery__empty">
             <p className="gallery__empty-title">No works found</p>
