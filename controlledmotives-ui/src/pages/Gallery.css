@@ -141,22 +141,10 @@
 .gallery__meta { margin-bottom: 16px; }
 .gallery__count { font-size: 12px; color: var(--text-hint); }
 
-/* ─── Masonry Grid (real cards) ──────────────────────────────── */
+/* ─── Masonry Grid (real cards + skeletons) ──────────────────── */
 .gallery__grid {
   columns: 5 180px;
   column-gap: 12px;
-}
-
-/* ─── Skeleton Grid ──────────────────────────────────────────── */
-/*
- * Must be CSS Grid (not columns) so each cell has a concrete pixel
- * width — the only way aspect-ratio resolves correctly and avoids
- * the egg / oval shape that columns produces.
- */
-.gallery__skeleton-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
 }
 
 .skeleton {
@@ -165,6 +153,9 @@
   background-size: 400% 100%;
   animation: shimmer 1.6s ease-in-out infinite;
   width: 100%;
+  break-inside: avoid;
+  margin-bottom: 12px;
+  display: inline-block;
 }
 
 .skeleton:nth-child(10n+1)  { aspect-ratio: 4/3; }
@@ -385,13 +376,11 @@
 /* ─── Responsive ─────────────────────────────────────────────── */
 @media (max-width: 1100px) {
   .gallery__grid { columns: 4 160px; }
-  .gallery__skeleton-grid { grid-template-columns: repeat(4, 1fr); }
 }
 
 @media (max-width: 768px) {
   .gallery { padding: 70px 25px 60px; }
   .gallery__grid { columns: 3 140px; }
-  .gallery__skeleton-grid { grid-template-columns: repeat(3, 1fr); }
   .gallery__filters { flex-direction: column; align-items: flex-start; }
   .gallery__controls { width: 100%; }
   .gallery__search { width: 100%; }
@@ -401,5 +390,4 @@
 @media (max-width: 480px) {
   .gallery__grid { columns: 2 140px; column-gap: 8px; }
   .gallery__grid .artwork-card { margin-bottom: 8px; }
-  .gallery__skeleton-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
 }

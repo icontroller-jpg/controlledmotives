@@ -204,13 +204,7 @@ export default function Gallery() {
           </div>
         )}
 
-        {initialLoad ? (
-          <div className="gallery__skeleton-grid">
-            {[...Array(PAGE_SIZE)].map((_, i) => (
-              <div key={`skeleton-init-${i}`} className="skeleton" />
-            ))}
-          </div>
-        ) : allItems.length > 0 ? (
+        {allItems.length > 0 || loading ? (
           <>
             <div className="gallery__grid">
               {allItems.map((aw, i) => (
@@ -221,7 +215,7 @@ export default function Gallery() {
                   siblings={allItems}
                 />
               ))}
-              {loading && [...Array(6)].map((_, i) => (
+              {loading && [...Array(initialLoad ? PAGE_SIZE : 6)].map((_, i) => (
                 <div key={`skeleton-more-${i}`} className="skeleton" />
               ))}
             </div>
