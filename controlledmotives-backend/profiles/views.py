@@ -129,6 +129,11 @@ def google_signup(request):
     return Response(CustomUserSerializer(user).data)
 
 
+def _sanitize_username(base_username):
+    base_username = ''.join(c for c in base_username if c.isalnum() or c in '_.')[:30] or "user"
+    return base_username
+
+
 @csrf_exempt
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -178,10 +183,9 @@ def google_auth(request):
     if not email:
         return Response({"error": "No email in token"}, status=400)
 
-    user = CustomUser.objects.filter(email=email).first()
+    user = CustomUser.objects.filter(email__iexact=email).first()
     if not user:
-        base_username = (email.split("@")[0] if email else "") or "user"
-        base_username = ''.join(c for c in base_username if c.isalnum() or c in '_.')[:30] or "user"
+        base_username = _sanitize_username(email.split("@")[0] if email else "")
         username, counter = base_username, 1
         while CustomUser.objects.filter(username=username).exists():
             username = f"{base_username}{counter}"
@@ -192,7 +196,6 @@ def google_auth(request):
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
             user_type=user_type if user_type in VALID_USER_TYPES else "artist",
-
             website="",
             wallet_address="",
             city="",
@@ -263,11 +266,11 @@ def google_callback(request):
     if not email:
         return JsonResponse({"error": "No email in token"}, status=400)
 
-    user    = CustomUser.objects.filter(email=email).first()
+    user    = CustomUser.objects.filter(email__iexact=email).first()
     created = False
 
     if not user:
-        base_username = email.split("@")[0]
+        base_username = _sanitize_username(email.split("@")[0])
         username, counter = base_username, 1
         while CustomUser.objects.filter(username=username).exists():
             username = f"{base_username}{counter}"
@@ -284,7 +287,6 @@ def google_callback(request):
             city="",
             gallery_name="",
             previous_username="",
-
         )
         created = True
         try:
@@ -302,7 +304,6 @@ def google_callback(request):
         f"&user_type={user.user_type}"
         f"&is_new={str(created).lower()}"
     )
-
 
 class LoginView(APIView):
     throttle_classes = [UserRateThrottle]
