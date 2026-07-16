@@ -9,25 +9,6 @@ const getAuthHeaders = () => {
     : { 'Content-Type': 'application/json' };
 };
 
-// ── Error surfacing ──────────────────────────────────────────────────────
-// Reads the JSON error body Django sent (e.g. {"error": "...", "detail": "..."})
-// instead of just throwing a generic "API error 500". Falls back to the
-// generic message if the response isn't JSON at all (e.g. a raw HTML error
-// page from a proxy in front of Django rather than something Django itself
-// returned) — that case still needs server-side logs to diagnose.
-
-const readErrorMessage = async (res) => {
-  let message = `API error ${res.status}`;
-  try {
-    const body = await res.clone().json();
-    if (body?.error)  message = body.error;
-    if (body?.detail) message += ` — ${body.detail}`;
-  } catch {
-    // not JSON — keep the generic message
-  }
-  return message;
-};
-
 // ── Token refresh ──────────────────────────────────────────────────────────
 
 const doRefreshToken = async () => {
@@ -67,7 +48,7 @@ const get = async (path, auth = false, _retry = true) => {
       throw new Error('Session expired. Please log in again.');
     }
   }
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+  if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.json();
 };
 
@@ -94,7 +75,7 @@ const post = async (path, body, auth = true, _retry = true) => {
       throw new Error('Session expired. Please log in again.');
     }
   }
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+  if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.json();
 };
 
@@ -103,7 +84,7 @@ const del = async (path) => {
     method: 'DELETE',
     headers: getAuthHeaders(),
   });
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+  if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.status === 204 ? null : res.json();
 };
 
@@ -132,7 +113,7 @@ const uploadFile = async (path, formData, _retry = true) => {
       throw new Error('Session expired. Please log in again.');
     }
   }
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+  if (!res.ok) throw new Error(`Upload error ${res.status}`);
   return res.json();
 };
 
@@ -154,9 +135,21 @@ export const login = async (username, password) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
   });
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+  if (!res.ok) throw new Error(`Login failed ${res.status}`);
   const data = await res.json();
   storeAuthResponse(data);
+
+  // /api/token/ only returns access+refresh — fetch /api/me/ to get
+  // user_type and username so all downstream features work correctly
+  try {
+    const me = await fetch(`${BASE}/api/me/`, {
+      headers: { Authorization: `Bearer ${data.access}` },
+    }).then(r => r.json());
+    const u = me.user ?? me;
+    if (u.user_type) localStorage.setItem('user_type', u.user_type);
+    if (u.username)  localStorage.setItem('username',  u.username);
+  } catch {}
+
   return data;
 };
 
@@ -184,7 +177,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(await readErrorMessage(res));
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || `Registration failed ${res.status}`);
+    }
     const data = await res.json();
     storeAuthResponse(data);
     return data;
@@ -215,7 +211,7 @@ export const api = {
       },
       body: JSON.stringify({ wallet_address: walletAddress }),
     });
-    if (!res.ok) throw new Error(await readErrorMessage(res));
+    if (!res.ok) throw new Error('Failed to save wallet');
     return res.json();
   },
 

@@ -7,99 +7,99 @@ import api from '../api';
 const FIELDS = {
   gallery: [
     {
-      key: 'gallery_name',
-      label: 'Gallery Name',
-      type: 'text',
+      key:         'gallery_name',
+      label:       'Gallery Name',
+      type:        'text',
       placeholder: 'e.g. Meridian Contemporary',
-      required: true,
+      required:    true,
     },
     {
-      key: 'city',
-      label: 'City',
-      type: 'text',
-      placeholder: 'e.g. New York',
-      required: true,
+      key:         'city',
+      label:       'City',
+      type:        'text',
+      placeholder: 'e.g. New Delhi',
+      required:    true,
     },
     {
-      key: 'website',
-      label: 'Website',
-      type: 'url',
+      key:         'website',
+      label:       'Website',
+      type:        'url',
       placeholder: 'https://yourgallery.com',
-      required: false,
+      required:    false,
     },
     {
-      key: 'bio',
-      label: 'About the Gallery',
-      type: 'textarea',
+      key:         'bio',
+      label:       'About the Gallery',
+      type:        'textarea',
       placeholder: 'Tell collectors what makes your gallery unique…',
-      required: false,
+      required:    false,
     },
   ],
   artist: [
     {
-      key: 'first_name',
-      label: 'First Name',
-      type: 'text',
+      key:         'first_name',
+      label:       'First Name',
+      type:        'text',
       placeholder: 'Your first name',
-      required: true,
+      required:    true,
     },
     {
-      key: 'last_name',
-      label: 'Last Name',
-      type: 'text',
+      key:         'last_name',
+      label:       'Last Name',
+      type:        'text',
       placeholder: 'Your last name',
-      required: false,
+      required:    false,
     },
     {
-      key: 'city',
-      label: 'City',
-      type: 'text',
+      key:         'city',
+      label:       'City',
+      type:        'text',
       placeholder: 'Where are you based?',
-      required: false,
+      required:    false,
     },
     {
-      key: 'website',
-      label: 'Website / Portfolio',
-      type: 'url',
+      key:         'website',
+      label:       'Website / Portfolio',
+      type:        'url',
       placeholder: 'https://yourportfolio.com',
-      required: false,
+      required:    false,
     },
     {
-      key: 'instagram_handle',
-      label: 'Instagram',
-      type: 'text',
+      key:         'instagram_handle',
+      label:       'Instagram',
+      type:        'text',
       placeholder: '@yourhandle',
-      required: false,
+      required:    false,
     },
     {
-      key: 'bio',
-      label: 'About You',
-      type: 'textarea',
+      key:         'bio',
+      label:       'About You',
+      type:        'textarea',
       placeholder: 'Tell collectors about your practice…',
-      required: false,
+      required:    false,
     },
   ],
   collector: [
     {
-      key: 'first_name',
-      label: 'First Name',
-      type: 'text',
+      key:         'first_name',
+      label:       'First Name',
+      type:        'text',
       placeholder: 'Your first name',
-      required: false,
+      required:    false,
     },
     {
-      key: 'last_name',
-      label: 'Last Name',
-      type: 'text',
+      key:         'last_name',
+      label:       'Last Name',
+      type:        'text',
       placeholder: 'Your last name',
-      required: false,
+      required:    false,
     },
     {
-      key: 'city',
-      label: 'City',
-      type: 'text',
+      key:         'city',
+      label:       'City',
+      type:        'text',
       placeholder: 'Where are you based?',
-      required: false,
+      required:    false,
     },
   ],
 };
@@ -107,38 +107,54 @@ const FIELDS = {
 // ── Component ─────────────────────────────────────────────────────────────
 
 export default function CompleteProfile() {
-  const navigate   = useNavigate();
-  const userType   = localStorage.getItem('user_type') || 'artist';
-  const fields     = FIELDS[userType] || FIELDS.artist;
+  const navigate = useNavigate();
 
-  const [form,    setForm]    = useState({});
+  // Read user_type from localStorage — set by AuthCallback from the
+  // OAuth URL param (most reliable source for new users)
+  const userType = localStorage.getItem('user_type') || 'artist';
+  const fields   = FIELDS[userType] || FIELDS.artist;
+
+  const [form,    setForm]    = useState(() => {
+    const empty = {};
+    fields.forEach(f => { empty[f.key] = ''; });
+    return empty;
+  });
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
   const [error,   setError]   = useState('');
-  const [step,    setStep]    = useState(0); // which field is "active" visually
 
-  // Prefill from server
+  // Prefill from server — /api/me/ returns { user: {...}, gallery: {...}, artist: {...} }
   useEffect(() => {
     api.getMyProfile()
       .then(data => {
+        // Merge all sub-objects so any field key resolves regardless of nesting
+        const u       = data.user    ?? {};
+        const g       = data.gallery ?? {};
+        const a       = data.artist  ?? {};
+        const merged  = { ...a, ...g, ...u };   // user fields win
+
         const prefilled = {};
-        fields.forEach(f => { prefilled[f.key] = data[f.key] || ''; });
+        fields.forEach(f => {
+          prefilled[f.key] = merged[f.key] || '';
+        });
         setForm(prefilled);
+
+        // Also sync username and user_type in case they weren't stored yet
+        if (u.username)  localStorage.setItem('username',  u.username);
+        if (u.user_type) localStorage.setItem('user_type', u.user_type);
       })
       .catch(() => {
-        const empty = {};
-        fields.forEach(f => { empty[f.key] = ''; });
-        setForm(empty);
+        // Leave form empty — user can fill it in
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleChange = (key, value) => {
     setForm(prev => ({ ...prev, [key]: value }));
+    if (error) setError('');
   };
 
   const handleSubmit = async () => {
-    // Validate required fields
     const missing = fields.filter(f => f.required && !form[f.key]?.trim());
     if (missing.length) {
       setError(`Please fill in: ${missing.map(f => f.label).join(', ')}`);
@@ -150,10 +166,7 @@ export default function CompleteProfile() {
 
     try {
       await api.completeProfile(form);
-      // Redirect based on user type
-      if (userType === 'gallery')   navigate('/profile');
-      else if (userType === 'artist') navigate('/profile');
-      else navigate('/');
+      navigate('/profile', { replace: true });
     } catch (e) {
       setError(e.message || 'Something went wrong. Please try again.');
     } finally {
@@ -161,30 +174,32 @@ export default function CompleteProfile() {
     }
   };
 
-  const handleSkip = () => {
-    if (userType === 'gallery') navigate('/profile');
-    else navigate('/');
-  };
+  const handleSkip = () => navigate('/profile', { replace: true });
 
-  // ── Render ──────────────────────────────────────────────────────────────
+  // ── Loading ──────────────────────────────────────────────────────────────
 
   if (loading) {
     return (
       <div style={styles.loadingWrap}>
         <div style={styles.spinner} />
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
   }
 
-  const typeLabel = {
-    gallery:   'Gallery',
-    artist:    'Artist',
-    collector: 'Collector',
-  }[userType] || 'Profile';
+  // ── Labels ───────────────────────────────────────────────────────────────
+
+  const typeLabel = { gallery: 'Gallery', artist: 'Artist', collector: 'Collector' }[userType] || 'Profile';
+
+  const filledCount = fields.filter(f => form[f.key]?.trim()).length;
+  const progress    = Math.round((filledCount / fields.length) * 100);
+
+  // ── Render ───────────────────────────────────────────────────────────────
 
   return (
     <div style={styles.page}>
-      {/* Left column — branding / context */}
+
+      {/* ── Left panel — branding ── */}
       <div style={styles.left}>
         <a href="/" style={styles.logo}>CONTROLLED.MOTIVES</a>
 
@@ -201,35 +216,41 @@ export default function CompleteProfile() {
               : 'Tell us a little about yourself to personalise your experience.'}
           </p>
 
-          {/* Field progress pills */}
+          {/* Progress bar */}
+          <div style={styles.progressWrap}>
+            <div style={styles.progressTrack}>
+              <div style={{ ...styles.progressFill, width: `${progress}%` }} />
+            </div>
+            <p style={styles.progressLabel}>{filledCount} / {fields.length} fields complete</p>
+          </div>
+
+          {/* Field pills */}
           <div style={styles.pills}>
-            {fields.map((f, i) => (
-              <div
-                key={f.key}
-                style={{
-                  ...styles.pill,
-                  background: form[f.key]?.trim()
-                    ? 'var(--text-dark, #111)'
-                    : 'transparent',
-                  color: form[f.key]?.trim()
-                    ? '#fff'
-                    : 'var(--text-muted, #888)',
-                  borderColor: form[f.key]?.trim()
-                    ? 'var(--text-dark, #111)'
-                    : 'var(--mid-grey, #ddd)',
-                }}
-              >
-                {f.label}
-                {f.required && (
-                  <span style={{ color: form[f.key]?.trim() ? '#fff' : '#c94b4b', marginLeft: 2 }}>*</span>
-                )}
-              </div>
-            ))}
+            {fields.map(f => {
+              const filled = !!form[f.key]?.trim();
+              return (
+                <div
+                  key={f.key}
+                  style={{
+                    ...styles.pill,
+                    background:   filled ? 'rgba(255,255,255,0.15)' : 'transparent',
+                    color:        filled ? '#fff' : 'rgba(255,255,255,0.4)',
+                    borderColor:  filled ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.15)',
+                  }}
+                >
+                  {filled && <span style={{ marginRight: 5, fontSize: 9 }}>✓</span>}
+                  {f.label}
+                  {f.required && !filled && (
+                    <span style={{ color: '#e07070', marginLeft: 2 }}>*</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {/* Right column — form */}
+      {/* ── Right panel — form ── */}
       <div style={styles.right}>
         <div style={styles.formCard}>
           <h2 style={styles.formTitle}>
@@ -240,12 +261,8 @@ export default function CompleteProfile() {
           </p>
 
           <div style={styles.fields}>
-            {fields.map((field, i) => (
-              <div
-                key={field.key}
-                style={styles.fieldWrap}
-                onFocus={() => setStep(i)}
-              >
+            {fields.map(field => (
+              <div key={field.key} style={styles.fieldWrap}>
                 <label style={styles.label}>
                   {field.label}
                   {field.required && (
@@ -274,18 +291,14 @@ export default function CompleteProfile() {
             ))}
           </div>
 
-          {error && (
-            <div style={styles.errorBox}>
-              {error}
-            </div>
-          )}
+          {error && <div style={styles.errorBox}>{error}</div>}
 
           <div style={styles.actions}>
             <button
               style={{
                 ...styles.submitBtn,
                 opacity: saving ? 0.6 : 1,
-                cursor: saving ? 'not-allowed' : 'pointer',
+                cursor:  saving ? 'not-allowed' : 'pointer',
               }}
               onClick={handleSubmit}
               disabled={saving}
@@ -299,11 +312,24 @@ export default function CompleteProfile() {
           </div>
         </div>
       </div>
+
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+        * { box-sizing: border-box; }
+        textarea:focus, input:focus {
+          outline: none;
+          border-color: #111 !important;
+        }
+        @media (max-width: 768px) {
+          .cp-page { grid-template-columns: 1fr !important; }
+          .cp-left { display: none !important; }
+        }
+      `}</style>
     </div>
   );
 }
 
-// ── Styles — matches Controlled Motives' refined, editorial aesthetic ─────
+// ── Styles ────────────────────────────────────────────────────────────────
 
 const styles = {
   page: {
@@ -313,9 +339,9 @@ const styles = {
     fontFamily: 'var(--font-display, "Times New Roman", serif)',
   },
 
-  // ── Left ────────────────────────────────────────────────────────────────
+  // Left
   left: {
-    background: 'var(--text-dark, #111)',
+    background: '#111',
     color: '#fff',
     padding: '48px 56px',
     display: 'flex',
@@ -327,38 +353,61 @@ const styles = {
   },
   logo: {
     fontFamily: 'var(--font-display, "Times New Roman", serif)',
-    fontSize: 13,
+    fontSize: 12,
     letterSpacing: '0.18em',
     color: '#fff',
     textDecoration: 'none',
     marginBottom: 'auto',
+    opacity: 0.7,
   },
   leftContent: {
     marginTop: 'auto',
     paddingBottom: 24,
   },
   leftEyebrow: {
-    fontSize: 11,
+    fontSize: 10,
     letterSpacing: '0.2em',
     textTransform: 'uppercase',
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,255,255,0.4)',
     marginBottom: 16,
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
   },
   leftHeading: {
-    fontSize: 52,
+    fontSize: 48,
     fontWeight: 300,
     lineHeight: 1.05,
-    marginBottom: 24,
+    marginBottom: 20,
     letterSpacing: '-0.01em',
   },
   leftSub: {
-    fontSize: 15,
-    lineHeight: 1.65,
-    color: 'rgba(255,255,255,0.6)',
+    fontSize: 14,
+    lineHeight: 1.7,
+    color: 'rgba(255,255,255,0.5)',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
-    maxWidth: 360,
-    marginBottom: 40,
+    maxWidth: 340,
+    marginBottom: 32,
+  },
+  progressWrap: {
+    marginBottom: 24,
+  },
+  progressTrack: {
+    height: 1,
+    background: 'rgba(255,255,255,0.12)',
+    borderRadius: 1,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  progressFill: {
+    height: '100%',
+    background: 'rgba(255,255,255,0.6)',
+    borderRadius: 1,
+    transition: 'width 0.3s ease',
+  },
+  progressLabel: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.35)',
+    fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
+    letterSpacing: '0.08em',
   },
   pills: {
     display: 'flex',
@@ -367,18 +416,18 @@ const styles = {
   },
   pill: {
     fontSize: 11,
-    letterSpacing: '0.08em',
+    letterSpacing: '0.06em',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
     padding: '5px 12px',
     borderRadius: 999,
     border: '1px solid',
-    transition: 'all 0.25s ease',
+    transition: 'all 0.2s ease',
     userSelect: 'none',
   },
 
-  // ── Right ───────────────────────────────────────────────────────────────
+  // Right
   right: {
-    background: 'var(--bg-light, #fafaf8)',
+    background: '#fafaf8',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -387,25 +436,25 @@ const styles = {
   },
   formCard: {
     width: '100%',
-    maxWidth: 480,
+    maxWidth: 460,
   },
   formTitle: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: 300,
     letterSpacing: '-0.01em',
-    color: 'var(--text-dark, #111)',
+    color: '#111',
     marginBottom: 6,
   },
   formSub: {
     fontSize: 13,
-    color: 'var(--text-muted, #888)',
+    color: '#999',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
-    marginBottom: 36,
+    marginBottom: 32,
   },
   fields: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 24,
+    gap: 22,
   },
   fieldWrap: {
     display: 'flex',
@@ -413,21 +462,21 @@ const styles = {
     gap: 7,
   },
   label: {
-    fontSize: 11,
+    fontSize: 10,
     letterSpacing: '0.14em',
     textTransform: 'uppercase',
-    color: 'var(--text-dark, #111)',
+    color: '#111',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
   },
   input: {
     width: '100%',
-    padding: '12px 14px',
-    fontSize: 15,
+    padding: '11px 14px',
+    fontSize: 14,
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
-    color: 'var(--text-dark, #111)',
+    color: '#111',
     background: '#fff',
-    border: '1px solid var(--mid-grey, #ddd)',
-    borderRadius: 4,
+    border: '1px solid #e0e0e0',
+    borderRadius: 3,
     outline: 'none',
     transition: 'border-color 0.2s',
     boxSizing: 'border-box',
@@ -435,31 +484,32 @@ const styles = {
   textarea: {
     resize: 'vertical',
     lineHeight: 1.6,
-    minHeight: 100,
+    minHeight: 96,
   },
   errorBox: {
     marginTop: 20,
-    padding: '12px 16px',
+    padding: '11px 14px',
     background: '#fff5f5',
     border: '1px solid #fccaca',
-    borderRadius: 4,
+    borderRadius: 3,
     fontSize: 13,
     color: '#c94b4b',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
   },
   actions: {
-    marginTop: 36,
+    marginTop: 32,
     display: 'flex',
     flexDirection: 'column',
     gap: 12,
     alignItems: 'flex-start',
   },
   submitBtn: {
-    padding: '13px 32px',
-    fontSize: 13,
+    padding: '12px 28px',
+    fontSize: 12,
     letterSpacing: '0.1em',
+    textTransform: 'uppercase',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
-    background: 'var(--text-dark, #111)',
+    background: '#111',
     color: '#fff',
     border: 'none',
     borderRadius: 2,
@@ -469,25 +519,29 @@ const styles = {
   skipBtn: {
     background: 'none',
     border: 'none',
-    fontSize: 13,
-    color: 'var(--text-muted, #888)',
+    fontSize: 12,
+    color: '#aaa',
     fontFamily: 'var(--font-body, "Helvetica Neue", sans-serif)',
     cursor: 'pointer',
     padding: 0,
     textDecoration: 'underline',
     textUnderlineOffset: 3,
+    letterSpacing: '0.04em',
   },
   loadingWrap: {
     minHeight: '100vh',
     display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 16,
+    background: '#fafaf8',
   },
   spinner: {
-    width: 24,
-    height: 24,
-    border: '2px solid var(--mid-grey, #ddd)',
-    borderTopColor: 'var(--text-dark, #111)',
+    width: 22,
+    height: 22,
+    border: '1.5px solid #e0e0e0',
+    borderTopColor: '#111',
     borderRadius: '50%',
     animation: 'spin 0.8s linear infinite',
   },
