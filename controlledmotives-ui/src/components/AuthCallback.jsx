@@ -47,7 +47,7 @@ export default function AuthCallback() {
         // Non-fatal — tokens are stored, navigation will proceed
       })
       .finally(() => {
-        navigate(isNew ? "/complete-profile" : "/", { replace: true });
+        navigate("/", { replace: true });
       });
 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
