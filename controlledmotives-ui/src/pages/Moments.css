@@ -246,12 +246,13 @@
     overflow: hidden;
   }
 
-  .moments,
-  .reel {
-    overflow: hidden;
+  .moments {
+    overflow-y: scroll;
+    overflow-x: hidden;
   }
 
   .reel {
+    overflow: hidden;
     height: 100svh;
   }
 
