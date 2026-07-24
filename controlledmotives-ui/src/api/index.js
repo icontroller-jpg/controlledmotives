@@ -11,18 +11,30 @@ const getAuthHeaders = () => {
 
 // ── Token refresh ──────────────────────────────────────────────────────────
 
+let refreshPromise = null;
+
 const doRefreshToken = async () => {
-  const refresh = localStorage.getItem('refresh_token');
-  if (!refresh) throw new Error('No refresh token');
-  const res = await fetch(`${BASE}/api/token/refresh/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh }),
-  });
-  if (!res.ok) throw new Error('Refresh failed');
-  const data = await res.json();
-  if (data.access) localStorage.setItem('access_token', data.access);
-  return data;
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    const refresh = localStorage.getItem('refresh_token');
+    if (!refresh) throw new Error('No refresh token');
+    const res = await fetch(`${BASE}/api/token/refresh/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh }),
+    });
+    if (!res.ok) throw new Error('Refresh failed');
+    const data = await res.json();
+    if (data.access) localStorage.setItem('access_token', data.access);
+    return data;
+  })();
+
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
 };
 
 // ── Core fetchers ──────────────────────────────────────────────────────────
@@ -79,11 +91,28 @@ const post = async (path, body, auth = true, _retry = true) => {
   return res.json();
 };
 
-const del = async (path) => {
-  const res = await fetch(`${BASE}${path}`, {
-    method: 'DELETE',
-    headers: getAuthHeaders(),
-  });
+const del = async (path, _retry = true) => {
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+  } catch (networkErr) {
+    throw new Error(`Network error: ${networkErr.message}`);
+  }
+
+  if (res.status === 401 && _retry) {
+    try {
+      await doRefreshToken();
+      return del(path, false);
+    } catch {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('user_type');
+      throw new Error('Session expired. Please log in again.');
+    }
+  }
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.status === 204 ? null : res.json();
 };
