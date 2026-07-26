@@ -16,7 +16,6 @@ import ProfileEdit from './components/ProfileEdit';
 import ViewProfile from './pages/ViewProfile';
 import PricingPage from './pages/PricingPage';
 import CollectorProfile from './pages/CollectorProfile';
-import ViewCollectorProfile from './pages/ViewCollectorProfile';
 import Search from './pages/Search';
 import Terms from './components/Terms';
 import Help from './components/Help';
@@ -57,8 +56,14 @@ function PublicOnly({ children }) {
   return isLoggedIn() ? <Navigate to="/" replace /> : children;
 }
 
-function RequireAuth() {
-  return isLoggedIn() ? <Outlet /> : <Navigate to="/login" replace />;
+// CHANGED: no longer an <Outlet>-wrapping parent route. That pattern gated
+// an entire subtree at once, which is what put artwork/artist/gallery pages
+// behind login and made them invisible to crawlers. This wraps a single
+// route's element instead, so account-only actions (upload, wallet, edit
+// profile, notifications) stay gated while content pages (artwork, artists,
+// gallery, profiles, search) are readable by anyone, logged in or not.
+function RequireAuth({ children }) {
+  return isLoggedIn() ? children : <Navigate to="/login" replace />;
 }
 
 function AppShell() {
@@ -126,30 +131,59 @@ export default function App() {
             </Suspense>
           } />
 
-          {/* ── All app routes require auth ── */}
-          <Route element={<RequireAuth />}>
-            <Route path="/" element={<AppShell />}>
-              <Route index element={<Home />} />
-              <Route path="gallery"              element={<Gallery />} />
-              <Route path="artwork/:id"          element={<ArtworkDetail />} />
-              <Route path="artists"              element={<Artists />} />
-              <Route path="notifications"        element={<Notifications onClose={() => window.history.back()} />} />
-              <Route path="upload"               element={<UploadPage />} />
-              <Route path="profile"              element={<Profile />} />
-              <Route path="profile/edit"         element={<ProfileEdit />} />
-              <Route path="profile/:username"    element={<ViewProfile />} />
-              <Route path="collector/:username"  element={<CollectorProfile />} />
-              <Route path="collector/:username"  element={<ViewCollectorProfile />} />
-              <Route path="pricing"              element={<PricingPage />} />
-              <Route path="search"               element={<Search />} />
-              <Route path="wallet"               element={<WalletDashboard />} />
-              <Route path="wallet/send"          element={<SendInternal />} />
-              <Route path="wallet/send-onchain"  element={<SendOnChain />} />
-              <Route path="wallet/history"       element={<TransactionHistory />} />
-              <Route path="wallet/cash-out"      element={<CashOut />} />
-              <Route path="wallet/deposit"       element={<Deposit />} />
-              <Route path="*"                    element={<NotFound />} />
-            </Route>
+          {/* ── Single layout for everything else. Public content routes and
+               account-only routes now live side by side here — auth is
+               applied per-route below, not to the whole subtree. ── */}
+          <Route path="/" element={<AppShell />}>
+            <Route index element={<Home />} />
+
+            {/* Public — indexable content. No auth required to view. */}
+            <Route path="gallery"              element={<Gallery />} />
+            <Route path="artwork/:id"          element={<ArtworkDetail />} />
+            <Route path="artists"              element={<Artists />} />
+            <Route path="profile/:username"    element={<ViewProfile />} />
+            <Route path="collector/:username"  element={<CollectorProfile />} />
+            {/* NOTE: this path was previously declared twice — once for
+                CollectorProfile, once for ViewCollectorProfile. React Router
+                only matches the first, so ViewCollectorProfile was already
+                dead code. Confirm whether it's used anywhere else before
+                removing the import for good. */}
+            <Route path="search"               element={<Search />} />
+            <Route path="pricing"              element={<PricingPage />} />
+
+            {/* Account-only — gated per-route, not per-subtree. */}
+            <Route path="notifications" element={
+              <RequireAuth><Notifications onClose={() => window.history.back()} /></RequireAuth>
+            } />
+            <Route path="upload" element={
+              <RequireAuth><UploadPage /></RequireAuth>
+            } />
+            <Route path="profile" element={
+              <RequireAuth><Profile /></RequireAuth>
+            } />
+            <Route path="profile/edit" element={
+              <RequireAuth><ProfileEdit /></RequireAuth>
+            } />
+            <Route path="wallet" element={
+              <RequireAuth><WalletDashboard /></RequireAuth>
+            } />
+            <Route path="wallet/send" element={
+              <RequireAuth><SendInternal /></RequireAuth>
+            } />
+            <Route path="wallet/send-onchain" element={
+              <RequireAuth><SendOnChain /></RequireAuth>
+            } />
+            <Route path="wallet/history" element={
+              <RequireAuth><TransactionHistory /></RequireAuth>
+            } />
+            <Route path="wallet/cash-out" element={
+              <RequireAuth><CashOut /></RequireAuth>
+            } />
+            <Route path="wallet/deposit" element={
+              <RequireAuth><Deposit /></RequireAuth>
+            } />
+
+            <Route path="*" element={<NotFound />} />
           </Route>
 
         </Routes>

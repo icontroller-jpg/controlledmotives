@@ -4,6 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { GalleryArtistsTab, ArtistInvitations } from '../components/GalleryArtists';
 import  '../components/GalleryArtists.css'
+import { SchemaMarkup, buildArtistSchema, buildGallerySchema, buildBreadcrumbSchema } from '../StructuredData';
 import './Profile.css';
 
 /* ── Icons ── */
@@ -57,6 +58,18 @@ function GalleryViewHeader({ user, following, followLoading, onFollow, isLoggedI
         {/* Top row: badge + follow/share actions */}
         <div className="gallery-header__top">
           <div className="gallery-badge">
+            {/* NOTE: unrelated to structured data, but worth flagging —
+                this badge renders unconditionally for every gallery-type
+                profile, with no `verified` field backing it anywhere in
+                the data this component receives. Whether or not it's
+                shown in the UI, buildGallerySchema below only sets
+                schema.org "memberOf" when a real verified flag is true —
+                it does NOT trust this badge, since encoding an unverified
+                claim into structured data is worse than showing it in the
+                UI (search engines and AI systems treat JSON-LD as fact,
+                not decoration). Worth adding a real `is_verified` field
+                on the gallery record if this claim should be load-bearing
+                anywhere, including here in the UI itself. */}
             <VerifiedBadge />
             <span>Verified Gallery</span>
           </div>
@@ -307,12 +320,49 @@ export default function ViewProfile() {
       }
     : null;
 
+  const pageUrl = `https://controlledmotives.com/profile/${username}`;
+
+  // Person for artists, ArtGallery for galleries — these are different
+  // real-world entity types and schema.org has distinct vocabulary for
+  // each; using Person for both would misrepresent galleries as people.
+  const profileSchema = isGallery
+    ? buildGallerySchema({
+        name,
+        bio,
+        imageUrl: avatar,
+        city: location,
+        pageUrl,
+        // Deliberately not wired to the "Verified Gallery" badge above —
+        // see the note in GalleryViewHeader. Flip this once there's a
+        // real verification field on the gallery record.
+        verified: false,
+      })
+    : buildArtistSchema({
+        name,
+        bio,
+        imageUrl: avatar,
+        username,
+        pageUrl,
+        // No verified artist-owned social links available in this data
+        // shape — leave empty rather than guessing at a sameAs URL.
+        sameAs: [],
+      });
+
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: "Home", url: "https://controlledmotives.com/" },
+    { name: isGallery ? "Brands" : "Artists", url: `https://controlledmotives.com/${isGallery ? 'brands' : 'artists'}` },
+    { name, url: pageUrl }
+  ]);
+
   /* ═══════════════════════════════════════════
       GALLERY LAYOUT
   ═══════════════════════════════════════════ */
   if (isGallery) {
     return (
       <div className="ig-profile ig-profile--gallery page-enter">
+
+        <SchemaMarkup data={profileSchema} />
+        <SchemaMarkup data={breadcrumbSchema} />
 
         <GalleryViewHeader
           user={galleryUser}
@@ -401,6 +451,9 @@ export default function ViewProfile() {
   ═══════════════════════════════════════════ */
   return (
     <div className="ig-profile page-enter">
+
+      <SchemaMarkup data={profileSchema} />
+      <SchemaMarkup data={breadcrumbSchema} />
 
       {/* ── Header ── */}
       <div className="ig-profile__header">

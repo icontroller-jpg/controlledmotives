@@ -3,9 +3,12 @@
  * -------------------
  * Reusable JSON-LD injector for per-page schema (works with plain React, Vite, Next.js, etc.)
  *
- * NOTE: Organization and WebSite schema now live sitewide in index.html —
- * they are NOT duplicated here. This file only handles page-specific schema:
- * artworks, artists, breadcrumbs, and category/collection lists.
+ * NOTE: Organization, Brand, OnlineStore, and WebSite schema live sitewide in
+ * index.html as a single connected @graph — they are NOT duplicated here.
+ * This file only handles page-specific schema (artworks, artists,
+ * breadcrumbs, category/collection lists), and where a page needs to
+ * reference the org/brand, it does so via the same stable @id's declared
+ * in index.html rather than re-declaring an inline Organization object.
  *
  * USAGE:
  * Drop <SchemaMarkup data={yourSchemaObject} /> anywhere in a page component.
@@ -13,6 +16,8 @@
  */
 
 import React from 'react';
+
+const ORG_ID = 'https://controlledmotives.com/#organization';
 
 export function SchemaMarkup({ data }) {
   return (
@@ -64,11 +69,18 @@ export function buildArtworkSchema(artwork, pageUrl) {
     ? images.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(i => i.image_url)
     : image_url ? [image_url] : [];
 
-  const availability = (!is_for_sale && price)
-    ? "https://schema.org/OutOfStock"   // sold
-    : is_for_sale
-      ? "https://schema.org/InStock"
-      : "https://schema.org/OutOfStock"; // not for sale / inquiry-only
+  // Availability mapping — mirrors the isSold/isForSale/inquiry logic in
+  // CollectorCard.jsx so the schema never disagrees with what's on the page:
+  //   is_for_sale === true             -> genuinely purchasable now (InStock)
+  //   is_for_sale === false + a price  -> was priced, now off-market. This is
+  //     a one-off/edition artwork, not restocking inventory, so SoldOut is
+  //     the accurate schema.org value here (not the generic OutOfStock).
+  //   is_for_sale === true + no price  -> price-on-request / inquiry-only.
+  //     No Offer is emitted at all (see the `price ?` guard below) rather
+  //     than inventing a price or a misleading availability state.
+  const availability = is_for_sale
+    ? 'https://schema.org/InStock'
+    : 'https://schema.org/SoldOut';
 
   return {
     "@context": "https://schema.org",
@@ -99,7 +111,9 @@ export function buildArtworkSchema(artwork, pageUrl) {
       "price": price,
       "availability": availability,
       "itemCondition": "https://schema.org/NewCondition",
-      "seller": { "@type": "Organization", "name": "Controlled Motives" }
+      // Reference the sitewide Organization instead of declaring a second,
+      // disconnected "Controlled Motives" Organization node per artwork.
+      "seller": { "@id": ORG_ID }
     } : undefined
   };
 }
@@ -141,9 +155,8 @@ export function buildExhibitionSchema(artwork, pageUrl) {
       "name": venue || city,
       "address": city || undefined
     } : undefined,
-    "organizer": curator ? { "@type": "Person", "name": curator } : {
-      "@type": "Organization", "name": "Controlled Motives"
-    },
+    // Reference the sitewide Organization instead of an inline duplicate.
+    "organizer": curator ? { "@type": "Person", "name": curator } : { "@id": ORG_ID },
     "performer": artist_count ? {
       "@type": "Organization", "name": `${artist_count} featured artists`
     } : undefined,
@@ -157,6 +170,53 @@ export function buildExhibitionSchema(artwork, pageUrl) {
       "@type": "Offer",
       "price": "0",
       "priceCurrency": "USD"
+    } : undefined
+  };
+}
+
+/* ============================================================
+   1c. CATALOGUE ARTWORK SCHEMA — /artwork/:id pages, sourced from
+   the external catalogue API (Art Institute of Chicago, The Met,
+   and Controlled Motives' own uploads via source: 'cma'). This is
+   a different shape from buildArtworkSchema(): `artist` is a plain
+   attribution string, not a CM user account, and there's no
+   is_for_sale flag.
+
+   SAFETY RULE: never emit an Offer for museum-sourced works. A
+   `price` field can appear on 'aic'/'met' items due to an upstream
+   data bug — even once that's fixed, only 'cma' (Controlled
+   Motives' own catalogue) is treated as sellable. This guard stays
+   in place regardless of whether the data bug gets fixed, since a
+   false Offer attributing a museum-held work to Controlled Motives
+   as seller is exactly the kind of unsupported claim to avoid.
+   ============================================================ */
+const SELLABLE_SOURCES = new Set(['cma']);
+
+export function buildCatalogueArtworkSchema(artwork, pageUrl) {
+  const { title, artist, date, medium, category, image_url, price, source } = artwork;
+
+  // `artist` is a plain string here (e.g. "Vincent van Gogh" for museum
+  // pieces). Never build a /profile/{artist} link from it — museum
+  // attributions aren't CM user accounts, and that link would 404.
+  const isSellable = SELLABLE_SOURCES.has(source);
+
+  return {
+    "@context": "https://schema.org",
+    "@type": "VisualArtwork",
+    "name": title || "Untitled",
+    "image": image_url ? [image_url] : undefined,
+    "creator": artist ? { "@type": "Person", "name": artist } : undefined,
+    "dateCreated": date || undefined,
+    "artMedium": medium || category || undefined,
+    "url": pageUrl,
+    "offers": (isSellable && price) ? {
+      "@type": "Offer",
+      "url": pageUrl,
+      "priceCurrency": "USD",
+      "price": price,
+      "availability": "https://schema.org/InStock",
+      "itemCondition": "https://schema.org/NewCondition",
+      "seller": { "@id": ORG_ID }
     } : undefined
   };
 }
@@ -183,17 +243,49 @@ export function buildBreadcrumbSchema(crumbs) {
 /* ============================================================
    3. PERSON SCHEMA — every artist profile page
    Helps individual artists become searchable entities themselves.
+
+   pageUrl now matches the real route in App.jsx (profile/:username) —
+   it previously pointed at /artists/{slug}, which doesn't exist as a
+   route, so the schema's own "url" field was pointing at a 404.
    ============================================================ */
-export function buildArtistSchema({ name, bio, imageUrl, pageUrl, sameAs = [] }) {
+export function buildArtistSchema({ name, bio, imageUrl, username, pageUrl, sameAs = [] }) {
+  const resolvedUrl = pageUrl || (username ? `https://controlledmotives.com/profile/${username}` : undefined);
   return {
     "@context": "https://schema.org",
     "@type": "Person",
     "name": name,
     "description": bio,
     "image": imageUrl,
+    "url": resolvedUrl,
+    "sameAs": sameAs, // artist's own Instagram, website, etc. if available — never the org's
+    "jobTitle": "Artist",
+    // "affiliation", not "worksFor" — artists are represented/featured on
+    // Controlled Motives, not employed by it, so this avoids implying a
+    // relationship that isn't true.
+    "affiliation": { "@id": ORG_ID }
+  };
+}
+
+/* ============================================================
+   3b. ART GALLERY SCHEMA — gallery profile pages
+   ViewProfile.jsx renders two different entity types (artist vs.
+   gallery) through one component. Person is the wrong type for a
+   gallery — ArtGallery is the correct schema.org type (a Store/
+   LocalBusiness subtype). `memberOf` is only set when `verified`
+   is true, matching the "Verified Gallery" badge the page itself
+   already shows — this reflects a relationship the UI already
+   asserts, rather than adding one that isn't there.
+   ============================================================ */
+export function buildGallerySchema({ name, bio, imageUrl, city, pageUrl, verified = false }) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ArtGallery",
+    "name": name,
+    "description": bio || undefined,
+    "image": imageUrl || undefined,
     "url": pageUrl,
-    "sameAs": sameAs, // artist's own Instagram, website, etc. if available
-    "jobTitle": "Artist"
+    "address": city ? { "@type": "PostalAddress", "addressLocality": city } : undefined,
+    ...(verified ? { "memberOf": { "@id": ORG_ID } } : {})
   };
 }
 
@@ -216,98 +308,4 @@ export function buildItemListSchema({ listName, items }) {
       "image": item.imageUrl
     }))
   };
-}
-
-
-import { useParams, useLocation } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { SchemaMarkup, buildArtworkSchema, buildExhibitionSchema, buildBreadcrumbSchema } from './StructuredData';
-
-function ArtworkDetailPage() {
-  const { id } = useParams();
-  const location = useLocation();
-  const [artwork, setArtwork] = useState(location.state?.artwork || null);
-
-  useEffect(() => {
-    if (!artwork) {
-      // IMPORTANT: this fetch path is what Googlebot actually hits —
-      // it never carries React Router state. If this endpoint doesn't
-      // exist yet, the page has NO schema (and arguably no content)
-      // for any crawler or shared link. Replace with your real endpoint.
-      fetch(`${import.meta.env.REACT_APP_API_URL}/api/artworks/${id}/`)
-        .then(res => res.json())
-        .then(setArtwork)
-        .catch(console.error);
-    }
-  }, [id, artwork]);
-
-  if (!artwork) return <div>Loading...</div>;
-
-  const isExhibition = !!artwork.exhibition_title;
-  const pageUrl = `https://controlledmotives.com/artwork/${artwork.id}`;
-
-  const schema = isExhibition
-    ? buildExhibitionSchema(artwork, pageUrl)
-    : buildArtworkSchema(artwork, pageUrl);
-
-  const breadcrumbSchema = buildBreadcrumbSchema([
-    { name: "Home", url: "https://controlledmotives.com" },
-    { name: isExhibition ? "Exhibitions" : "Art", url: `https://controlledmotives.com/${isExhibition ? 'exhibitions' : 'art'}` },
-    { name: artwork.exhibition_title || artwork.title, url: pageUrl }
-  ]);
-
-  return (
-    <>
-      <SchemaMarkup data={schema} />
-      <SchemaMarkup data={breadcrumbSchema} />
-      {/* rest of your page JSX — likely reuses the Modal layout from CollectorCard.jsx */}
-    </>
-  );
-}
-
-
-import { SchemaMarkup, buildArtistSchema } from './StructuredData';
-
-function ArtistPage({ artist }) {
-  const artistSchema = buildArtistSchema({
-    name: artist.name,
-    bio: artist.bio,
-    imageUrl: artist.imageUrl,
-    pageUrl: `https://controlledmotives.com/artists/${artist.slug}`,
-    sameAs: artist.socialLinks || []
-  });
-
-  return (
-    <>
-      <SchemaMarkup data={artistSchema} />
-      {/* rest of your page JSX */}
-    </>
-  );
-}
-
-
-import { SchemaMarkup, buildItemListSchema, buildBreadcrumbSchema } from './StructuredData';
-
-function CategoryPage({ categoryName, artworks }) {
-  const itemListSchema = buildItemListSchema({
-    listName: categoryName,
-    items: artworks.map(a => ({
-      name: a.title,
-      url: `https://controlledmotives.com/art/${a.slug}`,
-      imageUrl: a.imageUrl
-    }))
-  });
-
-  const breadcrumbSchema = buildBreadcrumbSchema([
-    { name: "Home", url: "https://controlledmotives.com" },
-    { name: categoryName, url: `https://controlledmotives.com/${categoryName.toLowerCase()}` }
-  ]);
-
-  return (
-    <>
-      <SchemaMarkup data={itemListSchema} />
-      <SchemaMarkup data={breadcrumbSchema} />
-      {/* rest of your page JSX */}
-    </>
-  );
 }

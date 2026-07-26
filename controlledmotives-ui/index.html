@@ -10,31 +10,28 @@
     <!-- Primary SEO meta -->
     <meta
       name="description"
-      content="Controlled Motives is a next-generation art and culture platform connecting artists, collectors, digital ownership, and creative expression."
+      content="Controlled Motives is a global luxury art marketplace connecting collectors with exceptional art, fashion, design, and culturally significant creative works from emerging and established creators."
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://controlledmotives.com/" />
-    <!-- ^ replace with your real domain if different, and set the page-specific
-         canonical URL on non-homepage pages (e.g. /art/[slug], /artists/[slug]) -->
+    <!-- Set the page-specific canonical URL on non-homepage pages too
+         (e.g. /art/[slug], /artists/[slug], /profile/[username]) — this
+         tag only covers "/". -->
 
     <title>Controlled Motives | Luxury Art Marketplace for Collectors & Artists</title>
-    <!-- ^ Original title was just the brand name — search engines weight the
-         <title> tag heavily, so working in "luxury art marketplace" here
-         directly supports ranking for that phrase. Keep brand name first
-         if brand recognition matters more to you than keyword targeting;
-         either order works, this just leads with intent-match. -->
 
     <!-- Open Graph (controls how links look when shared on social/iMessage/Slack) -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Controlled Motives | Luxury Art Marketplace" />
     <meta
       property="og:description"
-      content="A curated platform connecting collectors with fine art, sculpture, and photography from established and emerging artists."
+      content="A global marketplace for exceptional art, fashion, design, and collectible creative works."
     />
     <meta property="og:url" content="https://controlledmotives.com/" />
     <meta property="og:image" content="https://controlledmotives.com/controlled-logo.png" />
-    <!-- ^ create a 1200x630px image for this — without it, shared links show
-         no preview image at all, which hurts click-through on social -->
+    <!-- ^ create a 1200x630px image for this — a square logo will get
+         cropped oddly in most social unfurls. Without a proper OG image,
+         shared links show no preview at all. -->
     <meta property="og:site_name" content="Controlled Motives" />
 
     <!-- Twitter/X card -->
@@ -42,7 +39,7 @@
     <meta name="twitter:title" content="Controlled Motives | Luxury Art Marketplace" />
     <meta
       name="twitter:description"
-      content="A curated platform connecting collectors with fine art, sculpture, and photography from established and emerging artists."
+      content="A global marketplace for exceptional art, fashion, design, and collectible creative works."
     />
     <meta name="twitter:image" content="https://controlledmotives.com/controlled-logo.png" />
 
@@ -74,42 +71,75 @@
     </script>
 
     <!-- Sitewide JSON-LD structured data -->
-    <!-- This loads on every page since it's in index.html. Page-specific
-         schema (VisualArtwork/Product for each artwork, Person for each
-         artist, BreadcrumbList per page) should still be injected per-page
-         via the SchemaMarkup.jsx component, not here. -->
+    <!-- Single connected entity graph: Organization <-> Brand <-> OnlineStore
+         <-> WebSite, linked via stable @id references instead of separate,
+         disconnected schema blocks. Page-specific schema (VisualArtwork/
+         Product, Person, Event, BreadcrumbList, ItemList) comes from
+         StructuredData.jsx per page, and references these same @id's
+         (e.g. offers.seller, Person.affiliation) instead of re-declaring
+         an inline Organization on every artwork/artist page. -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "Organization",
-      "name": "Controlled Motives",
-      "url": "https://controlledmotives.com",
-      "logo": "https://controlledmotives.com/controlled-logo.png",
-      "description": "ControlledMotives is a global luxury art marketplace connecting collectors with exceptional art, fashion, design, and culturally significant creative works from emerging and established creators.",
-      "sameAs": [
-        "https://www.instagram.com/controlledmotives",
-        "https://www.facebook.com/controlledmotives",
-        "https://www.linkedin.com/company/controlledmotives"
-      ],
-      "contactPoint": {
-        "@type": "ContactPoint",
-        "contactType": "customer service",
-        "email": "notifications@controlledmotives.com"
-      }
-    }
-    </script>
-
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "Controlled Motives",
-      "url": "https://controlledmotives.com",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": "https://controlledmotives.com/search?q={search_term_string}",
-        "query-input": "required name=search_term_string"
-      }
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://controlledmotives.com/#organization",
+          "name": "Controlled Motives",
+          "alternateName": "ControlledMotives",
+          "url": "https://controlledmotives.com/",
+          "logo": {
+            "@type": "ImageObject",
+            "@id": "https://controlledmotives.com/#logo",
+            "url": "https://controlledmotives.com/controlled-logo.png"
+          },
+          "description": "Controlled Motives is a global luxury art marketplace connecting collectors with exceptional art, fashion, design, and culturally significant creative works from emerging and established creators.",
+          "brand": { "@id": "https://controlledmotives.com/#brand" },
+          "sameAs": [
+            "https://www.instagram.com/controlledmotives",
+            "https://www.facebook.com/controlledmotives",
+            "https://www.linkedin.com/company/controlledmotives"
+          ],
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "contactType": "customer service",
+            "email": "notifications@controlledmotives.com"
+          }
+        },
+        {
+          "@type": "Brand",
+          "@id": "https://controlledmotives.com/#brand",
+          "name": "Controlled Motives",
+          "alternateName": "ControlledMotives",
+          "url": "https://controlledmotives.com/",
+          "logo": "https://controlledmotives.com/controlled-logo.png",
+          "sameAs": [
+            "https://www.instagram.com/controlledmotives",
+            "https://www.facebook.com/controlledmotives",
+            "https://www.linkedin.com/company/controlledmotives"
+          ]
+        },
+        {
+          "@type": "OnlineStore",
+          "@id": "https://controlledmotives.com/#store",
+          "name": "Controlled Motives",
+          "url": "https://controlledmotives.com/",
+          "brand": { "@id": "https://controlledmotives.com/#brand" },
+          "parentOrganization": { "@id": "https://controlledmotives.com/#organization" }
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://controlledmotives.com/#website",
+          "name": "Controlled Motives",
+          "url": "https://controlledmotives.com/",
+          "publisher": { "@id": "https://controlledmotives.com/#organization" },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://controlledmotives.com/search?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        }
+      ]
     }
     </script>
   </head>

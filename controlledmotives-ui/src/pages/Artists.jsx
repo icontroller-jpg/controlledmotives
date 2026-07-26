@@ -1,7 +1,14 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 import ArtistCard from '../components/ArtistCard';
+import { SchemaMarkup, buildItemListSchema, buildBreadcrumbSchema } from '../StructuredData';
 import './Artists.css';
+
+// A crawler only ever sees the schema emitted on first load, before any
+// client-side search/filter interaction — so the ItemList below is built
+// from the full unfiltered `artists` list, not `filtered`, and capped to
+// keep the JSON-LD payload reasonable on large rosters.
+const ITEMLIST_CAP = 100;
 
 export default function Artists() {
   const [artists, setArtists] = useState([]);
@@ -36,8 +43,32 @@ export default function Artists() {
     setFiltered(result);
   }, [artists, search, filter]);
 
+  // NOTE: `imageUrl` here assumes a.profile_picture (or a.user.profile_picture)
+  // — ArtistCard.jsx wasn't in what I've seen, so confirm this matches the
+  // field it actually renders. If it's under a different key, swap it here.
+  const itemListSchema = buildItemListSchema({
+    listName: "Artists",
+    items: artists.slice(0, ITEMLIST_CAP).map(a => ({
+      name: a.user?.username || a.username || 'Artist',
+      url: `https://controlledmotives.com/profile/${a.user?.username || a.username}`,
+      imageUrl: a.profile_picture || a.user?.profile_picture || undefined,
+    })).filter(item => item.url.endsWith('/undefined') === false)
+  });
+
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: "Home", url: "https://controlledmotives.com/" },
+    { name: "Artists", url: "https://controlledmotives.com/artists" }
+  ]);
+
   return (
     <div className="artists page-enter">
+      {!loading && artists.length > 0 && (
+        <>
+          <SchemaMarkup data={itemListSchema} />
+          <SchemaMarkup data={breadcrumbSchema} />
+        </>
+      )}
+
       <div className="artists__header">
         <div className="artists__header-inner">
           <p className="artists__eyebrow">Discover</p>

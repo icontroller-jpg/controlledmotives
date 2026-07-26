@@ -1,10 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ArtworkCard from '../components/ArtworkCard';
+import { SchemaMarkup, buildItemListSchema, buildBreadcrumbSchema } from '../StructuredData';
 import './Gallery.css';
 
 const CATEGORIES = ['All', 'Paintings', 'Photography', 'Abstract', 'Digital', 'Drawing', 'Fashion', 'Sculpture'];
 const PAGE_SIZE  = 24;
 const PROXY      = 'https://controlledmotives-jpg.onrender.com';
+// Crawlers only see whatever's rendered on the loaded page(s) before any
+// infinite-scroll interaction — cap the ItemList so the JSON-LD payload
+// doesn't grow unbounded as the user scrolls and `items` accumulates.
+const ITEMLIST_CAP = 100;
 
 const CATEGORY_MAP = {
   Paintings:   'painting',
@@ -144,8 +149,37 @@ export default function Gallery() {
 
   const allItems = [...userUploads, ...items];
 
+  const itemListSchema = buildItemListSchema({
+    listName: activeCategory === 'All' ? 'Art Collection' : activeCategory,
+    items: allItems.slice(0, ITEMLIST_CAP).map(aw => ({
+      name: aw.title || 'Untitled',
+      url: `https://controlledmotives.com/artwork/${aw.id}`,
+      imageUrl: aw.image_url || undefined,
+    }))
+  });
+
+  const breadcrumbSchema = buildBreadcrumbSchema(
+    activeCategory === 'All'
+      ? [
+          { name: "Home", url: "https://controlledmotives.com/" },
+          { name: "Art", url: "https://controlledmotives.com/gallery" },
+        ]
+      : [
+          { name: "Home", url: "https://controlledmotives.com/" },
+          { name: "Art", url: "https://controlledmotives.com/gallery" },
+          { name: activeCategory, url: `https://controlledmotives.com/gallery?category=${toApiCategory(activeCategory)}` },
+        ]
+  );
+
   return (
     <div className="gallery page-enter">
+
+      {!initialLoad && allItems.length > 0 && (
+        <>
+          <SchemaMarkup data={itemListSchema} />
+          <SchemaMarkup data={breadcrumbSchema} />
+        </>
+      )}
 
       {ingestStatus?.running && (
         <div className="gallery__ingest-banner">

@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { proxyImage } from '../components/ArtworkCard';
+// NOTE: path assumes StructuredData.jsx sits at src/StructuredData.jsx,
+// a sibling of pages/ and components/ — adjust the path if it lives
+// somewhere else in the real tree.
+import { SchemaMarkup, buildCatalogueArtworkSchema, buildBreadcrumbSchema } from '../StructuredData';
 import './ArtworkDetail.css';
 
 const RATIOS = [0.75, 1.0, 1.33, 0.85, 1.15, 0.65, 1.25, 0.9, 1.05, 0.7];
@@ -66,6 +70,9 @@ export default function ArtworkDetail() {
     setLoading(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
+    // This fetch is what a crawler actually gets — it never depends on
+    // React Router's location.state, so a direct hit on /artwork/:id
+    // still renders real content and schema.
     fetch(`${PROXY}/api/catalogue/${id}/`, { signal: controller.signal })
       .then(r => {
         if (!r.ok) throw new Error('not found');
@@ -102,6 +109,13 @@ export default function ArtworkDetail() {
   );
 
   // ── Not found ──
+  // IMPORTANT: this should also return a real 404 HTTP status from
+  // wherever this app is served (e.g. a catch-all rewrite that still
+  // serves index.html with a 404 status, or SSR). As pure client-side
+  // React, this renders "Artwork not found" but the server still
+  // returns 200 OK for the route, which search engines can treat as a
+  // soft-404 — worth checking in Search Console's URL Inspection tool
+  // once this is live.
   if (notFound || !artwork) return (
     <div className="artwork-detail artwork-detail--empty">
       <p>Artwork not found.</p>
@@ -121,8 +135,19 @@ export default function ArtworkDetail() {
   const sideRecs   = recs.slice(0, 6);
   const bottomRecs = recs.slice(6);
 
+  const pageUrl = `https://controlledmotives.com/artwork/${id}`;
+  const artworkSchema = buildCatalogueArtworkSchema(artwork, pageUrl);
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: "Home", url: "https://controlledmotives.com/" },
+    { name: "Art", url: "https://controlledmotives.com/gallery" },
+    { name: title || "Artwork", url: pageUrl }
+  ]);
+
   return (
     <div className="artwork-detail">
+
+      <SchemaMarkup data={artworkSchema} />
+      <SchemaMarkup data={breadcrumbSchema} />
 
       <button className="artwork-detail__back" onClick={() => navigate(-1)} aria-label="Go back">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
@@ -157,6 +182,15 @@ export default function ArtworkDetail() {
             {category && <div className="artwork-detail__meta-row"><span className="artwork-detail__meta-label">Category</span><span>{category}</span></div>}
           </div>
 
+          {/* NOTE: this still renders a price/Purchase button for ANY
+              source, including 'aic'/'met', because it reads `price`
+              directly rather than checking `source`. Per the confirmed
+              data bug, museum-sourced items shouldn't have a price at
+              all — but until that's fixed upstream, this UI will show
+              a "Purchase" button on a work Controlled Motives doesn't
+              own the rights to sell. Worth gating this the same way
+              buildCatalogueArtworkSchema now gates the Offer, e.g.
+              `{price && source === 'cma' && (...)}`. */}
           {price && (
             <p className="artwork-detail__price">${parseFloat(price).toLocaleString()}</p>
           )}
