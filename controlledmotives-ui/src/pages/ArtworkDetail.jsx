@@ -4,7 +4,12 @@ import { proxyImage } from '../components/ArtworkCard';
 // NOTE: path assumes StructuredData.jsx sits at src/StructuredData.jsx,
 // a sibling of pages/ and components/ — adjust the path if it lives
 // somewhere else in the real tree.
-import { SchemaMarkup, buildCatalogueArtworkSchema, buildBreadcrumbSchema } from '../StructuredData';
+import {
+  SchemaMarkup,
+  buildCatalogueArtworkSchema,
+  buildBreadcrumbSchema
+} from "../components/SEO/StructuredData";
+
 import './ArtworkDetail.css';
 
 const RATIOS = [0.75, 1.0, 1.33, 0.85, 1.15, 0.65, 1.25, 0.9, 1.05, 0.7];
