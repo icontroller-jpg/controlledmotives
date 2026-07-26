@@ -7,12 +7,44 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
+    <!-- Primary SEO meta -->
     <meta
       name="description"
       content="Controlled Motives is a next-generation art and culture platform connecting artists, collectors, digital ownership, and creative expression."
     />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://controlledmotives.com/" />
+    <!-- ^ replace with your real domain if different, and set the page-specific
+         canonical URL on non-homepage pages (e.g. /art/[slug], /artists/[slug]) -->
 
-    <title>Controlled Motives</title>
+    <title>Controlled Motives | Luxury Art Marketplace for Collectors & Artists</title>
+    <!-- ^ Original title was just the brand name — search engines weight the
+         <title> tag heavily, so working in "luxury art marketplace" here
+         directly supports ranking for that phrase. Keep brand name first
+         if brand recognition matters more to you than keyword targeting;
+         either order works, this just leads with intent-match. -->
+
+    <!-- Open Graph (controls how links look when shared on social/iMessage/Slack) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Controlled Motives | Luxury Art Marketplace" />
+    <meta
+      property="og:description"
+      content="A curated platform connecting collectors with fine art, sculpture, and photography from established and emerging artists."
+    />
+    <meta property="og:url" content="https://controlledmotives.com/" />
+    <meta property="og:image" content="https://controlledmotives.com/controlled-logo.png" />
+    <!-- ^ create a 1200x630px image for this — without it, shared links show
+         no preview image at all, which hurts click-through on social -->
+    <meta property="og:site_name" content="Controlled Motives" />
+
+    <!-- Twitter/X card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Controlled Motives | Luxury Art Marketplace" />
+    <meta
+      name="twitter:description"
+      content="A curated platform connecting collectors with fine art, sculpture, and photography from established and emerging artists."
+    />
+    <meta name="twitter:image" content="https://controlledmotives.com/controlled-logo.png" />
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -39,6 +71,46 @@
       gtag("js", new Date());
 
       gtag("config", "G-Z5WY0WGLVK");
+    </script>
+
+    <!-- Sitewide JSON-LD structured data -->
+    <!-- This loads on every page since it's in index.html. Page-specific
+         schema (VisualArtwork/Product for each artwork, Person for each
+         artist, BreadcrumbList per page) should still be injected per-page
+         via the SchemaMarkup.jsx component, not here. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "name": "Controlled Motives",
+      "url": "https://controlledmotives.com",
+      "logo": "https://controlledmotives.com/controlled-logo.png",
+      "description": "A curated luxury art marketplace connecting collectors with fine art, sculpture, and photography from established and emerging artists.",
+      "sameAs": [
+        "https://www.instagram.com/controlledmotives",
+        "https://www.facebook.com/controlledmotives",
+        "https://www.linkedin.com/company/controlledmotives"
+      ],
+      "contactPoint": {
+        "@type": "ContactPoint",
+        "contactType": "customer service",
+        "email": "notifications@controlledmotives.com"
+      }
+    }
+    </script>
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Controlled Motives",
+      "url": "https://controlledmotives.com",
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://controlledmotives.com/search?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
     </script>
   </head>
 
