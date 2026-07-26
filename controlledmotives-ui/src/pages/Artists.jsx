@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
 import ArtistCard from '../components/ArtistCard';
-import { SchemaMarkup, buildItemListSchema, buildBreadcrumbSchema } from '../StructuredData';
+import { SchemaMarkup, buildItemListSchema, buildBreadcrumbSchema } from '../components/SEO/StructuredData';
 import './Artists.css';
 
 // A crawler only ever sees the schema emitted on first load, before any
