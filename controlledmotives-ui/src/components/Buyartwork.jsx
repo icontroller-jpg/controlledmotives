@@ -76,7 +76,7 @@ export default function BuyArtwork({ post, onSuccess }) {
       {step === 'idle' && (
         <button className="buy-btn" onClick={handleBuy}>
           <span className="buy-btn-icon">◈</span>
-          Buy with card
+          Own This Masterpiece
         </button>
       )}
 
