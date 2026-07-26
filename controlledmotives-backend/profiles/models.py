@@ -928,14 +928,12 @@ class Artwork(models.Model):
         ('conceptual_mixed_media', 'Conceptual & Mixed Media'),
         ('fashion_wearable_art', 'Fashion & Wearable Art'),
 
-        # Traditional & Physical
         ('painting', 'Painting'),
         ('drawing_illustration', 'Drawing & Illustration'),
         ('sculpture', 'Sculpture'),
         ('printmaking', 'Printmaking'),
         ('ceramics_pottery', 'Ceramics & Pottery'),
 
-        # Digital & Modern
         ('digital_art', 'Digital Art'),
         ('graphic_design', 'Graphic Design'),
         ('3d_art_rendering', '3D Art & Rendering'),
@@ -943,57 +941,132 @@ class Artwork(models.Model):
         ('game_art', 'Game Art'),
         ('nft_crypto_art', 'NFT & Crypto Art'),
 
-        # Media & Content
         ('film_video', 'Film & Video'),
         ('visual_effects_vfx', 'Visual Effects (VFX)'),
         ('storyboarding', 'Storyboarding'),
 
-        # Street & Cultural
         ('street_art_graffiti', 'Street Art & Graffiti'),
         ('tattoo_art', 'Tattoo Art'),
         ('folk_traditional_art', 'Folk & Traditional Art'),
 
-        # Experimental / Niche
         ('installation_art', 'Installation Art'),
         ('performance_art', 'Performance Art'),
         ('generative_ai_art', 'Generative AI Art'),
 
-        # Commercial / Applied
         ('advertising_art', 'Advertising Art'),
         ('product_design', 'Product Design'),
         ('architecture', 'Architecture'),
 
-        # Writing-related (if your platform allows it)
         ('calligraphy_typography', 'Calligraphy & Typography'),
     ]
 
     title = models.CharField(max_length=255)
-    description = models.TextField()
+    description = models.TextField(blank=True)
+
     image = models.ImageField(upload_to='artworks/')
-    artist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='artworks_created')
+    artist = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='artworks_created'
+    )
+
     price = models.DecimalField(max_digits=10, decimal_places=2)
-    art_type = models.CharField(max_length=50, choices=ART_TYPE_CHOICES, default='design_illustration')
+
+    art_type = models.CharField(
+        max_length=50,
+        choices=ART_TYPE_CHOICES,
+        default='fine_arts'
+    )
+
+    # ─────────────────────────────
+    # SALE / INVENTORY
+    # ─────────────────────────────
+
     is_for_sale = models.BooleanField(default=False)
-    flowers = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='flowered_artworks', db_table='profiles_artwork_flowers')
+
+    is_sold = models.BooleanField(default=False)
+
+    # For editions
+    edition_total = models.PositiveIntegerField(
+        blank=True,
+        null=True
+    )
+
+    edition_sold = models.PositiveIntegerField(
+        default=0
+    )
+
+    # ─────────────────────────────
+    # PLATFORM FLAGS
+    # ─────────────────────────────
+
+    flowers = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name='flowered_artworks',
+        db_table='profiles_artwork_flowers'
+    )
+
     is_featured = models.BooleanField(default=False)
     is_trending = models.BooleanField(default=False)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    blockchain = models.CharField(max_length=100,        choices=[('ethereum', 'Ethereum'), ('polygon', 'Polygon'), ('solana', 'Solana'),
-                                           ('other', 'Other')], blank=True, null=True)
-    contract_address = models.CharField(max_length=255, blank=True, null=True)
-    mint_date = models.DateTimeField(blank=True, null=True)
-    nft_contract_address = models.CharField(max_length=255, blank=True, null=True)
-    nft_token_id = models.CharField(max_length=255, blank=True, null=True)
-    is_nft = models.BooleanField(default=False)
-    nft_url = models.URLField(blank=True, null=True)
-    category = models.CharField(max_length=100, blank=True, null=True)
 
+    # ─────────────────────────────
+    # BLOCKCHAIN
+    # ─────────────────────────────
+
+    blockchain = models.CharField(
+        max_length=100,
+        choices=[
+            ('ethereum', 'Ethereum'),
+            ('polygon', 'Polygon'),
+            ('solana', 'Solana'),
+            ('other', 'Other'),
+        ],
+        blank=True,
+        null=True
+    )
+
+    contract_address = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
+
+    mint_date = models.DateTimeField(
+        blank=True,
+        null=True
+    )
+
+    nft_contract_address = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
+
+    nft_token_id = models.CharField(
+        max_length=255,
+        blank=True,
+        null=True
+    )
+
+    is_nft = models.BooleanField(default=False)
+
+    nft_url = models.URLField(
+        blank=True,
+        null=True
+    )
+
+    category = models.CharField(
+        max_length=100,
+        blank=True,
+        null=True
+    )
 
     def __str__(self):
         return self.title
-
-
 
 
 class SecureFile(models.Model):

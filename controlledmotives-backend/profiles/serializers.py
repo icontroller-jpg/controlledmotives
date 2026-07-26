@@ -228,38 +228,264 @@ class ImageURLMixin(serializers.ModelSerializer):
 class ArtworkSerializer(serializers.ModelSerializer):
     """
     Main artwork serializer used by the React feed.
-    image_url is the presigned B2 URL — always use this in <img src>.
+
+    Provides:
+    - Artwork information
+    - Artist information
+    - Image URL
+    - Sale state
+    - Edition inventory
+    - Blockchain information
+    - Flower count
     """
+
+    # ─────────────────────────────
+    # ARTIST
+    # ─────────────────────────────
+
     artist = serializers.SerializerMethodField()
+
+    artist_username = serializers.CharField(
+        source='artist.username',
+        read_only=True
+    )
+
+    # ─────────────────────────────
+    # IMAGE
+    # ─────────────────────────────
+
     image_url = serializers.SerializerMethodField()
-    artist_username = serializers.CharField(source='artist.username', read_only=True)
+
+    # ─────────────────────────────
+    # SOCIAL
+    # ─────────────────────────────
+
     flower_count = serializers.SerializerMethodField()
 
+    # ─────────────────────────────
+    # INVENTORY
+    # ─────────────────────────────
 
+    remaining_count = serializers.SerializerMethodField()
+
+    # ─────────────────────────────
+    # DISPLAY STATUS
+    # ─────────────────────────────
+
+    availability_status = serializers.SerializerMethodField()
+
+    availability_label = serializers.SerializerMethodField()
 
     class Meta:
+
         model = Artwork
+
         fields = [
-            'id', 'title', 'description', 'image_url',
-            'price', 'art_type', 'is_for_sale', 'is_featured', 'is_trending',
-            'artist', 'artist_username', 'flower_count', 'blockchain', 'created_at',
+
+            # ─────────────────────
+            # CORE ARTWORK
+            # ─────────────────────
+
+            'id',
+            'title',
+            'description',
+            'image_url',
+
+            # ─────────────────────
+            # SALE
+            # ─────────────────────
+
+            'price',
+            'is_for_sale',
+            'is_sold',
+
+            # ─────────────────────
+            # EDITION
+            # ─────────────────────
+
+            'edition_total',
+            'edition_sold',
+            'remaining_count',
+
+            # ─────────────────────
+            # STATUS
+            # ─────────────────────
+
+            'availability_status',
+            'availability_label',
+
+            # ─────────────────────
+            # CATEGORY
+            # ─────────────────────
+
+            'art_type',
+            'category',
+
+            # ─────────────────────
+            # PLATFORM
+            # ─────────────────────
+
+            'is_featured',
+            'is_trending',
+            'flower_count',
+
+            # ─────────────────────
+            # ARTIST
+            # ─────────────────────
+
+            'artist',
+            'artist_username',
+
+            # ─────────────────────
+            # BLOCKCHAIN
+            # ─────────────────────
+
+            'blockchain',
+            'contract_address',
+            'mint_date',
+            'nft_contract_address',
+            'nft_token_id',
+            'is_nft',
+            'nft_url',
+
+            # ─────────────────────
+            # DATES
+            # ─────────────────────
+
+            'created_at',
+            'updated_at',
         ]
 
+        read_only_fields = [
+            'is_sold',
+            'edition_sold',
+            'remaining_count',
+            'availability_status',
+            'availability_label',
+            'flower_count',
+            'artist',
+            'artist_username',
+            'image_url',
+        ]
+
+    # ─────────────────────────────
+    # IMAGE URL
+    # ─────────────────────────────
+
     def get_image_url(self, obj):
-        return get_file_url(obj.image, self.context.get('request'))
+
+        return get_file_url(
+            obj.image,
+            self.context.get('request')
+        )
+
+    # ─────────────────────────────
+    # ARTIST
+    # ─────────────────────────────
 
     def get_artist(self, obj):
+
         return {
             'username': obj.artist.username,
             'first_name': obj.artist.first_name,
             'last_name': obj.artist.last_name,
         }
+
+    # ─────────────────────────────
+    # FLOWER COUNT
+    # ─────────────────────────────
+
     def get_flower_count(self, obj):
+
         try:
             return obj.flowers.count()
+
         except Exception:
             return 0
 
+    # ─────────────────────────────
+    # REMAINING EDITIONS
+    # ─────────────────────────────
+
+    def get_remaining_count(self, obj):
+
+        if obj.edition_total is None:
+
+            return None
+
+        remaining = (
+            obj.edition_total -
+            obj.edition_sold
+        )
+
+        return max(remaining, 0)
+
+    # ─────────────────────────────
+    # AVAILABILITY STATUS
+    # ─────────────────────────────
+
+    def get_availability_status(self, obj):
+
+        # Highest priority:
+        # Completely sold
+        if obj.is_sold:
+
+            return 'sold'
+
+        # Edition has no remaining copies
+        if obj.edition_total is not None:
+
+            remaining = (
+                obj.edition_total -
+                obj.edition_sold
+            )
+
+            if remaining <= 0:
+
+                return 'sold'
+
+            if obj.is_for_sale:
+
+                if remaining <= 2:
+
+                    return 'scarce'
+
+                return 'available'
+
+        # Standard artwork for sale
+        if obj.is_for_sale:
+
+            return 'available'
+
+        # Not actively for sale
+        return 'inquiry'
+
+    # ─────────────────────────────
+    # HUMAN-READABLE LABEL
+    # ─────────────────────────────
+
+    def get_availability_label(self, obj):
+
+        status = self.get_availability_status(obj)
+
+        if status == 'sold':
+
+            return 'Sold'
+
+        if status == 'scarce':
+
+            remaining = (
+                obj.edition_total -
+                obj.edition_sold
+            )
+
+            return f'{remaining} remaining'
+
+        if status == 'available':
+
+            return 'Available'
+
+        return 'By inquiry'
 
 # ── ArtGallery ─────────────────────────────────────────────────────────────
 
