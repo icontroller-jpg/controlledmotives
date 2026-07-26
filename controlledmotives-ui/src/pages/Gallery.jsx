@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ArtworkCard from '../components/ArtworkCard';
-import { SchemaMarkup, buildItemListSchema, buildBreadcrumbSchema } from '../StructuredData';
+import {
+  SchemaMarkup,
+  buildItemListSchema,
+  buildBreadcrumbSchema
+} from "../components/SEO/StructuredData";
 import './Gallery.css';
 
 const CATEGORIES = ['All', 'Paintings', 'Photography', 'Abstract', 'Digital', 'Drawing', 'Fashion', 'Sculpture'];
