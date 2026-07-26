@@ -4,7 +4,12 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { GalleryArtistsTab, ArtistInvitations } from '../components/GalleryArtists';
 import  '../components/GalleryArtists.css'
-import { SchemaMarkup, buildArtistSchema, buildGallerySchema, buildBreadcrumbSchema } from '../StructuredData';
+import {
+  SchemaMarkup,
+  buildArtistSchema,
+  buildGallerySchema,
+  buildBreadcrumbSchema
+} from "../components/SEO/StructuredData";
 import './Profile.css';
 
 /* ── Icons ── */
