@@ -1,9 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useGoogleOneTap } from '../hooks/useGoogleOneTap';
 import './Login.css';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+// Confirmed against urls.py: path('login/', LoginView.as_view()) — mounted
+// directly at the domain root, not under /auth/ or /api/, with a trailing
+// slash. The earlier guess (/auth/login) was wrong; every login attempt
+// was 404ing against it.
+const LOGIN_ENDPOINT = 'https://api.controlledmotives.com/login/';
 
 const STATEMENTS = [
   {
@@ -34,17 +40,29 @@ function buildOAuthUrl() {
 }
 
 export default function Login() {
+  const navigate = useNavigate();
+
   const [error, setError] = useState('');
   const [oneTapAvailable, setOneTapAvailable] = useState(true);
   const [current, setCurrent] = useState(0);
   const [visible, setVisible] = useState(0);
   const timerRef = useRef(null);
 
+  // Was previously uncontrolled — the inputs had no value/onChange, so
+  // there was nothing for a submit handler to even read.
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
   useGoogleOneTap({
-    onSuccess(tokens) {
-      localStorage.setItem('access_token', tokens.access);
-      localStorage.setItem('refresh_token', tokens.refresh);
-      window.location.href = '/';
+    onSuccess(data) {
+      localStorage.setItem('access_token', data.access);
+      localStorage.setItem('refresh_token', data.refresh);
+      localStorage.setItem('user_type', data.user_type);
+      // needs_type_selection is only true for a brand-new account created
+      // with no explicit type (One Tap has no UI moment to ask) — an
+      // existing user logging back in never hits this.
+      window.location.href = data.needs_type_selection ? '/choose-type' : '/';
     },
     onError: (msg) => setError(msg),
     onNotDisplayed: () => setOneTapAvailable(false),
@@ -90,6 +108,50 @@ export default function Login() {
       });
     } else {
       window.location.href = buildOAuthUrl();
+    }
+  };
+
+  // NEW — this previously didn't exist. The button had no handler at all.
+  const handlePasswordLogin = async () => {
+    setError('');
+    if (!email || !password) {
+      setError('Enter your email and password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch(LOGIN_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // Sending the email value under `username` to match LoginView's
+        // authenticate(username=..., password=...) call — only correct if
+        // a custom email-auth backend is configured on the Django side.
+        // If login exists but auth is genuinely username-only, this field
+        // needs to say "Username" instead of "Email", or the backend
+        // needs an email-login backend added.
+        body: JSON.stringify({ username: email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Login failed.');
+
+      // Matches the JWT shape LoginView now returns (access/refresh),
+      // the same contract the Google flow already used — see
+      // backend_LoginView_patch.py.
+      localStorage.setItem('access_token', data.access);
+      localStorage.setItem('refresh_token', data.refresh);
+      localStorage.setItem('user_type', data.user_type);
+      localStorage.setItem('username', data.user?.username || email);
+
+      // Returning-user login lands on the home feed, not the new-user
+      // category default (getDefaultRouteForUserType is for signup —
+      // see utils/authRouting.js). A returning user already has an
+      // established home-feed habit; only a brand-new account gets
+      // routed to its category's starting point.
+      navigate('/');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -151,15 +213,34 @@ export default function Login() {
 
           <div className="login__field">
             <label className="login__label" htmlFor="email">Email</label>
-            <input className="login__input" id="email" type="email" placeholder="your@email.com" autoComplete="email" />
+            <input
+              className="login__input"
+              id="email"
+              type="email"
+              placeholder="your@email.com"
+              autoComplete="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+            />
           </div>
 
           <div className="login__field">
             <label className="login__label" htmlFor="password">Password</label>
-            <input className="login__input" id="password" type="password" placeholder="••••••••" autoComplete="current-password" />
+            <input
+              className="login__input"
+              id="password"
+              type="password"
+              placeholder="••••••••"
+              autoComplete="current-password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') handlePasswordLogin(); }}
+            />
           </div>
 
-          <button className="login__submit" type="button">Sign in</button>
+          <button className="login__submit" type="button" onClick={handlePasswordLogin} disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </button>
 
           <p className="login__footer">
             No account? <Link to="/signup">Join</Link>

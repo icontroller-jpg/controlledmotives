@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { getDefaultRouteForUserType } from '../utils/authRouting';
 import './Signup.css';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -67,7 +68,9 @@ export default function Signup() {
       if (!res.ok) throw new Error(data?.detail || 'Registration failed.');
       localStorage.setItem('access_token', data.access);
       localStorage.setItem('refresh_token', data.refresh);
-      navigate('/');
+      // A brand-new signup already knows its category locally — no need
+      // to round-trip through a query param the way the Google flow does.
+      navigate(getDefaultRouteForUserType(userType));
     } catch (err) {
       setError(err.message);
     } finally {

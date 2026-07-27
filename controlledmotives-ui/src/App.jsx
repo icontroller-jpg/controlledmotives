@@ -10,6 +10,7 @@ import Artists from './pages/Artists';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
+import ChooseAccountType from './pages/ChooseAccountType';
 import UploadPage from './pages/UploadPage';
 import Notifications from './pages/Notifications';
 import ProfileEdit from './components/ProfileEdit';
@@ -31,7 +32,6 @@ import Deposit            from './pages/Deposit';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
-import CompleteProfile from './pages/CompleteProfile';
 
 const Moments = lazy(() => import('./pages/Moments'));
 
@@ -117,12 +117,16 @@ export default function App() {
           {/* ── Fully public — no navbar, no auth ── */}
           <Route path="/login"  element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+          {/* Not wrapped in RequireAuth — reached right after a Google
+              sign-in that created a type-less account, with the fresh
+              access_token already in localStorage but before the user
+              is considered "logged in" anywhere else in the app. */}
+          <Route path="/choose-type" element={<ChooseAccountType />} />
           <Route path="/about" element={<About />} />
           <Route path="/help" element={<Help />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
-          <Route path="/complete-profile" element={<CompleteProfile />} />
 
           {/* ── Fullscreen, no navbar/footer ── */}
           <Route path="/moments" element={
