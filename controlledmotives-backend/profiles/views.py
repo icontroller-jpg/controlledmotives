@@ -138,12 +138,12 @@ def _sanitize_username(base_username):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def google_auth(request):
-    token        = request.data.get("token")
-    code         = request.data.get("code")
-    user_type    = request.data.get("user_type", "artist")
+    token = request.data.get("token")
+    code = request.data.get("code")
+    user_type = request.data.get("user_type", "artist")
     redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
-    client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
+    client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
 
     if not client_id:
@@ -155,17 +155,17 @@ def google_auth(request):
         elif code:
             if not client_secret:
                 return Response({"error": "GOOGLE_CLIENT_SECRET not set"}, status=500)
-            token_res    = pyrequests.post(
+            token_res = pyrequests.post(
                 "https://oauth2.googleapis.com/token",
                 data={
-                    "code":          code,
-                    "client_id":     client_id,
+                    "code": code,
+                    "client_id": client_id,
                     "client_secret": client_secret,
-                    "redirect_uri":  redirect_uri,
-                    "grant_type":    "authorization_code",
+                    "redirect_uri": redirect_uri,
+                    "grant_type": "authorization_code",
                 },
             )
-            token_json   = token_res.json()
+            token_json = token_res.json()
             id_token_str = token_json.get("id_token")
             if not id_token_str:
                 return Response({"error": token_json}, status=400)
@@ -178,7 +178,7 @@ def google_auth(request):
         return Response({"error": traceback.format_exc()}, status=500)
 
     email = idinfo.get("email")
-    name  = idinfo.get("name", "")
+    name = idinfo.get("name", "")
 
     if not email:
         return Response({"error": "No email in token"}, status=400)
@@ -190,17 +190,20 @@ def google_auth(request):
         while CustomUser.objects.filter(username=username).exists():
             username = f"{base_username}{counter}"
             counter += 1
+        resolved_type = user_type if user_type in VALID_USER_TYPES else "artist"
         user = CustomUser.objects.create_user(
             username=username,
             email=email,
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
-            user_type=user_type if user_type in VALID_USER_TYPES else "artist",
+            user_type=resolved_type,
             website="",
             wallet_address="",
             city="",
             gallery_name="",
             previous_username="",
+            # NEW — same identity-based rule as register().
+            is_collector=(resolved_type == 'collector'),
         )
         try:
             send_welcome_email(user)
@@ -211,15 +214,16 @@ def google_auth(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access":    str(refresh.access_token),
-        "refresh":   str(refresh),
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
         "user_type": user.user_type,
     })
 
 
+# ── google_callback() — only the CustomUser.objects.create_user(...) call changes ──
 @csrf_exempt
 def google_callback(request):
-    code  = request.GET.get("code")
+    code = request.GET.get("code")
     state = request.GET.get("state", "{}")
 
     if not code:
@@ -227,29 +231,29 @@ def google_callback(request):
 
     try:
         state_data = json.loads(state)
-        user_type  = state_data.get("user_type", "artist")
+        user_type = state_data.get("user_type", "artist")
     except (json.JSONDecodeError, TypeError):
         user_type = "artist"
 
     if user_type not in VALID_USER_TYPES:
         user_type = "artist"
 
-    client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
+    client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
-    redirect_uri  = "https://api.controlledmotives.com/auth/callback"
+    redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
-    token_res    = pyrequests.post(
+    token_res = pyrequests.post(
         "https://oauth2.googleapis.com/token",
         data={
-            "code":          code,
-            "client_id":     client_id,
+            "code": code,
+            "client_id": client_id,
             "client_secret": client_secret,
-            "redirect_uri":  redirect_uri,
-            "grant_type":    "authorization_code",
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
         },
         timeout=15,
     )
-    token_json   = token_res.json()
+    token_json = token_res.json()
     id_token_str = token_json.get("id_token")
 
     if not id_token_str:
@@ -261,12 +265,12 @@ def google_callback(request):
         return JsonResponse({"error": str(e)}, status=400)
 
     email = idinfo.get("email")
-    name  = idinfo.get("name", "")
+    name = idinfo.get("name", "")
 
     if not email:
         return JsonResponse({"error": "No email in token"}, status=400)
 
-    user    = CustomUser.objects.filter(email__iexact=email).first()
+    user = CustomUser.objects.filter(email__iexact=email).first()
     created = False
 
     if not user:
@@ -287,6 +291,8 @@ def google_callback(request):
             city="",
             gallery_name="",
             previous_username="",
+            # NEW — same identity-based rule as register()/google_auth().
+            is_collector=(user_type == 'collector'),
         )
         created = True
         try:
@@ -304,6 +310,7 @@ def google_callback(request):
         f"&user_type={user.user_type}"
         f"&is_new={str(created).lower()}"
     )
+
 
 class LoginView(APIView):
     throttle_classes = [UserRateThrottle]
@@ -580,13 +587,13 @@ def gallery_invite_decline(request, invite_id):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def register(request):
-    email        = request.data.get("email", "").strip().lower()
-    password     = request.data.get("password", "")
-    username     = request.data.get("username", "").strip()
-    user_type    = request.data.get("user_type", "artist")
+    email = request.data.get("email", "").strip().lower()
+    password = request.data.get("password", "")
+    username = request.data.get("username", "").strip()
+    user_type = request.data.get("user_type", "artist")
     gallery_name = request.data.get("gallery_name", "")
-    city         = request.data.get("city", "")
-    website      = request.data.get("website", "")
+    city = request.data.get("city", "")
+    website = request.data.get("website", "")
 
     if not email or not password or not username:
         return Response({"error": "Email, password, and username are required."}, status=400)
@@ -601,18 +608,20 @@ def register(request):
         return Response({"error": "This username is already taken."}, status=400)
 
     user = CustomUser.objects.create_user(
-        username  = username,
-        email     = email,
-        password  = password,
+        username=username,
+        email=email,
+        password=password,
         user_type=user_type if user_type in VALID_USER_TYPES else 'artist',
         is_artist=False,
-        
+        # NEW — identity-based: picking Collector at signup means you're a
+        # collector from the start, not only after a first purchase.
+        is_collector=(user_type == 'collector'),
     )
 
     if user_type == 'gallery':
         user.gallery_name = gallery_name or username
-        user.city         = city
-        user.website      = website
+        user.city = city
+        user.website = website
         user.save()
 
     _ensure_wallet(user)
@@ -624,10 +633,32 @@ def register(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access":    str(refresh.access_token),
-        "refresh":   str(refresh),
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
         "user_type": user.user_type,
     }, status=201)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def set_account_type(request):
+    user_type = request.data.get("user_type")
+    if user_type not in VALID_USER_TYPES:
+        return Response(
+            {"error": f"Invalid user_type. Must be one of: {', '.join(VALID_USER_TYPES)}"},
+            status=400,
+        )
+
+    user = request.user
+    user.user_type = user_type
+    if user_type == "collector":
+        # Same identity-based rule used in register()/google_auth()/
+        # google_callback() — collector at signup means collector
+        # immediately, not only after a first purchase.
+        user.is_collector = True
+    user.save(update_fields=["user_type", "is_collector"])
+
+    return Response({"ok": True, "user_type": user.user_type})
 
 
 # ──────────────────────────────────────────────
