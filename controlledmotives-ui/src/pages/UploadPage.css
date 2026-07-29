@@ -72,6 +72,15 @@
   margin: 10px 0; padding: 10px 12px; border-radius: 8px;
   background: #fff8e6; color: #8a6100; font-size: 0.85rem;
 }
+.up-results-list { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.up-result-card {
+  border: 1px solid #eee; border-radius: 12px; padding: 14px 16px;
+  text-align: left;
+}
+.up-result-card--error { border-color: #f3c9c2; background: #fff6f5; }
+.up-result-title { font-weight: 600; margin-bottom: 6px; }
+.up-result-error { color: #c0392b; font-size: 0.85rem; margin: 0; }
+
 .up-page-title {
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 34px;

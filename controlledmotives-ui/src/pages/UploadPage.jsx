@@ -403,6 +403,67 @@ function DraftRail({ items, activeIdx, onSelect, onAdd, onRemove }) {
   );
 }
 
+/* ── Result card — full mint/exhibition detail per published piece ── */
+function formatDate(d) {
+  return d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+}
+
+function ResultCard({ r, index, isGallery }) {
+  const title = r.title || `Piece ${index + 1}`;
+
+  if (!r.ok) {
+    return (
+      <div className="up-result-card up-result-card--error">
+        <p className="up-result-title">{title}</p>
+        <p className="up-result-error">⚠️ {r.error}</p>
+      </div>
+    );
+  }
+
+  const res = r.result || {};
+  const rows = isGallery
+    ? [
+        { label: 'Exhibition', value: res.exhibition_title || title },
+        { label: 'Venue',      value: res.venue || '—' },
+        { label: 'Opens',      value: formatDate(res.exhibition_start) },
+        { label: 'Closes',     value: formatDate(res.exhibition_end) },
+      ]
+    : [
+        { label: 'Contract',  value: res.blockchain_address || '—' },
+        { label: 'Token ID',  value: res.token_id || '—' },
+        { label: 'Status',    value: res.mint_status || '—' },
+        {
+          label: 'Edition',
+          value: res.edition_total
+            ? `${res.remaining_count ?? res.edition_total} of ${res.edition_total} left`
+            : 'Open edition',
+        },
+        {
+          label: 'IPFS',
+          value: res.token_uri
+            ? <a href={res.token_uri} target="_blank" rel="noreferrer">View metadata ↗</a>
+            : '—',
+        },
+      ];
+
+  return (
+    <div className="up-result-card">
+      <p className="up-result-title">{title}</p>
+      <div className="up-success-meta">
+        {rows.map(({ label, value }) => (
+          <div key={label} className="up-success-row">
+            <span className="up-success-label">{label}</span>
+            <span className="up-success-val">{value ?? '—'}</span>
+          </div>
+        ))}
+      </div>
+      {res.mint_error && (
+        <p className="up-mint-error">⚠️ Voucher note: {res.mint_error}</p>
+      )}
+    </div>
+  );
+}
+
 /* ── Main Page ────────────────────────────────────────────────── */
 export default function UploadPage() {
   const [items, setItems]       = useState([makeEmptyItem()]);
@@ -690,14 +751,9 @@ export default function UploadPage() {
               : 'Your artwork is live.'}
         </p>
 
-        <div className="up-success-meta">
+        <div className="up-results-list">
           {results.map((r, i) => (
-            <div key={i} className="up-success-row">
-              <span className="up-success-label">{r.title || `Piece ${i + 1}`}</span>
-              <span className={`up-success-val ${r.ok ? '' : 'up-success-val--error'}`}>
-                {r.ok ? (r.result?.mint_status || 'Published') : r.error}
-              </span>
-            </div>
+            <ResultCard key={i} r={r} index={i} isGallery={isGallery} />
           ))}
         </div>
 
