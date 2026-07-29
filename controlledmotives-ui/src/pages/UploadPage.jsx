@@ -104,6 +104,46 @@ const EXHIBITION_TYPES = [
   { value: 'auction',     label: 'Auction / sale' },
 ];
 
+const MAX_ITEMS = 10;
+
+/* ── Draft item factory ──────────────────────────────────────────
+   One "item" = one piece = one Post once submitted. The whole page
+   now edits an array of these; batch submit loops over the array. */
+function makeEmptyItem() {
+  return {
+    _key: `item-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    imgFile: null,
+    imgUrl: '',
+    imgLoaded: false,
+    title: '',
+    description: '',
+    caption: '',
+    artType: '',
+    price: '',
+    tags: [],
+    chain: 'Ethereum',
+    isNFT: false,
+    isSale: true,
+    // Editions
+    isLimitedEdition: false,
+    editionTotal: '',
+    // Gallery / exhibition
+    exhibitionForm: {
+      exhibition_title: '',
+      exhibition_type: '',
+      curator: '',
+      venue: '',
+      city: '',
+      exhibition_start: '',
+      exhibition_end: '',
+      press_note: '',
+      admission: '',
+      artist_count: '',
+    },
+    exhibitionErrors: {},
+  };
+}
+
 /* ── Tag Input ────────────────────────────────────────────────── */
 function TagInput({ tags, onChange }) {
   const [input, setInput] = useState('');
@@ -182,7 +222,6 @@ function ExhibitionFields({ form, onChange, errors }) {
       <div className="up-divider" />
       <p className="up-section-title">Exhibition details</p>
 
-      {/* Exhibition title */}
       <div className="up-seg">
         <p className="up-lbl">Exhibition title <span className="up-req">*</span></p>
         <input
@@ -196,7 +235,6 @@ function ExhibitionFields({ form, onChange, errors }) {
         {errors.exhibition_title && <p className="up-field-error">{errors.exhibition_title}</p>}
       </div>
 
-      {/* Exhibition type + curator */}
       <div className="up-row2 up-seg">
         <div>
           <p className="up-lbl">Exhibition type</p>
@@ -227,7 +265,6 @@ function ExhibitionFields({ form, onChange, errors }) {
         </div>
       </div>
 
-      {/* Venue + city */}
       <div className="up-row2 up-seg">
         <div>
           <p className="up-lbl">Venue</p>
@@ -253,7 +290,6 @@ function ExhibitionFields({ form, onChange, errors }) {
         </div>
       </div>
 
-      {/* Dates */}
       <div className="up-row2 up-seg">
         <div>
           <p className="up-lbl">
@@ -282,7 +318,6 @@ function ExhibitionFields({ form, onChange, errors }) {
         </div>
       </div>
 
-      {/* Press / catalogue notes */}
       <div className="up-seg">
         <p className="up-lbl">Press note / catalogue text</p>
         <div className="up-field-wrap">
@@ -298,7 +333,6 @@ function ExhibitionFields({ form, onChange, errors }) {
         </div>
       </div>
 
-      {/* Admission + artist count */}
       <div className="up-row2 up-seg">
         <div>
           <p className="up-lbl">Admission</p>
@@ -334,24 +368,52 @@ function ExhibitionFields({ form, onChange, errors }) {
   );
 }
 
+/* ── Draft rail — switch between / add / remove pieces ─────────── */
+function DraftRail({ items, activeIdx, onSelect, onAdd, onRemove }) {
+  return (
+    <div className="up-draft-rail">
+      {items.map((it, i) => (
+        <div
+          key={it._key}
+          className={`up-draft-thumb ${i === activeIdx ? 'is-active' : ''}`}
+          onClick={() => onSelect(i)}
+        >
+          {it.imgUrl
+            ? <img src={it.imgUrl} alt="" />
+            : <div className="up-draft-thumb-empty"><IconImage /></div>}
+          <span className="up-draft-thumb-num">{i + 1}</span>
+          {items.length > 1 && (
+            <button
+              type="button"
+              className="up-draft-thumb-remove"
+              onClick={(e) => { e.stopPropagation(); onRemove(i); }}
+              aria-label={`Remove piece ${i + 1}`}
+            >
+              <IconX size={8} />
+            </button>
+          )}
+        </div>
+      ))}
+      {items.length < MAX_ITEMS && (
+        <button type="button" className="up-draft-thumb up-draft-thumb-add" onClick={onAdd}>
+          <span>+</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 /* ── Main Page ────────────────────────────────────────────────── */
 export default function UploadPage() {
-  const [imgLoaded, setImgLoaded]   = useState(false);
-  const [imgFile, setImgFile]       = useState(null);
-  const [imgUrl, setImgUrl]         = useState('');
-  const [title, setTitle]           = useState('');
-  const [description, setDesc]      = useState('');
-  const [caption, setCaption]       = useState('');
-  const [artType, setArtType]       = useState('');
-  const [price, setPrice]           = useState('');
-  const [tags, setTags]             = useState([]);
-  const [chain, setChain]           = useState('Ethereum');
-  const [isNFT, setIsNFT]           = useState(false);
-  const [isSale, setIsSale]         = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted]   = useState(false);
-  const [error, setError]           = useState('');
-  const [dragging, setDragging]     = useState(false);
+  const [items, setItems]       = useState([makeEmptyItem()]);
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  const [submitting, setSubmitting]     = useState(false);
+  const [submitProgress, setSubmitProgress] = useState({ done: 0, total: 0 });
+  const [results, setResults]           = useState([]);
+  const [submitted, setSubmitted]       = useState(false);
+  const [error, setError]               = useState('');
+  const [dragging, setDragging]         = useState(false);
 
   // ── User type detection ───────────────────────────────────────
   const [userType, setUserType]         = useState('artist'); // 'artist' | 'gallery'
@@ -361,32 +423,41 @@ export default function UploadPage() {
   const [walletAddress, setWalletAddress] = useState('');
   const [walletLoading, setWalletLoading] = useState(true);
 
-  // ── Real minting data from API response ──────────────────────
-  const [mintResult, setMintResult] = useState(null);
-
   // ── Plan info ─────────────────────────────────────────────────
   const [plan, setPlan]               = useState(null);
   const [planLoading, setPlanLoading] = useState(true);
-
-  // ── Exhibition form (gallery only) ────────────────────────────
-  const [exhibitionForm, setExhibitionForm] = useState({
-    exhibition_title: '',
-    exhibition_type:  '',
-    curator:          '',
-    venue:            '',
-    city:             '',
-    exhibition_start: '',
-    exhibition_end:   '',
-    press_note:       '',
-    admission:        '',
-    artist_count:     '',
-  });
-  const [exhibitionErrors, setExhibitionErrors] = useState({});
 
   const fileRef         = useRef();
   const captionTimerRef = useRef();
 
   const isGallery = userType === 'gallery';
+  const item = items[activeIdx];
+
+  const updateItem = (idx, patch) => {
+    setItems(prev => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
+  };
+
+  const addItem = () => {
+    setItems(prev => {
+      if (prev.length >= MAX_ITEMS) return prev;
+      const next = [...prev, makeEmptyItem()];
+      setActiveIdx(next.length - 1);
+      return next;
+    });
+  };
+
+  const removeItem = (idx) => {
+    setItems(prev => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((_, i) => i !== idx);
+      setActiveIdx(cur => {
+        if (idx < cur) return cur - 1;
+        if (idx === cur) return Math.max(0, idx - 1);
+        return Math.min(cur, next.length - 1);
+      });
+      return next;
+    });
+  };
 
   // ── Load profile: wallet address + user type ─────────────────
   useEffect(() => {
@@ -414,19 +485,22 @@ export default function UploadPage() {
       .finally(() => setPlanLoading(false));
   }, []);
 
-  // ── AI caption ───────────────────────────────────────────────
+  // ── AI caption — regenerates for whichever item is active ─────
   useEffect(() => {
-    if (description.length > 20) {
-      setCaption('Generating…');
+    if (item.description.length > 20) {
+      updateItem(activeIdx, { caption: 'Generating…' });
       clearTimeout(captionTimerRef.current);
       captionTimerRef.current = setTimeout(() => {
-        setCaption(AI_CAPTIONS[Math.floor(Math.random() * AI_CAPTIONS.length)]);
+        updateItem(activeIdx, {
+          caption: AI_CAPTIONS[Math.floor(Math.random() * AI_CAPTIONS.length)],
+        });
       }, 900);
-    } else {
-      setCaption('');
+    } else if (item.caption) {
+      updateItem(activeIdx, { caption: '' });
     }
     return () => clearTimeout(captionTimerRef.current);
-  }, [description]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.description, activeIdx]);
 
   const handleFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
@@ -435,9 +509,7 @@ export default function UploadPage() {
       r.onload = e => res(e.target.result);
       r.readAsDataURL(file);
     });
-    setImgFile(file);
-    setImgUrl(url);
-    setImgLoaded(true);
+    updateItem(activeIdx, { imgFile: file, imgUrl: url, imgLoaded: true });
   };
 
   const onDrop = (e) => {
@@ -446,20 +518,56 @@ export default function UploadPage() {
     handleFile(e.dataTransfer.files[0]);
   };
 
-  // ── Validate exhibition fields ────────────────────────────────
-  const validateExhibition = () => {
+  // ── Validate exhibition fields for an arbitrary item ──────────
+  const validateExhibitionFor = (it) => {
     const e = {};
-    if (!exhibitionForm.exhibition_title.trim()) {
+    if (!it.exhibitionForm.exhibition_title.trim()) {
       e.exhibition_title = 'Exhibition title is required.';
     }
     if (
-      exhibitionForm.exhibition_start &&
-      exhibitionForm.exhibition_end &&
-      exhibitionForm.exhibition_end < exhibitionForm.exhibition_start
+      it.exhibitionForm.exhibition_start &&
+      it.exhibitionForm.exhibition_end &&
+      it.exhibitionForm.exhibition_end < it.exhibitionForm.exhibition_start
     ) {
       e.exhibition_end = 'Closing date must be after opening date.';
     }
     return e;
+  };
+
+  const buildFormData = (it) => {
+    const formData = new FormData();
+    formData.append('title', it.title);
+    formData.append('description', it.description);
+    formData.append('images', it.imgFile);
+    formData.append('price', it.price);
+    formData.append('art_type', it.artType || 'fine_arts');
+    formData.append('blockchain', it.chain.toLowerCase());
+    formData.append('is_nft', it.isNFT ? 'true' : 'false');
+    formData.append('is_for_sale', it.isSale ? 'true' : 'false');
+
+    if (it.isLimitedEdition && it.editionTotal) {
+      formData.append('edition_total', it.editionTotal);
+    }
+
+    if (it.isNFT && walletAddress) {
+      formData.append('blockchain_address', walletAddress);
+    }
+
+    if (isGallery) {
+      const ef = it.exhibitionForm;
+      if (ef.exhibition_title) formData.append('exhibition_title', ef.exhibition_title.trim());
+      if (ef.exhibition_type)  formData.append('exhibition_type',  ef.exhibition_type);
+      if (ef.curator)          formData.append('curator',          ef.curator.trim());
+      if (ef.venue)            formData.append('venue',            ef.venue.trim());
+      if (ef.city)             formData.append('city',             ef.city.trim());
+      if (ef.exhibition_start) formData.append('exhibition_start', ef.exhibition_start);
+      if (ef.exhibition_end)   formData.append('exhibition_end',   ef.exhibition_end);
+      if (ef.press_note)       formData.append('press_note',       ef.press_note.trim());
+      if (ef.admission)        formData.append('admission',        ef.admission);
+      if (ef.artist_count)     formData.append('artist_count',     ef.artist_count);
+    }
+
+    return formData;
   };
 
   const handleSubmit = async (e) => {
@@ -470,98 +578,59 @@ export default function UploadPage() {
       return;
     }
 
-    if (!title.trim()) { setError('A title is required.'); return; }
-    if (!imgFile)      { setError('An image is required.'); return; }
-    if (!price)        { setError('Please set a price.'); return; }
-    if (!artType && !isGallery) { setError('Please select an art type.'); return; }
-
-    // Validate exhibition fields for gallery users
-    if (isGallery) {
-      const exErrors = validateExhibition();
-      if (Object.keys(exErrors).length) {
-        setExhibitionErrors(exErrors);
-        setError('Please fix the exhibition details.');
-        return;
+    // Validate every draft before sending any of them.
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.title.trim()) { setActiveIdx(i); setError(`Piece ${i + 1}: a title is required.`); return; }
+      if (!it.imgFile)      { setActiveIdx(i); setError(`Piece ${i + 1}: an image is required.`); return; }
+      if (!it.price)        { setActiveIdx(i); setError(`Piece ${i + 1}: please set a price.`); return; }
+      if (!it.artType && !isGallery) {
+        setActiveIdx(i); setError(`Piece ${i + 1}: please select an art type.`); return;
       }
-      setExhibitionErrors({});
+      if (it.isLimitedEdition && (!it.editionTotal || Number(it.editionTotal) < 1)) {
+        setActiveIdx(i); setError(`Piece ${i + 1}: enter a valid edition size.`); return;
+      }
+      if (isGallery) {
+        const exErrors = validateExhibitionFor(it);
+        if (Object.keys(exErrors).length) {
+          setActiveIdx(i);
+          updateItem(i, { exhibitionErrors: exErrors });
+          setError(`Piece ${i + 1}: please fix the exhibition details.`);
+          return;
+        }
+      }
     }
 
     setError('');
     setSubmitting(true);
+    setSubmitProgress({ done: 0, total: items.length });
 
-    try {
-      const formData = new FormData();
-      formData.append('title',       title);
-      formData.append('description', description);
-      formData.append('images',      imgFile);
-      formData.append('price',       price);
-      formData.append('art_type',    artType || 'fine_arts');
-      formData.append('blockchain',  chain.toLowerCase());
-      formData.append('is_nft',      isNFT ? 'true' : 'false');
-      formData.append('is_for_sale', isSale ? 'true' : 'false');
-
-      // Wallet comes from the user's profile, not MetaMask
-      if (isNFT && walletAddress) {
-        formData.append('blockchain_address', walletAddress);
+    const outcomes = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      try {
+        const result = await api.createPost(buildFormData(it));
+        outcomes.push({ ok: true, title: it.title, result });
+      } catch (err) {
+        let message = err.message || 'Something went wrong.';
+        if (message.includes('403')) message = 'Post limit reached.';
+        outcomes.push({ ok: false, title: it.title, error: message });
       }
-
-      // Append gallery/exhibition-specific fields
-      if (isGallery) {
-        const ef = exhibitionForm;
-        if (ef.exhibition_title) formData.append('exhibition_title', ef.exhibition_title.trim());
-        if (ef.exhibition_type)  formData.append('exhibition_type',  ef.exhibition_type);
-        if (ef.curator)          formData.append('curator',          ef.curator.trim());
-        if (ef.venue)            formData.append('venue',            ef.venue.trim());
-        if (ef.city)             formData.append('city',             ef.city.trim());
-        if (ef.exhibition_start) formData.append('exhibition_start', ef.exhibition_start);
-        if (ef.exhibition_end)   formData.append('exhibition_end',   ef.exhibition_end);
-        if (ef.press_note)       formData.append('press_note',       ef.press_note.trim());
-        if (ef.admission)        formData.append('admission',        ef.admission);
-        if (ef.artist_count)     formData.append('artist_count',     ef.artist_count);
-      }
-
-      const result = await api.createPost(formData);
-
-      setMintResult({
-        contractAddr: result.blockchain_address || '—',
-        txId:         result.transaction_id     || '—',
-        tokenId:      result.token_id           || '—',
-        mintDate:     result.mint_date
-          ? new Date(result.mint_date).toLocaleDateString('en-GB', {
-              day: 'numeric', month: 'short', year: 'numeric'
-            })
-          : '—',
-        mintStatus:   result.mint_status        || 'pending',
-        tokenUri:     result.token_uri          || null,
-        mintError:    result.mint_error         || null,
-      });
-
-      setSubmitted(true);
-
-    } catch (err) {
-      if (err.message?.includes('403')) {
-        setError('Post limit reached. Redirecting to pricing…');
-        setTimeout(() => { window.location.href = '/pricing'; }, 1500);
-        return;
-      }
-      setError(err.message || 'Something went wrong. Please try again.');
-    } finally {
-      setSubmitting(false);
+      setSubmitProgress(p => ({ ...p, done: p.done + 1 }));
     }
+
+    setResults(outcomes);
+    setSubmitting(false);
+    setSubmitted(true);
+    api.getMyPlan().then(d => setPlan(d.plan)).catch(() => {});
   };
 
   const reset = () => {
-    setImgLoaded(false); setImgFile(null); setImgUrl('');
-    setTitle(''); setDesc(''); setCaption(''); setArtType('');
-    setPrice(''); setTags([]); setChain('Ethereum');
-    setIsNFT(false); setIsSale(true); setSubmitted(false);
-    setMintResult(null); setError('');
-    setExhibitionForm({
-      exhibition_title: '', exhibition_type: '', curator: '',
-      venue: '', city: '', exhibition_start: '', exhibition_end: '',
-      press_note: '', admission: '', artist_count: '',
-    });
-    setExhibitionErrors({});
+    setItems([makeEmptyItem()]);
+    setActiveIdx(0);
+    setResults([]);
+    setSubmitted(false);
+    setError('');
     api.getMyPlan().then(d => setPlan(d.plan)).catch(() => {});
   };
 
@@ -580,84 +649,73 @@ export default function UploadPage() {
     installation_art: 'Installation Art', performance_art: 'Performance Art',
     street_art_graffiti: 'Street Art & Graffiti', tattoo_art: 'Tattoo Art',
     folk_traditional_art: 'Folk & Traditional Art',
-  }[artType] || '— select art type —';
+  }[item.artType] || '— select art type —';
 
-  const parsedPrice  = parseFloat(price);
+  const parsedPrice  = parseFloat(item.price);
   const priceDisplay = isNaN(parsedPrice) ? '$—' : '$' + parsedPrice.toFixed(2);
   const canPost      = !plan || plan.can_post;
 
-  // Wallet display — shortened for UI
   const shortWallet = walletAddress
     ? `${walletAddress.slice(0, 6)}···${walletAddress.slice(-4)}`
     : null;
 
-  // Exhibition type label for feed preview
   const exhibitionTypeLabel = EXHIBITION_TYPES.find(
-    t => t.value === exhibitionForm.exhibition_type
+    t => t.value === item.exhibitionForm.exhibition_type
   )?.label || '';
 
-  /* ── Success screen ── */
-  if (submitted && mintResult) return (
-    <div className="up-success">
-      <div className="up-success-icon">✦</div>
-      <p className="up-success-title">
-        {isGallery
-          ? 'Exhibition listed.'
-          : mintResult.mintStatus === 'voucher_ready' ? 'Listed.' : 'Published.'}
-      </p>
-      <p className="up-success-sub">
-        {isGallery
-          ? `"${exhibitionForm.exhibition_title || title}" is live on your gallery page.`
-          : mintResult.mintStatus === 'voucher_ready'
-          ? 'Your artwork is live. NFT mints when a collector buys.'
-          : mintResult.mintStatus === 'minted'
-          ? 'Your artwork is live and minted on-chain.'
-          : 'Your artwork is live.'}
-      </p>
+  const remainingThisMonth = plan && plan.posts_limit != null
+    ? Math.max(plan.posts_limit - plan.posts_used, 0)
+    : null;
 
-      <div className="up-success-meta">
-        {(isGallery ? [
-          { label: 'Exhibition',  value: exhibitionForm.exhibition_title || title },
-          { label: 'Venue',       value: exhibitionForm.venue || '—' },
-          { label: 'Opens',       value: exhibitionForm.exhibition_start
-              ? new Date(exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-              : '—' },
-          { label: 'Closes',      value: exhibitionForm.exhibition_end
-              ? new Date(exhibitionForm.exhibition_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-              : '—' },
-        ] : [
-          { label: 'Contract',    value: mintResult.contractAddr },
-          { label: 'Token ID',    value: mintResult.tokenId },
-          { label: 'Status',      value: mintResult.mintStatus },
-          { label: 'IPFS',        value: mintResult.tokenUri
-              ? <a href={mintResult.tokenUri} target="_blank" rel="noreferrer">View metadata ↗</a>
-              : '—' },
-        ]).map(({ label, value }) => (
-          <div key={label} className="up-success-row">
-            <span className="up-success-label">{label}</span>
-            <span className="up-success-val">{value || '—'}</span>
-          </div>
-        ))}
-      </div>
+  /* ── Batch summary / success screen ── */
+  if (submitted) {
+    const successCount = results.filter(r => r.ok).length;
+    const failCount = results.length - successCount;
 
-      {mintResult.mintError && (
-        <p className="up-mint-error">⚠️ Voucher note: {mintResult.mintError}</p>
-      )}
-
-      {plan && plan.posts_limit && (
-        <p className="up-success-plan">
-          {plan.posts_used} / {plan.posts_limit} posts used this month
-          {plan.name === 'free' && (
-            <span> · <a href="/pricing">Upgrade for more</a></span>
-          )}
+    return (
+      <div className="up-success">
+        <div className="up-success-icon">✦</div>
+        <p className="up-success-title">
+          {results.length === 1
+            ? successCount
+              ? (isGallery ? 'Exhibition listed.' : 'Published.')
+              : 'Publish failed.'
+            : `${successCount} of ${results.length} published`}
         </p>
-      )}
+        <p className="up-success-sub">
+          {failCount > 0
+            ? `${failCount} piece${failCount !== 1 ? 's' : ''} failed — see details below.`
+            : results.length > 1
+              ? 'All pieces are live.'
+              : 'Your artwork is live.'}
+        </p>
 
-      <button className="up-btn-ghost" onClick={reset}>
-        {isGallery ? 'Add another exhibition' : 'List another piece'}
-      </button>
-    </div>
-  );
+        <div className="up-success-meta">
+          {results.map((r, i) => (
+            <div key={i} className="up-success-row">
+              <span className="up-success-label">{r.title || `Piece ${i + 1}`}</span>
+              <span className={`up-success-val ${r.ok ? '' : 'up-success-val--error'}`}>
+                {r.ok ? (r.result?.mint_status || 'Published') : r.error}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {plan && plan.posts_limit && (
+          <p className="up-success-plan">
+            {plan.posts_used} / {plan.posts_limit} posts used this month
+            {plan.name === 'free' && (
+              <span> · <a href="/pricing">Upgrade for more</a></span>
+            )}
+          </p>
+        )}
+
+        <button className="up-btn-ghost" onClick={reset}>
+          {isGallery ? 'Add another exhibition' : 'List more pieces'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="up-page">
@@ -668,7 +726,6 @@ export default function UploadPage() {
           {isGallery ? 'Add an exhibition' : 'List your piece'}
         </h1>
 
-        {/* ── Plan gate banner ── */}
         {!planLoading && (
           <PlanGateBanner
             plan={plan}
@@ -676,7 +733,6 @@ export default function UploadPage() {
           />
         )}
 
-        {/* ── Plan usage indicator ── */}
         {plan && plan.posts_limit && canPost && (
           <div className="up-plan-usage">
             <span className="up-plan-name">{plan.name} plan</span>
@@ -692,6 +748,27 @@ export default function UploadPage() {
           </div>
         )}
 
+        {/* ── Draft rail — one thumbnail per piece in this batch ── */}
+        <DraftRail
+          items={items}
+          activeIdx={activeIdx}
+          onSelect={setActiveIdx}
+          onAdd={addItem}
+          onRemove={removeItem}
+        />
+        {items.length > 1 && (
+          <p className="up-hint" style={{ marginTop: 2, marginBottom: 12 }}>
+            Editing piece {activeIdx + 1} of {items.length} — each becomes its own post.
+          </p>
+        )}
+
+        {remainingThisMonth !== null && canPost && items.length > remainingThisMonth && (
+          <p className="up-warning">
+            You have {remainingThisMonth} post{remainingThisMonth !== 1 ? 's' : ''} left this month —
+            some of these {items.length} pieces may be rejected. <a href="/pricing">Upgrade</a> to publish them all.
+          </p>
+        )}
+
         <form className="up-form" onSubmit={handleSubmit}>
 
           {/* ── Image drop zone ── */}
@@ -701,13 +778,13 @@ export default function UploadPage() {
               <span className="up-req">*</span>
             </p>
             <div
-              className={`up-dz ${dragging ? 'is-dragging' : ''} ${imgLoaded ? 'has-image' : ''}`}
+              className={`up-dz ${dragging ? 'is-dragging' : ''} ${item.imgLoaded ? 'has-image' : ''}`}
               onDragOver={e => { e.preventDefault(); setDragging(true); }}
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
               onClick={() => fileRef.current.click()}
             >
-              {imgLoaded
+              {item.imgLoaded
                 ? <p className="up-dz-loaded">Image uploaded · click to change</p>
                 : <>
                     <div className="up-dz-ic"><IconImage /></div>
@@ -727,8 +804,8 @@ export default function UploadPage() {
               {isGallery ? 'Artwork / work title' : 'Title'}{' '}
               <span className="up-req">*</span>
             </p>
-            <input className="up-inp" type="text" value={title}
-              onChange={e => setTitle(e.target.value)}
+            <input className="up-inp" type="text" value={item.title}
+              onChange={e => updateItem(activeIdx, { title: e.target.value })}
               placeholder={isGallery ? 'Name of the work or exhibition' : 'Name your piece'}
               maxLength={255} />
           </div>
@@ -737,15 +814,15 @@ export default function UploadPage() {
           <div className="up-seg">
             <p className="up-lbl">Description</p>
             <div className="up-field-wrap">
-              <textarea className="up-inp up-textarea" value={description}
-                onChange={e => setDesc(e.target.value)}
+              <textarea className="up-inp up-textarea" value={item.description}
+                onChange={e => updateItem(activeIdx, { description: e.target.value })}
                 placeholder={
                   isGallery
                     ? 'Exhibition overview, themes, featured artists…'
                     : 'Medium, process, concept — let the work speak…'
                 }
                 maxLength={800} rows={4} />
-              <span className="up-char-count">{description.length}/800</span>
+              <span className="up-char-count">{item.description.length}/800</span>
             </div>
           </div>
 
@@ -753,7 +830,7 @@ export default function UploadPage() {
           <div className="up-seg">
             <p className="up-lbl">Caption <span className="up-auto-badge">✦ AI generated</span></p>
             <textarea className="up-inp up-textarea up-caption-field"
-              value={caption}
+              value={item.caption}
               placeholder="Auto-generated from your description…"
               rows={2} readOnly />
           </div>
@@ -764,7 +841,8 @@ export default function UploadPage() {
               <div>
                 <p className="up-lbl">Art type <span className="up-req">*</span></p>
                 <div className="up-select-wrap">
-                  <select className="up-sel" value={artType} onChange={e => setArtType(e.target.value)}>
+                  <select className="up-sel" value={item.artType}
+                    onChange={e => updateItem(activeIdx, { artType: e.target.value })}>
                     <option value="">Select category</option>
                     <optgroup label="Fine & Traditional">
                       <option value="fine_arts">Fine Arts</option>
@@ -807,8 +885,8 @@ export default function UploadPage() {
                 <div className="up-price-wrap">
                   <span className="up-price-pre">$</span>
                   <input className="up-inp up-price-inp" type="number"
-                    min="0" step="0.01" value={price}
-                    onChange={e => setPrice(e.target.value)} placeholder="0.00" />
+                    min="0" step="0.01" value={item.price}
+                    onChange={e => updateItem(activeIdx, { price: e.target.value })} placeholder="0.00" />
                 </div>
               </div>
             </div>
@@ -821,26 +899,58 @@ export default function UploadPage() {
               <div className="up-price-wrap" style={{ maxWidth: 200 }}>
                 <span className="up-price-pre">$</span>
                 <input className="up-inp up-price-inp" type="number"
-                  min="0" step="0.01" value={price}
-                  onChange={e => setPrice(e.target.value)} placeholder="0.00" />
+                  min="0" step="0.01" value={item.price}
+                  onChange={e => updateItem(activeIdx, { price: e.target.value })} placeholder="0.00" />
               </div>
               <p className="up-hint">Ticket price, catalogue price, or 0 for free entry</p>
+            </div>
+          )}
+
+          {/* ── Editions ───────────────────────────────────────── */}
+          <div className="up-seg up-toggle-stack">
+            <ToggleRow
+              label="Limited edition"
+              sub={
+                item.isLimitedEdition
+                  ? 'Buyers will see how many copies are left until it sells out'
+                  : 'Track a fixed number of copies for this piece'
+              }
+              value={item.isLimitedEdition}
+              onChange={(next) => updateItem(activeIdx, {
+                isLimitedEdition: next,
+                editionTotal: next ? item.editionTotal : '',
+              })}
+            />
+          </div>
+          {item.isLimitedEdition && (
+            <div className="up-seg">
+              <p className="up-lbl">Edition size <span className="up-req">*</span></p>
+              <input className="up-inp" type="number" min="1" step="1"
+                style={{ maxWidth: 140 }}
+                value={item.editionTotal}
+                onChange={e => updateItem(activeIdx, { editionTotal: e.target.value })}
+                placeholder="e.g. 10" />
+              <p className="up-hint">
+                {item.editionTotal
+                  ? `Listed as "1 of ${item.editionTotal}" until sold out.`
+                  : 'Total number of copies available.'}
+              </p>
             </div>
           )}
 
           {/* ── Tags ── */}
           <div className="up-seg">
             <p className="up-lbl">Tags</p>
-            <TagInput tags={tags} onChange={setTags} />
-            <p className="up-hint">{tags.length} / 12 tags</p>
+            <TagInput tags={item.tags} onChange={(tags) => updateItem(activeIdx, { tags })} />
+            <p className="up-hint">{item.tags.length} / 12 tags</p>
           </div>
 
           {/* ── Exhibition fields (gallery only) ── */}
           {isGallery && (
             <ExhibitionFields
-              form={exhibitionForm}
-              onChange={setExhibitionForm}
-              errors={exhibitionErrors}
+              form={item.exhibitionForm}
+              onChange={(exhibitionForm) => updateItem(activeIdx, { exhibitionForm })}
+              errors={item.exhibitionErrors}
             />
           )}
 
@@ -850,7 +960,6 @@ export default function UploadPage() {
               <div className="up-divider" />
               <p className="up-section-title">Blockchain &amp; NFT</p>
 
-              {/* ── Wallet status ── */}
               <div className="up-seg">
                 <p className="up-lbl">Wallet</p>
                 {walletLoading ? (
@@ -872,14 +981,13 @@ export default function UploadPage() {
                 )}
               </div>
 
-              {/* ── Chain selector ── */}
               <div className="up-seg">
                 <p className="up-lbl">Network</p>
                 <div className="up-chain-row">
                   {CHAINS.map(c => (
                     <div key={c.name}
-                      className={`up-chain-opt ${chain === c.name ? 'is-active' : ''}`}
-                      onClick={() => setChain(c.name)}>
+                      className={`up-chain-opt ${item.chain === c.name ? 'is-active' : ''}`}
+                      onClick={() => updateItem(activeIdx, { chain: c.name })}>
                       <div className="up-ch-dot" style={{ background: c.bg }}>{c.icon}</div>
                       <span>{c.name}</span>
                     </div>
@@ -887,7 +995,6 @@ export default function UploadPage() {
                 </div>
               </div>
 
-              {/* ── Toggles ── */}
               <div className="up-seg up-toggle-stack">
                 <ToggleRow
                   label="Mint as NFT"
@@ -896,26 +1003,25 @@ export default function UploadPage() {
                       ? 'Signs a lazy voucher — mints on-chain when sold, zero gas now'
                       : 'Add a wallet to your profile to enable minting'
                   }
-                  value={isNFT}
+                  value={item.isNFT}
                   disabled={!walletAddress}
                   onChange={(next) => {
-                    if (!next) { setIsNFT(false); return; }
+                    if (!next) { updateItem(activeIdx, { isNFT: false }); return; }
                     if (!walletAddress) {
                       setError('No wallet address found on your profile. Add one in settings.');
                       return;
                     }
-                    setIsNFT(true);
+                    updateItem(activeIdx, { isNFT: true });
                   }}
                 />
                 <ToggleRow
                   label="List for sale"
                   sub="Makes this piece available to collectors"
-                  value={isSale}
-                  onChange={setIsSale}
+                  value={item.isSale}
+                  onChange={(isSale) => updateItem(activeIdx, { isSale })}
                 />
               </div>
 
-              {/* ── Auto-populated blockchain fields ── */}
               <div className="up-seg">
                 <p className="up-lbl">
                   Minting data
@@ -923,10 +1029,10 @@ export default function UploadPage() {
                 </p>
                 <div className="up-auto-grid">
                   {[
-                    { label: 'Contract address', pending: isNFT ? 'Assigned on publish'  : 'Enable NFT above' },
-                    { label: 'Token ID',         pending: isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
-                    { label: 'IPFS metadata',    pending: isNFT ? 'Pinned on publish'    : 'Enable NFT above' },
-                    { label: 'Status',           pending: isNFT ? 'Voucher signed'       : '—'               },
+                    { label: 'Contract address', pending: item.isNFT ? 'Assigned on publish'  : 'Enable NFT above' },
+                    { label: 'Token ID',         pending: item.isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
+                    { label: 'IPFS metadata',    pending: item.isNFT ? 'Pinned on publish'    : 'Enable NFT above' },
+                    { label: 'Status',           pending: item.isNFT ? 'Voucher signed'       : '—'               },
                   ].map(({ label, pending }) => (
                     <div key={label} className="up-auto-field">
                       <div className="up-auto-field-label">{label}</div>
@@ -947,8 +1053,8 @@ export default function UploadPage() {
                 <ToggleRow
                   label="List for sale"
                   sub="Makes this exhibition / work available to enquire or purchase"
-                  value={isSale}
-                  onChange={setIsSale}
+                  value={item.isSale}
+                  onChange={(isSale) => updateItem(activeIdx, { isSale })}
                 />
               </div>
             </>
@@ -958,16 +1064,19 @@ export default function UploadPage() {
           <p className="up-section-title">Feed preview</p>
 
           <div className="up-seg up-fp-preview">
-            <div className={`up-fp-img ${imgLoaded ? 'has-image' : ''}`}>
-              {imgLoaded
-                ? <img src={imgUrl} alt="preview" />
+            <div className={`up-fp-img ${item.imgLoaded ? 'has-image' : ''}`}>
+              {item.imgLoaded
+                ? <img src={item.imgUrl} alt="preview" />
                 : <FeedImagePlaceholder />}
               <div className="up-fp-badges">
-                {isNFT  && <span className="up-fp-badge up-fp-badge--nft">NFT</span>}
-                {isSale && <span className="up-fp-badge up-fp-badge--sale">For sale</span>}
-                {isGallery && exhibitionForm.exhibition_type && (
+                {item.isNFT  && <span className="up-fp-badge up-fp-badge--nft">NFT</span>}
+                {item.isSale && <span className="up-fp-badge up-fp-badge--sale">For sale</span>}
+                {item.isLimitedEdition && item.editionTotal && (
+                  <span className="up-fp-badge up-fp-badge--edition">Edition of {item.editionTotal}</span>
+                )}
+                {isGallery && item.exhibitionForm.exhibition_type && (
                   <span className="up-fp-badge up-fp-badge--exhibition">
-                    {EXHIBITION_TYPES.find(t => t.value === exhibitionForm.exhibition_type)?.label}
+                    {EXHIBITION_TYPES.find(t => t.value === item.exhibitionForm.exhibition_type)?.label}
                   </span>
                 )}
               </div>
@@ -976,29 +1085,29 @@ export default function UploadPage() {
               {isGallery ? (
                 <>
                   <p className="up-fp-type">
-                    {exhibitionTypeLabel || 'Exhibition'} · {exhibitionForm.venue || 'Venue TBC'}
+                    {exhibitionTypeLabel || 'Exhibition'} · {item.exhibitionForm.venue || 'Venue TBC'}
                   </p>
-                  <p className="up-fp-title">{title || 'Exhibition title'}</p>
-                  {exhibitionForm.exhibition_title && (
+                  <p className="up-fp-title">{item.title || 'Exhibition title'}</p>
+                  {item.exhibitionForm.exhibition_title && (
                     <p className="up-fp-caption" style={{ fontStyle: 'normal', fontWeight: 500 }}>
-                      {exhibitionForm.exhibition_title}
+                      {item.exhibitionForm.exhibition_title}
                     </p>
                   )}
-                  <p className="up-fp-caption">{caption || 'Caption will appear once generated…'}</p>
-                  {(exhibitionForm.exhibition_start || exhibitionForm.exhibition_end) && (
+                  <p className="up-fp-caption">{item.caption || 'Caption will appear once generated…'}</p>
+                  {(item.exhibitionForm.exhibition_start || item.exhibitionForm.exhibition_end) && (
                     <p className="up-fp-caption" style={{ opacity: 0.6, fontSize: '0.75rem', marginTop: 4 }}>
-                      {exhibitionForm.exhibition_start
-                        ? new Date(exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+                      {item.exhibitionForm.exhibition_start
+                        ? new Date(item.exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
                         : 'TBC'}
                       {' — '}
-                      {exhibitionForm.exhibition_end
-                        ? new Date(exhibitionForm.exhibition_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                      {item.exhibitionForm.exhibition_end
+                        ? new Date(item.exhibitionForm.exhibition_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
                         : 'TBC'}
                     </p>
                   )}
                   <div className="up-fp-meta">
                     <p className="up-fp-artist">
-                      {exhibitionForm.curator ? `Curated by ${exhibitionForm.curator}` : 'by @your-gallery'}
+                      {item.exhibitionForm.curator ? `Curated by ${item.exhibitionForm.curator}` : 'by @your-gallery'}
                     </p>
                     <div>
                       <p className="up-fp-price">{priceDisplay}</p>
@@ -1009,8 +1118,8 @@ export default function UploadPage() {
               ) : (
                 <>
                   <p className="up-fp-type">{artTypeLabel}</p>
-                  <p className="up-fp-title">{title || 'Your artwork title'}</p>
-                  <p className="up-fp-caption">{caption || 'Caption will appear here once generated…'}</p>
+                  <p className="up-fp-title">{item.title || 'Your artwork title'}</p>
+                  <p className="up-fp-caption">{item.caption || 'Caption will appear here once generated…'}</p>
                   <div className="up-fp-meta">
                     <p className="up-fp-artist">by @you</p>
                     <div>
@@ -1020,7 +1129,7 @@ export default function UploadPage() {
                   </div>
                   <div className="up-fp-chain">
                     <div className="up-fp-chain-dot" />
-                    <span className="up-fp-chain-txt">{chain} network</span>
+                    <span className="up-fp-chain-txt">{item.chain} network</span>
                     <span className="up-fp-chain-addr">{shortWallet || '0x···'}</span>
                   </div>
                 </>
@@ -1035,15 +1144,17 @@ export default function UploadPage() {
           {/* ── Footer ── */}
           <div className="up-footer">
             <p className="up-footer-note">
-              {imgLoaded ? 'Image ready' : 'No image'} · {tags.length} tag{tags.length !== 1 ? 's' : ''} · {isSale ? 'For sale' : 'Not for sale'}
+              {item.imgLoaded ? 'Image ready' : 'No image'} · {item.tags.length} tag{item.tags.length !== 1 ? 's' : ''} · {item.isSale ? 'For sale' : 'Not for sale'}
+              {item.isLimitedEdition && item.editionTotal ? ` · Edition of ${item.editionTotal}` : ''}
               {isGallery
-                ? exhibitionForm.exhibition_start
-                  ? ` · Opens ${new Date(exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                ? item.exhibitionForm.exhibition_start
+                  ? ` · Opens ${new Date(item.exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
                   : ''
-                : `\nNetwork: ${chain}${isNFT ? ' · Lazy mint enabled' : ''}`}
+                : ` · Network: ${item.chain}${item.isNFT ? ' · Lazy mint enabled' : ''}`}
               {plan && plan.posts_limit && (
                 <> · {plan.posts_used}/{plan.posts_limit} posts</>
               )}
+              {items.length > 1 && <> · {items.length} pieces in this batch</>}
             </p>
             <button
               type="submit"
@@ -1054,9 +1165,16 @@ export default function UploadPage() {
                 ? <span className="up-spinner" />
                 : !canPost
                 ? <><IconLock /> Upgrade to post</>
+                : items.length > 1
+                ? `Publish ${items.length} pieces`
                 : isGallery ? 'Publish exhibition' : 'Publish & mint'}
             </button>
           </div>
+          {submitting && items.length > 1 && (
+            <p className="up-hint" style={{ textAlign: 'right', marginTop: 6 }}>
+              Publishing {submitProgress.done}/{submitProgress.total}…
+            </p>
+          )}
 
         </form>
       </div>
