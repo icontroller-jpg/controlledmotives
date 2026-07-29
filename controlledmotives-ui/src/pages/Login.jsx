@@ -215,6 +215,10 @@ export default function Login() {
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>
 
+            <div className="login__forgot">
+              <Link to="/forgot-password">Forgot password?</Link>
+            </div>
+
           <p className="login__footer">
             No account? <Link to="/signup">Join</Link>
           </p>

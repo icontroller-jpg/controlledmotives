@@ -357,6 +357,19 @@ export const api = {
   // Artist: decline an invite
   declineGalleryInvite: (inviteId) =>
     post(`/api/gallery-invites/${inviteId}/decline/`, {}),
+
+  // ── Password Reset ───────────────────────────────────────────────
+  forgotPassword: (email) =>
+    post("/api/auth/forgot-password/", {
+      email,
+    }, false),
+
+  resetPassword: (uid, token, password) =>
+    post("/api/auth/reset-password/", {
+      uid,
+      token,
+      password,
+    }, false),
 };
 
 export default api;

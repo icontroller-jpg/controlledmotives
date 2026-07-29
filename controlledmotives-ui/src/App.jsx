@@ -22,7 +22,8 @@ import Terms from './components/Terms';
 import Help from './components/Help';
 import About from './components/About';
 import Privacy from './components/Privacy';
-
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import SplashScreen from './components/SplashScreen';
 import './index.css';
 import AuthCallback from "./components/AuthCallback";
@@ -146,6 +147,9 @@ export default function App() {
             <Route path="artwork/:id"          element={<ArtworkDetail />} />
             <Route path="artists"              element={<Artists />} />
             <Route path="profile/:username"    element={<ViewProfile />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+
+          <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="collector/:username"  element={<CollectorProfile />} />
             {/* NOTE: this path was previously declared twice — once for
                 CollectorProfile, once for ViewCollectorProfile. React Router
