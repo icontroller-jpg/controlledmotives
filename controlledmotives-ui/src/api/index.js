@@ -160,27 +160,58 @@ export const getUserType = () => localStorage.getItem('user_type') || 'artist';
 
 export const login = async (username, password) => {
   const res = await fetch(`${BASE}/api/token/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      username,
+      password,
+    }),
   });
-  if (!res.ok) throw new Error(`Login failed ${res.status}`);
+
   const data = await res.json();
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error("Incorrect email or password.");
+    }
+
+    if (res.status === 429) {
+      throw new Error("Too many login attempts. Please try again in a few minutes.");
+    }
+
+    throw new Error(
+      data.detail ||
+      data.error ||
+      "Unable to sign in."
+    );
+  }
+
   storeAuthResponse(data);
 
-  // /api/token/ only returns access+refresh — fetch /api/me/ to get
-  // user_type and username so all downstream features work correctly
   try {
     const me = await fetch(`${BASE}/api/me/`, {
-      headers: { Authorization: `Bearer ${data.access}` },
-    }).then(r => r.json());
+      headers: {
+        Authorization: `Bearer ${data.access}`,
+      },
+    }).then((r) => r.json());
+
     const u = me.user ?? me;
-    if (u.user_type) localStorage.setItem('user_type', u.user_type);
-    if (u.username)  localStorage.setItem('username',  u.username);
+
+    if (u.user_type) {
+      localStorage.setItem("user_type", u.user_type);
+    }
+
+    if (u.username) {
+      localStorage.setItem("username", u.username);
+    }
   } catch {}
 
   return data;
 };
+
+
 
 export const logout = () => {
   localStorage.removeItem('access_token');
