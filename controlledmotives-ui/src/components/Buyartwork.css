@@ -145,3 +145,19 @@
   transition: opacity var(--transition);
 }
 .buy-etherscan:hover { opacity: 0.7; }
+
+
+/* Mobile: keep the buy button clear of a fixed/sticky bottom footer */
+@media (max-width: 768px) {
+  .buy-artwork {
+    position: relative;
+    z-index: 20; /* raise above a typical fixed footer (usually z-index 10 or unset) */
+  }
+
+  .buy-btn,
+  .buy-status,
+  .buy-error {
+    margin-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    /* 72px ≈ typical mobile bottom-nav height — adjust to match yours */
+  }
+}

@@ -983,3 +983,12 @@
     padding: 13px 20px;
   }
 }
+
+@media (max-width: 768px) {
+  .cc__reveal-bottom,
+  .cc-modal__acquire {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    position: relative;
+    z-index: 20;
+  }
+}
