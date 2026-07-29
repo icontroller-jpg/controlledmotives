@@ -403,12 +403,194 @@ function DraftRail({ items, activeIdx, onSelect, onAdd, onRemove }) {
   );
 }
 
+/* ── Options menu — change price / edit settings / delete a published post ── */
+function ArtworkOptionsMenu({ res, isGallery, onDeleted, onUpdated }) {
+  const [open, setOpen]     = useState(false);
+  const [mode, setMode]     = useState(null); // null | 'price' | 'settings'
+  const [saving, setSaving] = useState(false);
+  const [menuError, setMenuError] = useState('');
+  const [priceDraft, setPriceDraft] = useState(res.price ?? '');
+  const [settingsDraft, setSettingsDraft] = useState({
+    title: res.title || '',
+    price: res.price ?? '',
+    is_for_sale: !!res.is_for_sale,
+    edition_total: res.edition_total ?? '',
+  });
+  const menuRef = useRef();
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setOpen(false);
+        setMode(null);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
+
+  const savePrice = async () => {
+    if (!priceDraft || isNaN(parseFloat(priceDraft))) {
+      setMenuError('Enter a valid price.');
+      return;
+    }
+    setSaving(true); setMenuError('');
+    try {
+      const updated = await api.updatePost(res.id, { price: priceDraft });
+      onUpdated(res.id, updated);
+      setMode(null); setOpen(false);
+    } catch (err) {
+      setMenuError(err.message || 'Could not update price.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveSettings = async () => {
+    if (!settingsDraft.title.trim()) { setMenuError('Title is required.'); return; }
+    if (!settingsDraft.price || isNaN(parseFloat(settingsDraft.price))) {
+      setMenuError('Enter a valid price.'); return;
+    }
+    setSaving(true); setMenuError('');
+    try {
+      const payload = {
+        title: settingsDraft.title.trim(),
+        price: settingsDraft.price,
+        is_for_sale: settingsDraft.is_for_sale,
+      };
+      if (!isGallery) {
+        payload.edition_total = settingsDraft.edition_total || null;
+      }
+      const updated = await api.updatePost(res.id, payload);
+      onUpdated(res.id, updated);
+      setMode(null); setOpen(false);
+    } catch (err) {
+      setMenuError(err.message || 'Could not save changes.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Delete this post? This can't be undone.")) return;
+    setSaving(true); setMenuError('');
+    try {
+      await api.deletePost(res.id);
+      onDeleted(res.id);
+    } catch (err) {
+      setMenuError(err.message || 'Could not delete post.');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="up-opts" ref={menuRef}>
+      <button
+        type="button"
+        className="up-opts-trigger"
+        onClick={() => setOpen(o => !o)}
+        aria-label="Artwork options"
+      >
+        ⋯
+      </button>
+      {open && (
+        <div className="up-opts-menu">
+          {mode === null && (
+            <>
+              <button type="button" onClick={() => setMode('price')}>Change price</button>
+              <button type="button" onClick={() => setMode('settings')}>Edit artwork settings</button>
+              <button
+                type="button"
+                className="up-opts-danger"
+                onClick={handleDelete}
+                disabled={saving}
+              >
+                {saving ? 'Deleting…' : 'Delete post'}
+              </button>
+            </>
+          )}
+
+          {mode === 'price' && (
+            <div className="up-opts-form">
+              <p className="up-opts-form-title">New price (USD)</p>
+              <div className="up-price-wrap">
+                <span className="up-price-pre">$</span>
+                <input
+                  className="up-inp up-price-inp" type="number" min="0" step="0.01"
+                  value={priceDraft} onChange={e => setPriceDraft(e.target.value)}
+                />
+              </div>
+              {menuError && <p className="up-field-error">{menuError}</p>}
+              <div className="up-opts-form-actions">
+                <button type="button" onClick={() => { setMode(null); setMenuError(''); }}>Cancel</button>
+                <button type="button" className="up-opts-save" onClick={savePrice} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {mode === 'settings' && (
+            <div className="up-opts-form">
+              <p className="up-opts-form-title">Artwork settings</p>
+
+              <label className="up-opts-label">Title</label>
+              <input
+                className="up-inp"
+                value={settingsDraft.title}
+                onChange={e => setSettingsDraft(d => ({ ...d, title: e.target.value }))}
+              />
+
+              <label className="up-opts-label">Price (USD)</label>
+              <div className="up-price-wrap">
+                <span className="up-price-pre">$</span>
+                <input
+                  className="up-inp up-price-inp" type="number" min="0" step="0.01"
+                  value={settingsDraft.price}
+                  onChange={e => setSettingsDraft(d => ({ ...d, price: e.target.value }))}
+                />
+              </div>
+
+              {!isGallery && (
+                <>
+                  <label className="up-opts-label">Edition size</label>
+                  <input
+                    className="up-inp" type="number" min="1" step="1"
+                    value={settingsDraft.edition_total}
+                    onChange={e => setSettingsDraft(d => ({ ...d, edition_total: e.target.value }))}
+                    placeholder="Leave blank for open edition"
+                  />
+                </>
+              )}
+
+              <ToggleRow
+                label="List for sale"
+                sub="Visible to collectors as available to buy"
+                value={settingsDraft.is_for_sale}
+                onChange={(v) => setSettingsDraft(d => ({ ...d, is_for_sale: v }))}
+              />
+
+              {menuError && <p className="up-field-error">{menuError}</p>}
+              <div className="up-opts-form-actions">
+                <button type="button" onClick={() => { setMode(null); setMenuError(''); }}>Cancel</button>
+                <button type="button" className="up-opts-save" onClick={saveSettings} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── Result card — full mint/exhibition detail per published piece ── */
 function formatDate(d) {
   return d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 }
 
-function ResultCard({ r, index, isGallery }) {
+function ResultCard({ r, index, isGallery, onDeleted, onUpdated }) {
   const title = r.title || `Piece ${index + 1}`;
 
   if (!r.ok) {
@@ -421,6 +603,19 @@ function ResultCard({ r, index, isGallery }) {
   }
 
   const res = r.result || {};
+
+  // token_id is null-by-design until a lazy-minted piece actually sells —
+  // a bare "—" there reads like something failed, so say why instead.
+  const tokenIdValue = res.token_id
+    ? res.token_id
+    : res.mint_status === 'voucher_ready'
+      ? 'Assigned when sold'
+      : res.mint_status === 'pending'
+        ? 'Pending'
+        : res.mint_status === 'failed'
+          ? '—'
+          : '—';
+
   const rows = isGallery
     ? [
         { label: 'Exhibition', value: res.exhibition_title || title },
@@ -430,7 +625,7 @@ function ResultCard({ r, index, isGallery }) {
       ]
     : [
         { label: 'Contract',  value: res.blockchain_address || '—' },
-        { label: 'Token ID',  value: res.token_id || '—' },
+        { label: 'Token ID',  value: tokenIdValue },
         { label: 'Status',    value: res.mint_status || '—' },
         {
           label: 'Edition',
@@ -448,7 +643,15 @@ function ResultCard({ r, index, isGallery }) {
 
   return (
     <div className="up-result-card">
-      <p className="up-result-title">{title}</p>
+      <div className="up-result-header">
+        <p className="up-result-title">{title}</p>
+        <ArtworkOptionsMenu
+          res={res}
+          isGallery={isGallery}
+          onDeleted={onDeleted}
+          onUpdated={onUpdated}
+        />
+      </div>
       <div className="up-success-meta">
         {rows.map(({ label, value }) => (
           <div key={label} className="up-success-row">
@@ -737,23 +940,36 @@ export default function UploadPage() {
       <div className="up-success">
         <div className="up-success-icon">✦</div>
         <p className="up-success-title">
-          {results.length === 1
-            ? successCount
-              ? (isGallery ? 'Exhibition listed.' : 'Published.')
-              : 'Publish failed.'
-            : `${successCount} of ${results.length} published`}
+          {results.length === 0
+            ? 'All pieces removed'
+            : results.length === 1
+              ? successCount
+                ? (isGallery ? 'Exhibition listed.' : 'Published.')
+                : 'Publish failed.'
+              : `${successCount} of ${results.length} published`}
         </p>
         <p className="up-success-sub">
-          {failCount > 0
-            ? `${failCount} piece${failCount !== 1 ? 's' : ''} failed — see details below.`
-            : results.length > 1
-              ? 'All pieces are live.'
-              : 'Your artwork is live.'}
+          {results.length === 0
+            ? 'Nothing left to show here.'
+            : failCount > 0
+              ? `${failCount} piece${failCount !== 1 ? 's' : ''} failed — see details below.`
+              : results.length > 1
+                ? 'All pieces are live.'
+                : 'Your artwork is live.'}
         </p>
 
         <div className="up-results-list">
           {results.map((r, i) => (
-            <ResultCard key={i} r={r} index={i} isGallery={isGallery} />
+            <ResultCard
+              key={i}
+              r={r}
+              index={i}
+              isGallery={isGallery}
+              onDeleted={(id) => setResults(prev => prev.filter(x => x.result?.id !== id))}
+              onUpdated={(id, patch) => setResults(prev => prev.map(
+                x => (x.result?.id === id ? { ...x, result: { ...x.result, ...patch } } : x)
+              ))}
+            />
           ))}
         </div>
 

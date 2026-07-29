@@ -323,9 +323,10 @@ export const api = {
   searchUsers: (query) => get(`/api/users/search/?q=${encodeURIComponent(query)}`, true),
 
   // ── Purchases ──────────────────────────────────────────────────────────
-  getMoonPayUrl:   (data) => post('/api/moonpay-url/', data),
-  confirmPurchase: (data) => post('/api/confirm-purchase/', data),
 
+  createRazorpayOrder:   (data) => post('/api/razorpay/order/', data),
+  verifyRazorpayPayment: (data) => post('/api/razorpay/verify/', data),
+  getPost:               (id)   => get(`/api/posts/${id}/`, true),
   // ── Notifications ──────────────────────────────────────────────────────
   getNotifications:         ()   => get('/api/notifications/', true),
   getUnreadCount:           ()   => get('/api/notifications/unread-count/', true),

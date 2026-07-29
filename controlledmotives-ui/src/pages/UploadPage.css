@@ -81,6 +81,123 @@
 .up-result-title { font-weight: 600; margin-bottom: 6px; }
 .up-result-error { color: #c0392b; font-size: 0.85rem; margin: 0; }
 
+
+/* ── Result rows (fixes label/value running together) ───────────── */
+.up-result-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.up-success-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid #f2f2f2;
+}
+.up-success-row:last-child { border-bottom: none; }
+.up-success-label {
+  font-size: 0.8rem;
+  color: #999;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+.up-success-val {
+  font-size: 0.9rem;
+  color: #1a1a1a;
+  font-weight: 500;
+  text-align: right;
+  word-break: break-all;
+}
+
+/* ── Toggle switch (real on/off pill, not invisible) ─────────────── */
+.up-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.up-toggle {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: #ddd;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+.up-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+  transition: transform 0.15s ease;
+}
+.up-toggle.is-on { background: #5851d8; }
+.up-toggle.is-on::after { transform: translateX(16px); }
+.up-toggle.is-disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── Feed preview badges (fixes "for sale" not appearing) ────────── */
+.up-fp-img { position: relative; }
+.up-fp-badges {
+  position: absolute;
+  top: 8px; left: 8px;
+  display: flex;
+  gap: 6px;
+  z-index: 2;
+}
+.up-fp-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: #333;
+}
+.up-fp-badge--nft { background: #5851d8; }
+.up-fp-badge--sale { background: #2e9e5b; }
+.up-fp-badge--edition { background: #b3720a; }
+.up-fp-badge--exhibition { background: #8247e5; }
+
+/* ── (...) options menu ───────────────────────────────────────────── */
+.up-opts { position: relative; }
+.up-opts-trigger {
+  border: none; background: transparent; font-size: 18px; line-height: 1;
+  color: #888; cursor: pointer; padding: 4px 8px; border-radius: 6px;
+}
+.up-opts-trigger:hover { background: #f2f2f2; color: #333; }
+.up-opts-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 10;
+  min-width: 200px;
+  background: #fff; border: 1px solid #e6e6e6; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  padding: 6px; display: flex; flex-direction: column;
+}
+.up-opts-menu button {
+  all: unset; cursor: pointer; padding: 8px 10px; border-radius: 6px;
+  font-size: 0.85rem; color: #333;
+}
+.up-opts-menu button:hover { background: #f5f5f7; }
+.up-opts-danger { color: #c0392b !important; }
+.up-opts-form { padding: 6px 4px 2px; width: 220px; }
+.up-opts-form-title { font-size: 0.8rem; font-weight: 600; margin: 0 0 8px; }
+.up-opts-label { display: block; font-size: 0.75rem; color: #999; margin: 8px 0 4px; }
+.up-opts-form-actions {
+  display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px;
+}
+.up-opts-form-actions button:first-child { color: #888; }
+.up-opts-save {
+  background: #1a1a1a !important; color: #fff !important; padding: 6px 12px !important;
+}
 .up-wallet-status {
   display: flex;
   align-items: center;

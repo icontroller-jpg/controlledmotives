@@ -1,65 +1,88 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
 
-export default function BuyArtwork({ post, onSuccess }) {
-  const [step, setStep]   = useState('idle')
-  const [error, setError] = useState('')
-  const pollTimer         = useRef(null)
-  const popupRef          = useRef(null)
+const RAZORPAY_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js'
+let razorpayScriptPromise = null
 
-  useEffect(() => () => clearInterval(pollTimer.current), [])
+function loadRazorpayScript() {
+  if (window.Razorpay) return Promise.resolve(true)
+  if (razorpayScriptPromise) return razorpayScriptPromise
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const script = document.createElement('script')
+    script.src = RAZORPAY_SCRIPT_URL
+    script.onload = () => resolve(true)
+    script.onerror = () => resolve(false)
+    document.body.appendChild(script)
+  })
+
+  return razorpayScriptPromise
+}
+
+export default function BuyArtwork({ post, onSuccess }) {
+  const [step, setStep]   = useState('idle') // idle | loading | checkout | verifying | done | error
+  const [error, setError] = useState('')
 
   const handleBuy = async () => {
-    setStep('moonpay')
+    setStep('loading')
     setError('')
 
+    const scriptLoaded = await loadRazorpayScript()
+    if (!scriptLoaded) {
+      setStep('error')
+      setError('Could not load the payment widget. Check your connection and try again.')
+      return
+    }
+
+    let order
     try {
-      const { url } = await api.getMoonPayUrl({
-        wallet_address:  'PLATFORM_WALLET',
-        currency_amount: post.price || '0.01',
-        post_id:         post.id,
-      })
-
-      popupRef.current = window.open(url, 'moonpay', 'width=500,height=700,left=200,top=100')
-
-      // Poll the post every 3s — only the webhook can flip mint_status to "minted"
-      pollTimer.current = setInterval(async () => {
-        try {
-          const updated = await api.getPost(post.id)
-
-          // ✅ Payment confirmed by webhook
-          if (updated.mint_status === 'minted' && !updated.is_for_sale) {
-            clearInterval(pollTimer.current)
-            popupRef.current?.close()
-            setStep('done')
-            onSuccess?.(updated)
-            return
-          }
-
-          // ✅ Payment failed/cancelled by webhook — re-enable buy button
-          if (updated.mint_status === 'failed' || updated.mint_status === 'cancelled') {
-            clearInterval(pollTimer.current)
-            popupRef.current?.close()
-            setStep('error')
-            setError('Payment was not completed. Please try again.')
-            return
-          }
-
-          // User closed popup but webhook hasn't fired yet — just reset UI
-          if (popupRef.current?.closed && updated.is_for_sale) {
-            clearInterval(pollTimer.current)
-            setStep('idle')
-          }
-
-        } catch {
-          // network blip — keep polling
-        }
-      }, 3000)
-
+      order = await api.createRazorpayOrder({ post_id: post.id })
     } catch (err) {
       setStep('error')
-      setError(err.message || 'Something went wrong.')
+      setError(err.message || 'Something went wrong creating the order.')
+      return
     }
+
+    setStep('checkout')
+
+    const rzp = new window.Razorpay({
+      key:         order.key,
+      order_id:    order.order_id,
+      amount:      order.amount,
+      currency:    order.currency,
+      name:        order.name,
+      description: order.description,
+      theme: { color: '#7F77DD' },
+
+      handler: async (response) => {
+        setStep('verifying')
+        try {
+          const updated = await api.verifyRazorpayPayment({
+            razorpay_order_id:   response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature:  response.razorpay_signature,
+          })
+          setStep('done')
+          onSuccess?.(updated)
+        } catch (err) {
+          setStep('error')
+          setError(err.message || 'Payment verification failed. Contact support if you were charged.')
+        }
+      },
+
+      modal: {
+        ondismiss: () => {
+          setStep((current) => (current === 'checkout' ? 'idle' : current))
+        },
+      },
+    })
+
+    rzp.on('payment.failed', () => {
+      setStep('error')
+      setError('Payment failed. Please try again.')
+    })
+
+    rzp.open()
   }
 
   if (step === 'done') return (
@@ -80,12 +103,28 @@ export default function BuyArtwork({ post, onSuccess }) {
         </button>
       )}
 
-      {step === 'moonpay' && (
+      {(step === 'loading' || step === 'checkout') && (
         <div className="buy-status">
           <span className="buy-pulse" />
           <div className="buy-status-text">
-            <p className="buy-status-title">Complete payment</p>
-            <p className="buy-status-sub">Finish in the MoonPay window, then return here.</p>
+            <p className="buy-status-title">
+              {step === 'loading' ? 'Preparing payment…' : 'Complete payment'}
+            </p>
+            <p className="buy-status-sub">
+              {step === 'loading'
+                ? 'Setting things up.'
+                : 'Choose UPI, card, netbanking or wallet in the Razorpay window.'}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {step === 'verifying' && (
+        <div className="buy-status">
+          <span className="buy-pulse" />
+          <div className="buy-status-text">
+            <p className="buy-status-title">Confirming payment…</p>
+            <p className="buy-status-sub">Almost there.</p>
           </div>
         </div>
       )}
