@@ -21,7 +21,7 @@ from django.conf import settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from google.oauth2 import id_token
 from google.auth.transport import requests as google_requests
-from rest_framework.decorators import api_view, permission_classes, action
+from rest_framework.decorators import api_view, permission_classes, action, throttle_classes
 from .serializers import (
     ArtworkSerializer, FineArtSerializer, ThriftStoreItemSerializer, PaintingSerializer,
     DrawingArtworkSerializer, NotificationSerializer, SubscriptionPlanSerializer,
@@ -55,6 +55,7 @@ from urllib.parse import urlencode, quote
 from django.utils import timezone
 from datetime import timedelta
 from random import choices
+from django.core.cache import cache
 
 from .emails import send_welcome_email, send_payment_status_email
 from .signals import _ensure_wallet
@@ -62,15 +63,15 @@ from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, create_lazy_vouche
 from .limits import can_post
 from .notifications import notify_flower, notify_follow
 from .task import load_catalogue, start_ingestion_thread, _JOB, _JOB_LOCK
-from rest_framework_simplejwt.views import TokenObtainPairView
-
-
+from .throttles import (
+    LoginIPThrottle,
+    LoginIdentityThrottle,
+    SignupIPThrottle,
+    GoogleAuthIPThrottle,
+)
 
 import json
 
-
-class ThrottledTokenObtainPairView(TokenObtainPairView):
-    throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]
 User = get_user_model()
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
@@ -87,6 +88,41 @@ STRIPE_PRICES = {
 }
 
 VALID_USER_TYPES = {'collector', 'artist', 'gallery'}
+
+
+def _resolve_user_type(raw_user_type):
+    """
+    Returns (user_type, was_explicit). user_type is always a valid
+    VALID_USER_TYPES member (falls back to 'artist' since the model field
+    can't be null) — was_explicit tells the caller whether that fallback
+    actually happened, which is what the frontend needs to route a
+    fresh, type-less signup to the /choose-type step instead of silently
+    defaulting.
+    """
+    if raw_user_type in VALID_USER_TYPES:
+        return raw_user_type, True
+    return "artist", False
+
+
+def _is_rate_limited(key, limit, period_seconds):
+    """
+    Fixed-window counter for views that aren't DRF-wrapped (e.g.
+    google_callback, a plain Django view) and so can't use
+    throttle_classes. Uses the same shared cache as the DRF throttles in
+    throttles.py — needs the Redis CACHES setting to actually hold under
+    multiple workers, same as those. cache.add()'s atomicity means
+    concurrent requests can't race past each other the way a naive
+    get-then-set would.
+    """
+    if cache.add(key, 1, timeout=period_seconds):
+        return False
+    try:
+        current = cache.incr(key)
+    except ValueError:
+        # Key expired in the gap between add() and incr() — not limited.
+        cache.add(key, 1, timeout=period_seconds)
+        return False
+    return current > limit
 
 
 # ──────────────────────────────────────────────
@@ -132,21 +168,21 @@ def google_signup(request):
     # it's genuinely unused, this patch is low-stakes; if something else
     # does call it, that caller still needs its own way to get a session
     # token, which this endpoint was never providing either way.
-    email = request.data.get('email')
-    username = request.data.get('username')
-    google_id = request.data.get('google_id')
+    email             = request.data.get('email')
+    username          = request.data.get('username')
+    google_id         = request.data.get('google_id')
     profile_image_url = request.data.get('profile_image_url')
-    raw_user_type = request.data.get('user_type')  # no default — None if absent
+    raw_user_type     = request.data.get('user_type')  # no default — None if absent
 
     resolved_type, was_explicit = _resolve_user_type(raw_user_type)
 
     user, created = CustomUser.objects.get_or_create(email=email, defaults={
-        'username': username,
-        'google_id': google_id,
+        'username':          username,
+        'google_id':         google_id,
         'profile_image_url': profile_image_url,
-        'is_artist': False,
-        'user_type': resolved_type,
-        'is_collector': (resolved_type == 'collector'),
+        'is_artist':         False,
+        'user_type':         resolved_type,
+        'is_collector':      (resolved_type == 'collector'),
     })
 
     needs_type_selection = created and not was_explicit
@@ -157,8 +193,6 @@ def google_signup(request):
     return Response(data)
 
 
-
-
 def _sanitize_username(base_username):
     base_username = ''.join(c for c in base_username if c.isalnum() or c in '_.')[:30] or "user"
     return base_username
@@ -167,13 +201,14 @@ def _sanitize_username(base_username):
 @csrf_exempt
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([GoogleAuthIPThrottle])
 def google_auth(request):
-    token = request.data.get("token")
-    code = request.data.get("code")
-    user_type = request.data.get("user_type", "artist")
-    redirect_uri = "https://api.controlledmotives.com/auth/callback"
+    token         = request.data.get("token")
+    code          = request.data.get("code")
+    raw_user_type = request.data.get("user_type")  # no default — None if absent
+    redirect_uri  = "https://api.controlledmotives.com/auth/callback"
 
-    client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
+    client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
 
     if not client_id:
@@ -185,17 +220,17 @@ def google_auth(request):
         elif code:
             if not client_secret:
                 return Response({"error": "GOOGLE_CLIENT_SECRET not set"}, status=500)
-            token_res = pyrequests.post(
+            token_res    = pyrequests.post(
                 "https://oauth2.googleapis.com/token",
                 data={
-                    "code": code,
-                    "client_id": client_id,
+                    "code":          code,
+                    "client_id":     client_id,
                     "client_secret": client_secret,
-                    "redirect_uri": redirect_uri,
-                    "grant_type": "authorization_code",
+                    "redirect_uri":  redirect_uri,
+                    "grant_type":    "authorization_code",
                 },
             )
-            token_json = token_res.json()
+            token_json   = token_res.json()
             id_token_str = token_json.get("id_token")
             if not id_token_str:
                 return Response({"error": token_json}, status=400)
@@ -208,19 +243,25 @@ def google_auth(request):
         return Response({"error": traceback.format_exc()}, status=500)
 
     email = idinfo.get("email")
-    name = idinfo.get("name", "")
+    name  = idinfo.get("name", "")
 
     if not email:
         return Response({"error": "No email in token"}, status=400)
 
     user = CustomUser.objects.filter(email__iexact=email).first()
+    created = False
+    needs_type_selection = False
+
     if not user:
+        created = True
+        resolved_type, was_explicit = _resolve_user_type(raw_user_type)
+        needs_type_selection = not was_explicit
+
         base_username = _sanitize_username(email.split("@")[0] if email else "")
         username, counter = base_username, 1
         while CustomUser.objects.filter(username=username).exists():
             username = f"{base_username}{counter}"
             counter += 1
-        resolved_type = user_type if user_type in VALID_USER_TYPES else "artist"
         user = CustomUser.objects.create_user(
             username=username,
             email=email,
@@ -232,7 +273,6 @@ def google_auth(request):
             city="",
             gallery_name="",
             previous_username="",
-            # NEW — same identity-based rule as register().
             is_collector=(resolved_type == 'collector'),
         )
         try:
@@ -244,46 +284,50 @@ def google_auth(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
-        "user_type": user.user_type,
+        "access":               str(refresh.access_token),
+        "refresh":              str(refresh),
+        "user_type":            user.user_type,
+        "created":              created,
+        "needs_type_selection": needs_type_selection,
     })
 
 
-# ── google_callback() — only the CustomUser.objects.create_user(...) call changes ──
 @csrf_exempt
 def google_callback(request):
-    code = request.GET.get("code")
+    code  = request.GET.get("code")
     state = request.GET.get("state", "{}")
 
     if not code:
         return JsonResponse({"error": "No code"}, status=400)
 
+    # Not DRF-wrapped, so throttle_classes doesn't apply here — same
+    # 20/min-per-IP idea as GoogleAuthIPThrottle, applied manually.
+    client_ip = request.META.get("REMOTE_ADDR", "unknown")
+    if _is_rate_limited(f"throttle:google_callback_ip:{client_ip}", limit=20, period_seconds=60):
+        return JsonResponse({"error": "Too many requests. Please try again shortly."}, status=429)
+
     try:
-        state_data = json.loads(state)
-        user_type = state_data.get("user_type", "artist")
+        state_data    = json.loads(state)
+        raw_user_type = state_data.get("user_type")  # no default — None if absent
     except (json.JSONDecodeError, TypeError):
-        user_type = "artist"
+        raw_user_type = None
 
-    if user_type not in VALID_USER_TYPES:
-        user_type = "artist"
-
-    client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
+    client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
-    redirect_uri = "https://api.controlledmotives.com/auth/callback"
+    redirect_uri  = "https://api.controlledmotives.com/auth/callback"
 
-    token_res = pyrequests.post(
+    token_res    = pyrequests.post(
         "https://oauth2.googleapis.com/token",
         data={
-            "code": code,
-            "client_id": client_id,
+            "code":          code,
+            "client_id":     client_id,
             "client_secret": client_secret,
-            "redirect_uri": redirect_uri,
-            "grant_type": "authorization_code",
+            "redirect_uri":  redirect_uri,
+            "grant_type":    "authorization_code",
         },
         timeout=15,
     )
-    token_json = token_res.json()
+    token_json   = token_res.json()
     id_token_str = token_json.get("id_token")
 
     if not id_token_str:
@@ -295,15 +339,20 @@ def google_callback(request):
         return JsonResponse({"error": str(e)}, status=400)
 
     email = idinfo.get("email")
-    name = idinfo.get("name", "")
+    name  = idinfo.get("name", "")
 
     if not email:
         return JsonResponse({"error": "No email in token"}, status=400)
 
-    user = CustomUser.objects.filter(email__iexact=email).first()
+    user    = CustomUser.objects.filter(email__iexact=email).first()
     created = False
+    needs_type_selection = False
 
     if not user:
+        created = True
+        resolved_type, was_explicit = _resolve_user_type(raw_user_type)
+        needs_type_selection = not was_explicit
+
         base_username = _sanitize_username(email.split("@")[0])
         username, counter = base_username, 1
         while CustomUser.objects.filter(username=username).exists():
@@ -315,16 +364,14 @@ def google_callback(request):
             email=email,
             first_name=name.split(" ")[0] if name else "",
             last_name=" ".join(name.split(" ")[1:]) if name else "",
-            user_type=user_type,
+            user_type=resolved_type,
             website="",
             wallet_address="",
             city="",
             gallery_name="",
             previous_username="",
-            # NEW — same identity-based rule as register()/google_auth().
-            is_collector=(user_type == 'collector'),
+            is_collector=(resolved_type == 'collector'),
         )
-        created = True
         try:
             send_welcome_email(user)
         except Exception as e:
@@ -339,106 +386,86 @@ def google_callback(request):
         f"&refresh={str(refresh)}"
         f"&user_type={user.user_type}"
         f"&is_new={str(created).lower()}"
+        f"&needs_type_selection={str(needs_type_selection).lower()}"
     )
 
 
 class LoginView(APIView):
-    throttle_classes = [UserRateThrottle]
+    # CRITICAL FIX: settings.py's DEFAULT_PERMISSION_CLASSES is
+    # ["IsAuthenticated"] globally. Without this override, every
+    # unauthenticated login attempt was rejected by the permission check
+    # before post() ever ran — the endpoint required you to already be
+    # logged in to log in.
+    permission_classes = [AllowAny]
+    throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]  # was [UserRateThrottle]
 
     def post(self, request, *args, **kwargs):
         username = request.data.get('username', '').strip().lower()
         password = request.data.get('password', '')
         if not username or not password:
             return Response({"error": "Username and password are required"}, status=status.HTTP_400_BAD_REQUEST)
+
         user = authenticate(username=username, password=password)
-        if user is not None:
-            token, _ = Token.objects.get_or_create(user=user)
-            return Response({
-                "token":     token.key,
-                "message":   "Login successful",
-                "user_type": user.user_type,
-                "user": {
-                    "id":          user.id,
-                    "username":    user.username,
-                    "email":       user.email,
-                    "user_type":   user.user_type,
-                    "gallery_name": getattr(user, 'gallery_name', None),
-                },
-            })
-        return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
+        if user is None:
+            return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
+        _ensure_wallet(user)
 
-@api_view(["GET", "POST"])
-@permission_classes([IsAuthenticated])
-def complete_profile(request):
-    """
-    GET  → return the current user's completable fields
-    POST → update gallery_name, city, website, bio, avatar (profile image)
-    """
-    user = request.user
-
-    if request.method == "GET":
+        refresh = RefreshToken.for_user(user)
         return Response({
-            "username": user.username,
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "user_type": user.user_type,
-            "gallery_name": user.gallery_name or "",
-            "city": user.city or "",
-            "website": user.website or "",
-            "bio": getattr(user, "bio", "") or "",
-            "is_complete": _profile_is_complete(user),
+            "access":     str(refresh.access_token),
+            "refresh":    str(refresh),
+            "message":    "Login successful",
+            "user_type":  user.user_type,
+            "user": {
+                "id":           user.id,
+                "username":     user.username,
+                "email":        user.email,
+                "user_type":    user.user_type,
+                "gallery_name": getattr(user, 'gallery_name', None),
+            },
         })
 
-    # ── POST ─────────────────────────────────────────────────────────────────
-    data = request.data
 
-    # Basic fields — safe for all user types
-    if "first_name" in data:
-        user.first_name = data["first_name"].strip()
-    if "last_name" in data:
-        user.last_name = data["last_name"].strip()
-    if "city" in data:
-        user.city = data["city"].strip()
-    if "website" in data:
-        user.website = data["website"].strip()
-    if hasattr(user, "bio") and "bio" in data:
-        user.bio = data["bio"].strip()
-
-    # Gallery-specific
-    if user.user_type == "gallery" and "gallery_name" in data:
-        user.gallery_name = data["gallery_name"].strip()
-
-    # Artist-specific handle fields
-    if "twitter_handle" in data:
-        user.twitter_handle = data["twitter_handle"].strip().lstrip("@")
-    if "instagram_handle" in data:
-        user.instagram_handle = data["instagram_handle"].strip().lstrip("@")
-
-    user.save()
-
-    return Response({
-        "ok": True,
-        "is_complete": _profile_is_complete(user),
-        "user_type": user.user_type,
-        "gallery_name": user.gallery_name or "",
-    })
-
-
-def _profile_is_complete(user):
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def set_account_type(request):
     """
-    Returns True when the minimum required fields are filled in.
-    Adjust the rules to match your product requirements.
+    Lets the current user set their account type post-signup. Used by
+    ChooseAccountType.jsx for accounts created via Google with no
+    explicit type chosen (needs_type_selection above) — Google One Tap
+    and the "Continue with Google" button on Login.jsx both skip the
+    type choice entirely, since there's no UI moment to ask during
+    either. Replaces the old complete_profile view, which referenced
+    user.bio/twitter_handle/instagram_handle — none of which exist as
+    fields on CustomUser — and did far more than this one thing needed.
     """
-    if user.user_type == "gallery":
-        return bool(user.gallery_name and user.city)
-    if user.user_type == "artist":
-        return bool(user.first_name)
-    return True  # collectors — nothing required beyond email
+    user_type = request.data.get("user_type")
+    if user_type not in VALID_USER_TYPES:
+        return Response(
+            {"error": f"Invalid user_type. Must be one of: {', '.join(VALID_USER_TYPES)}"},
+            status=400,
+        )
+
+    user = request.user
+    user.user_type = user_type
+    if user_type == "collector":
+        # Same identity-based rule used in register()/google_auth()/
+        # google_callback() — collector at signup means collector
+        # immediately, not only after a first purchase.
+        user.is_collector = True
+    user.save(update_fields=["user_type", "is_collector"])
+
+    return Response({"ok": True, "user_type": user.user_type})
 
 
 class ArtistLoginView(APIView):
+    # NOTE: same missing-permission_classes issue LoginView had — this
+    # one inherits the global IsAuthenticated default too, so it
+    # currently requires you to already be logged in to hit it. Not
+    # fixed here since nothing in the frontend I've seen calls it (only
+    # /login/, via LoginView, is wired up in Login.jsx) — flagging in
+    # case something else (e.g. a mobile client) depends on it.
     def post(self, request, *args, **kwargs):
         username = request.data.get('username')
         password = request.data.get('password')
@@ -610,20 +637,21 @@ def gallery_invite_decline(request, invite_id):
     return gallery_invite_respond(request, invite_id, 'decline')
 
 # ──────────────────────────────────────────────
-# REGISTER  (new — add path('auth/register', views.register) to urls.py)
+# REGISTER
 # ──────────────────────────────────────────────
 
 @csrf_exempt
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([SignupIPThrottle])
 def register(request):
-    email = request.data.get("email", "").strip().lower()
-    password = request.data.get("password", "")
-    username = request.data.get("username", "").strip()
-    user_type = request.data.get("user_type", "artist")
+    email        = request.data.get("email", "").strip().lower()
+    password     = request.data.get("password", "")
+    username     = request.data.get("username", "").strip()
+    user_type    = request.data.get("user_type", "artist")
     gallery_name = request.data.get("gallery_name", "")
-    city = request.data.get("city", "")
-    website = request.data.get("website", "")
+    city         = request.data.get("city", "")
+    website      = request.data.get("website", "")
 
     if not email or not password or not username:
         return Response({"error": "Email, password, and username are required."}, status=400)
@@ -643,15 +671,15 @@ def register(request):
         password=password,
         user_type=user_type if user_type in VALID_USER_TYPES else 'artist',
         is_artist=False,
-        # NEW — identity-based: picking Collector at signup means you're a
+        # Identity-based: picking Collector at signup means you're a
         # collector from the start, not only after a first purchase.
         is_collector=(user_type == 'collector'),
     )
 
     if user_type == 'gallery':
         user.gallery_name = gallery_name or username
-        user.city = city
-        user.website = website
+        user.city         = city
+        user.website      = website
         user.save()
 
     _ensure_wallet(user)
@@ -663,32 +691,10 @@ def register(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
+        "access":    str(refresh.access_token),
+        "refresh":   str(refresh),
         "user_type": user.user_type,
     }, status=201)
-
-
-@api_view(["POST"])
-@permission_classes([IsAuthenticated])
-def set_account_type(request):
-    user_type = request.data.get("user_type")
-    if user_type not in VALID_USER_TYPES:
-        return Response(
-            {"error": f"Invalid user_type. Must be one of: {', '.join(VALID_USER_TYPES)}"},
-            status=400,
-        )
-
-    user = request.user
-    user.user_type = user_type
-    if user_type == "collector":
-        # Same identity-based rule used in register()/google_auth()/
-        # google_callback() — collector at signup means collector
-        # immediately, not only after a first purchase.
-        user.is_collector = True
-    user.save(update_fields=["user_type", "is_collector"])
-
-    return Response({"ok": True, "user_type": user.user_type})
 
 
 # ──────────────────────────────────────────────
@@ -834,7 +840,7 @@ def user_profile_by_username(request, username):
         'user': {
             'id': user.id,
             'username': user.username,
-            'user_type': user.user_type,  # ← THIS IS THE FIX
+            'user_type': user.user_type,
             'date_joined': user.date_joined,
             'gallery_name': user.gallery_name or '',
             'city': user.city or '',
