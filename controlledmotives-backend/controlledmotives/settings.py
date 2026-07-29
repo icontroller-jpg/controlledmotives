@@ -88,6 +88,7 @@ REST_FRAMEWORK = {
     "login_identity": "5/min",
     "signup_ip": "5/hour",
     "google_auth_ip": "20/min",
+    "password_reset": "2/hour",
     },
 }
 

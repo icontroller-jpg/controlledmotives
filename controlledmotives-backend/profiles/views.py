@@ -2140,3 +2140,70 @@ def paynow_result_webhook(request):
 def my_balance(request):
     wallet, _ = FiatWallet.objects.get_or_create(user=request.user)
     return Response({'balance_usd': str(wallet.balance_usd)})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordResetThrottle])
+def forgot_password(request):
+    email = request.data.get("email", "").strip().lower()
+
+    # Always return the same response to prevent email enumeration
+    if not email:
+        return Response(
+            {"message": "If an account exists, a password reset email has been sent."},
+            status=200,
+        )
+
+    user = CustomUser.objects.filter(email__iexact=email).first()
+
+    if user:
+        from profiles.emails import send_password_reset_email
+
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = PasswordResetTokenGenerator().make_token(user)
+
+        reset_url = (
+            f"https://controlledmotives.com/reset-password"
+            f"?uid={uid}&token={token}"
+        )
+
+        send_password_reset_email(user, reset_url)
+
+    return Response(
+        {"message": "If an account exists, a password reset email has been sent."},
+        status=200,
+    )
+
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def reset_password(request):
+    uid = request.data.get("uid")
+    token = request.data.get("token")
+    password = request.data.get("password")
+
+    if not uid or not token or not password:
+        return Response({"error": "Missing fields."}, status=400)
+
+    try:
+        user_id = force_str(urlsafe_base64_decode(uid))
+        user = CustomUser.objects.get(pk=user_id)
+    except Exception:
+        return Response({"error": "Invalid link."}, status=400)
+
+    token_generator = PasswordResetTokenGenerator()
+
+    if not token_generator.check_token(user, token):
+        return Response({"error": "Invalid or expired token."}, status=400)
+
+    user.set_password(password)
+    user.save()
+
+    return Response(
+        {
+            "success": True,
+            "message": "Password updated successfully.",
+        }
+    )

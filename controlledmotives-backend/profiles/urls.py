@@ -21,6 +21,8 @@ from .views import (
     PaintingViewSet,
     DrawingViewSet,
     NotificationViewSet,
+    forgot_password,
+    reset_password,
     SubscriptionPlanViewSet,
     EthereumTransactionViewSet,
     PostViewSet,
@@ -174,7 +176,17 @@ urlpatterns = [
     path('api/gallery-artists/<int:gallery_id>/', views.gallery_artists, name='gallery_artists'),
     path('api/gallery-invites/', views.gallery_invite, name='gallery_invite'),
     path('api/gallery-invites/pending/', views.gallery_invites_pending, name='gallery_invites_pending'),
+    path(
+        "auth/forgot-password/",
+        views.forgot_password,
+        name="forgot_password",
+    ),
 
+    path(
+        "auth/reset-password/",
+        views.reset_password,
+        name="reset_password",
+    ),
 path('api/gallery-invites/<int:invite_id>/accept/',
      views.gallery_invite_accept,  name='gallery_invite_accept'),
 path('api/gallery-invites/<int:invite_id>/decline/',

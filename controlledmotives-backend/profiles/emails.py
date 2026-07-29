@@ -689,3 +689,126 @@ def send_collector_welcome_email(user, post):
         })
     except Exception as e:
         print(f"Collector welcome email failed: {e}")
+
+
+
+def send_password_reset_email(user, reset_url):
+    name = user.first_name or user.username
+
+    try:
+        resend.Emails.send({
+            "from": settings.DEFAULT_FROM_EMAIL,
+            "to": [user.email],
+            "subject": "Reset your password — Controlled Motives",
+            "html": f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Password Reset</title>
+</head>
+
+<body style="margin:0;padding:0;background:#0e0d0b;font-family:Georgia,'Times New Roman',serif;">
+
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#0e0d0b;padding:60px 0;">
+<tr>
+<td align="center">
+
+<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;">
+
+<tr>
+<td style="padding:0 48px 48px;border-bottom:0.5px solid rgba(255,255,255,.08);">
+<p style="margin:0;font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,255,255,.30);">
+CONTROLLED MOTIVES
+</p>
+</td>
+</tr>
+
+<tr>
+<td style="padding:56px 48px 0;">
+
+<p style="margin:0 0 16px;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#a0845c;">
+PASSWORD RESET
+</p>
+
+<h1 style="margin:0 0 28px;font-size:36px;font-weight:300;line-height:1.2;color:#fff;">
+Hello,<br>{name}.
+</h1>
+
+<p style="margin:0;font-size:15px;line-height:1.9;color:rgba(255,255,255,.55);">
+We received a request to reset the password for your
+Controlled Motives account.
+</p>
+
+</td>
+</tr>
+
+<tr>
+<td style="padding:40px 48px 0;">
+
+<a href="{reset_url}"
+style="display:inline-block;
+padding:14px 32px;
+border:.5px solid rgba(255,255,255,.25);
+color:rgba(255,255,255,.75);
+text-decoration:none;
+font-size:10px;
+letter-spacing:.22em;
+text-transform:uppercase;">
+
+Reset Password →
+
+</a>
+
+</td>
+</tr>
+
+<tr>
+<td style="padding:36px 48px 0;">
+
+<p style="margin:0;font-size:13px;line-height:1.9;color:rgba(255,255,255,.42);">
+
+This secure link expires in 15 minutes.
+
+If you didn't request a password reset, you can safely ignore this email.
+Your password will remain unchanged.
+
+</p>
+
+</td>
+</tr>
+
+<tr>
+<td style="padding:56px 48px 32px;">
+<div style="height:.5px;background:rgba(255,255,255,.06);"></div>
+</td>
+</tr>
+
+<tr>
+<td style="padding:0 48px 60px;">
+
+<p style="margin:0 0 6px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.15);">
+Controlled Motives
+</p>
+
+<p style="margin:0;font-size:11px;color:rgba(255,255,255,.18);line-height:1.7;">
+If you continue experiencing issues, contact our security team.
+</p>
+
+</td>
+</tr>
+
+</table>
+
+</td>
+</tr>
+</table>
+
+</body>
+</html>
+"""
+        })
+
+    except Exception as e:
+        print(f"Password reset email failed: {e}")

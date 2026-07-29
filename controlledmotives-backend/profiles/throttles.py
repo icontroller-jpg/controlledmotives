@@ -62,3 +62,6 @@ class GoogleAuthIPThrottle(AnonRateThrottle):
     Google OAuth client from getting rate-limited or flagged by Google
     for excessive token-exchange traffic."""
     scope = 'google_auth_ip'
+
+class PasswordResetThrottle(AnonRateThrottle):
+    scope = "password_reset"
