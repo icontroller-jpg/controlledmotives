@@ -10,6 +10,46 @@ from .models import (
 )
 
 
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework import serializers
+from django.contrib.auth import authenticate
+from .models import CustomUser
+
+class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
+    username_field = "username"
+
+    def validate(self, attrs):
+        login = attrs.get("username")
+        password = attrs.get("password")
+
+        # Allow email OR username
+        if "@" in login:
+            try:
+                user = User.objects.get(email__iexact=login)
+                username = user.username
+            except User.DoesNotExist:
+                username = login
+        else:
+            username = login
+
+        user = authenticate(
+            request=self.context.get("request"),
+            username=username,
+            password=password,
+        )
+
+        if not user:
+            raise serializers.ValidationError(
+                {"detail": "Incorrect username/email or password."}
+            )
+
+        refresh = self.get_token(user)
+
+        return {
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+        }
+    
 # ── URL helper ─────────────────────────────────────────────────────────────
 # Calls file_field.url which delegates to MediaStorage.url()
 # In production → presigned Backblaze B2 URL (1-hour expiry)
