@@ -694,13 +694,18 @@ class PostImageSerializer(serializers.ModelSerializer):
 
 
 class PostSerializer(serializers.ModelSerializer):
-    user      = CustomUserSerializer(read_only=True)
-    image_url = serializers.SerializerMethodField()
-    images    = PostImageSerializer(many=True, read_only=True, source='post_images')
-    like_count = serializers.SerializerMethodField()
+    user        = CustomUserSerializer(read_only=True)
+    image_url   = serializers.SerializerMethodField()
+    images      = PostImageSerializer(many=True, read_only=True, source='post_images')
+    like_count  = serializers.SerializerMethodField()
     is_for_sale = serializers.BooleanField()
-    is_nft    = serializers.BooleanField()
-    artist    = serializers.SerializerMethodField()
+    is_nft      = serializers.BooleanField()
+    artist      = serializers.SerializerMethodField()
+
+    # ── Editions ─────────────────────────────
+    remaining_count      = serializers.SerializerMethodField()
+    availability_status  = serializers.SerializerMethodField()
+    availability_label   = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -709,8 +714,14 @@ class PostSerializer(serializers.ModelSerializer):
             'like_count', 'created_at', 'art_type', 'blockchain', 'is_nft',
             'is_for_sale', 'blockchain_address', 'transaction_id', 'token_id',
             'price', 'mint_date', 'mint_status', 'voucher_signature',
-            'voucher_nonce', 'min_price_eth', 'artist','exhibition_title', 'exhibition_type', 'curator', 'venue', 'city',
-'exhibition_start', 'exhibition_end', 'press_note', 'admission', 'artist_count',
+            'voucher_nonce', 'min_price_eth', 'artist',
+            'edition_total', 'edition_sold', 'remaining_count',
+            'availability_status', 'availability_label',
+            'exhibition_title', 'exhibition_type', 'curator', 'venue', 'city',
+            'exhibition_start', 'exhibition_end', 'press_note', 'admission', 'artist_count',
+        ]
+        read_only_fields = [
+            'edition_sold', 'remaining_count', 'availability_status', 'availability_label',
         ]
 
     def get_artist(self, obj):
@@ -731,6 +742,40 @@ class PostSerializer(serializers.ModelSerializer):
             return obj.likes.count()
         except Exception:
             return 0
+
+    # ── Editions — same logic as ArtworkSerializer ──────────────────────
+
+    def get_remaining_count(self, obj):
+        if obj.edition_total is None:
+            return None
+        return max(obj.edition_total - obj.edition_sold, 0)
+
+    def get_availability_status(self, obj):
+        # Non-edition piece already minted/sold via NFT flow
+        if obj.edition_total is None and obj.mint_status == 'minted':
+            return 'sold'
+
+        if obj.edition_total is not None:
+            remaining = obj.edition_total - obj.edition_sold
+            if remaining <= 0:
+                return 'sold'
+            if obj.is_for_sale:
+                return 'scarce' if remaining <= 2 else 'available'
+
+        if obj.is_for_sale:
+            return 'available'
+        return 'inquiry'
+
+    def get_availability_label(self, obj):
+        status = self.get_availability_status(obj)
+        if status == 'sold':
+            return 'Sold'
+        if status == 'scarce':
+            remaining = obj.edition_total - obj.edition_sold
+            return f'{remaining} remaining'
+        if status == 'available':
+            return 'Available'
+        return 'By inquiry'
 
 # ── Galleries ──────────────────────────────────────────────────────────────
 

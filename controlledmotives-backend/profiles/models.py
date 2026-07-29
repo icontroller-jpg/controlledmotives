@@ -1069,6 +1069,155 @@ class Artwork(models.Model):
         return self.title
 
 
+class ArtworkImage(models.Model):
+    """
+    Multi-image support for Artwork, with ordering and a single cover
+    image. Frontend drag-and-drop reordering maps directly onto `order`;
+    the cover picker maps onto `is_cover`.
+    """
+    artwork = models.ForeignKey('Artwork', on_delete=models.CASCADE, related_name='images')
+    image = models.ImageField(upload_to='artworks/gallery/')
+    order = models.PositiveIntegerField(default=0)
+    is_cover = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['order']
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_cover:
+            # Enforce single-cover invariant at the model layer, not just
+            # in the view — anything that ever creates an ArtworkImage
+            # directly (admin, a script, a future endpoint) gets this for
+            # free instead of needing to remember to unset the old cover.
+            ArtworkImage.objects.filter(artwork=self.artwork).exclude(pk=self.pk).update(is_cover=False)
+
+    def __str__(self):
+        return f"{self.artwork.title} image #{self.order}{' (cover)' if self.is_cover else ''}"
+
+
+class Edition(models.Model):
+    """
+    One numbered, individually-owned/mintable copy of an Artwork.
+
+    Both sale types go through this table — a Unique (1/1) artwork gets
+    exactly one Edition row (edition_number=1), a Limited Edition of N
+    gets N rows. This means ownership, inventory, and NFT minting all
+    have one code path regardless of sale_type, instead of a Unique-only
+    path and a separate Edition-only path that would drift apart over
+    time as features get added.
+    """
+    STATUS_AVAILABLE = 'available'
+    STATUS_RESERVED = 'reserved'
+    STATUS_SOLD = 'sold'
+    STATUS_CHOICES = [
+        (STATUS_AVAILABLE, 'Available'),
+        (STATUS_RESERVED, 'Reserved'),  # e.g. mid-checkout, not yet paid
+        (STATUS_SOLD, 'Sold'),
+    ]
+
+    MINT_PENDING = 'pending'
+    MINT_VOUCHER_READY = 'voucher_ready'
+    MINT_MINTED = 'minted'
+    MINT_FAILED = 'failed'
+    MINT_STATUS_CHOICES = [
+        (MINT_PENDING, 'Pending'),
+        (MINT_VOUCHER_READY, 'Voucher Ready'),
+        (MINT_MINTED, 'Minted'),
+        (MINT_FAILED, 'Failed'),
+    ]
+
+    artwork = models.ForeignKey('Artwork', on_delete=models.CASCADE, related_name='editions')
+    edition_number = models.PositiveIntegerField()  # 1 for Unique; 1..N for Limited Edition
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='owned_editions',
+    )
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_AVAILABLE)
+
+    # NFT / blockchain — per-edition, since each numbered copy mints as
+    # its own token, not the artwork as a whole.
+    is_nft = models.BooleanField(default=False)
+    nft_contract_address = models.CharField(max_length=255, blank=True, null=True)
+    nft_token_id = models.CharField(max_length=255, blank=True, null=True)
+    token_uri = models.URLField(max_length=500, blank=True, null=True)
+    voucher_signature = models.TextField(blank=True, null=True)
+    voucher_nonce = models.BigIntegerField(blank=True, null=True)
+    min_price_eth = models.CharField(max_length=50, blank=True, null=True)
+    mint_status = models.CharField(max_length=20, choices=MINT_STATUS_CHOICES, default=MINT_PENDING)
+    mint_date = models.DateTimeField(blank=True, null=True)
+    transaction_id = models.CharField(max_length=100, blank=True, null=True)
+
+    sold_at = models.DateTimeField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('artwork', 'edition_number')
+        ordering = ['edition_number']
+
+    def __str__(self):
+        total = self.artwork.edition_total or 1
+        return f"{self.artwork.title} #{self.edition_number}/{total}"
+
+    # ──────────────────────────────────────────────
+    # Artwork — patch the EXISTING class (don't replace it wholesale, this
+    # model already has price/blockchain/nft/edition_total/edition_sold
+    # fields worth keeping — just adding to it)
+    # ──────────────────────────────────────────────
+    #
+    # Add these inside the existing Artwork class body:
+
+    SALE_TYPE_UNIQUE = 'unique'
+    SALE_TYPE_EDITION = 'edition'
+    SALE_TYPE_CHOICES = [
+        (SALE_TYPE_UNIQUE, 'Unique (1/1)'),
+        (SALE_TYPE_EDITION, 'Limited Edition'),
+    ]
+    sale_type = models.CharField(max_length=10, choices=SALE_TYPE_CHOICES, default=SALE_TYPE_UNIQUE)
+
+    # edition_total / edition_sold already exist on this model — reused
+    # as-is. edition_total is required when sale_type == 'edition', and
+    # forced to 1 when sale_type == 'unique' (see clean() below).
+
+    def clean(self):
+        if self.sale_type == self.SALE_TYPE_EDITION:
+            if not self.edition_total or self.edition_total < 1:
+                raise ValidationError({'edition_total': 'Required (and >= 1) when sale_type is "edition".'})
+        else:
+            self.edition_total = 1
+
+    def create_editions(self):
+        """
+        Generates this artwork's Edition inventory rows. Call once, right
+        after the Artwork itself is first saved. Idempotent — safe to
+        call again (e.g. from a data-migration backfill script) since it
+        no-ops if editions already exist, rather than risking duplicates.
+        """
+        if self.editions.exists():
+            return
+        total = self.edition_total or 1
+        Edition.objects.bulk_create([
+            Edition(artwork=self, edition_number=n) for n in range(1, total + 1)
+        ])
+
+    @property
+    def cover_image_url(self):
+        """
+        Resolves to the explicit cover ArtworkImage if one's set,
+        otherwise the first uploaded image, otherwise falls back to the
+        legacy single `image` field for artworks created before this
+        redesign (or via any path that still only sets that field).
+        """
+        cover = self.images.filter(is_cover=True).first() or self.images.first()
+        if cover:
+            return cover.image.url
+        return self.image.url if self.image else None
+
+    @property
+    def available_editions_count(self):
+        return self.editions.filter(status=Edition.STATUS_AVAILABLE).count()
+
+
 class SecureFile(models.Model):
     name = models.CharField(max_length=255)
     encrypted_content = models.BinaryField()  # Store encrypted data as binary
@@ -1365,7 +1514,7 @@ class Post(models.Model):
     in_feed = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     blockchain_address = models.CharField(max_length=42, blank=True,
-                                          help_text="Blockchain wallet address for this post")
+                                     help_text="Blockchain wallet address for this post")
     transaction_id = models.CharField(max_length=100, blank=True, help_text="Transaction ID for NFT minting")
     token_id = models.CharField(max_length=100, blank=True, null=True)
     buyer = models.ForeignKey(
@@ -1374,6 +1523,13 @@ class Post(models.Model):
         null=True, blank=True,
         related_name='purchased_posts'
     )
+    artwork = models.ForeignKey(
+        'Artwork', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='posts',
+    )
+    edition_total = models.PositiveIntegerField(null=True, blank=True)
+    edition_sold = models.PositiveIntegerField(default=0)
+
     mint_date = models.DateTimeField(blank=True, null=True)
     blockchain = models.CharField(max_length=50, blank=True, default='ethereum')
     is_nft = models.BooleanField(default=False)

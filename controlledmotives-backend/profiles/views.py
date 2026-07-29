@@ -1116,6 +1116,17 @@ class PostViewSet(viewsets.ModelViewSet):
         is_for_sale = str(request.data.get('is_for_sale', 'true')).lower() == 'true'
         files = request.FILES.getlist('images')
 
+        # ── Editions ──────────────────────────────────────────────────────
+        edition_total_raw = request.data.get('edition_total')
+        edition_total = None
+        if edition_total_raw not in (None, ''):
+            try:
+                edition_total = int(edition_total_raw)
+            except (TypeError, ValueError):
+                return Response({'error': 'edition_total must be a whole number.'}, status=400)
+            if edition_total < 1:
+                return Response({'error': 'edition_total must be at least 1.'}, status=400)
+
         # Exhibition fields — only used when user_type == 'gallery'
         exhibition_title = request.data.get('exhibition_title', '').strip()
         exhibition_type = request.data.get('exhibition_type', '')
@@ -1149,6 +1160,8 @@ class PostViewSet(viewsets.ModelViewSet):
             is_nft=is_nft,
             is_for_sale=is_for_sale,
             mint_status='pending',
+            edition_total=edition_total,
+            edition_sold=0,
             # exhibition fields — null for artist posts
             exhibition_title=exhibition_title or None,
             exhibition_type=exhibition_type or None,
@@ -1198,6 +1211,7 @@ class PostViewSet(viewsets.ModelViewSet):
         serializer = PostSerializer(post, context={'request': request})
         return Response(serializer.data, status=201)
 
+    
     def destroy(self, request, *args, **kwargs):
         post = self.get_object()
         if post.user != request.user:
