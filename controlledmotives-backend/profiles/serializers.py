@@ -15,6 +15,11 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate
 from .models import CustomUser
 
+
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+
 class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
     username_field = "username"
 
@@ -23,7 +28,7 @@ class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
         password = attrs.get("password")
 
         # Allow email OR username
-        if "@" in login:
+        if login and "@" in login:
             try:
                 user = User.objects.get(email__iexact=login)
                 username = user.username
@@ -49,7 +54,7 @@ class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
             "refresh": str(refresh),
             "access": str(refresh.access_token),
         }
-    
+
 # ── URL helper ─────────────────────────────────────────────────────────────
 # Calls file_field.url which delegates to MediaStorage.url()
 # In production → presigned Backblaze B2 URL (1-hour expiry)
