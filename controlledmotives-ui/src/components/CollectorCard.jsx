@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
+import { api } from '../api';
 import BuyArtwork from './Buyartwork';
 
 import './CollectorCard.css';
@@ -70,12 +71,20 @@ function resolveArtist(artist) {
   if (typeof artist === 'object') {
     const username = artist.username || null;
 
-    const displayName =
-      [artist.first_name, artist.last_name]
-        .filter(Boolean)
-        .join(' ') ||
-      artist.username ||
-      'Unknown Artist';
+    const nameParts = [artist.first_name, artist.last_name].filter(Boolean);
+
+    // Dedupe case-insensitively — some accounts have first_name/last_name
+    // both defaulted to the username itself, producing something like
+    // "controlledmotives controlledmotives" instead of a real display name.
+    const seen = new Set();
+    const dedupedParts = nameParts.filter((part) => {
+      const key = part.trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    const displayName = dedupedParts.join(' ') || username || 'Unknown Artist';
 
     return {
       username,
@@ -87,6 +96,15 @@ function resolveArtist(artist) {
     username: artist,
     displayName: artist,
   };
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Current user helper
+// ─────────────────────────────────────────────────────────────────────────────
+
+function getCurrentUsername() {
+  return typeof window !== 'undefined' ? localStorage.getItem('username') : null;
 }
 
 
@@ -195,10 +213,12 @@ function Modal({
   artwork,
   allImages,
   onClose,
+  onDeleted,
 }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [purchased, setPurchased] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const navigate = useNavigate();
 
@@ -298,6 +318,22 @@ function Modal({
     username: artistUsername,
     displayName: artistName,
   } = resolveArtist(artist);
+
+  const isOwner = artistUsername && artistUsername === getCurrentUsername();
+
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this post? This cannot be undone.')) return;
+    setDeleting(true);
+    try {
+      await api.deletePost(artwork.id);
+      onDeleted?.(artwork.id);
+      onClose();
+    } catch (err) {
+      alert(err.message || 'Could not delete this post.');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -488,6 +524,33 @@ function Modal({
             />
           </svg>
         </button>
+
+
+        {/* Owner actions */}
+
+        {isOwner && (
+          <div
+            className="cc-modal__owner-actions"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              className="cc-modal__owner-btn"
+              onClick={() => {
+                onClose();
+                navigate(`/edit-post/${artwork.id}`);
+              }}
+            >
+              Edit
+            </button>
+            <button
+              className="cc-modal__owner-btn cc-modal__owner-btn--danger"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting…' : 'Delete'}
+            </button>
+          </div>
+        )}
 
 
         {/* ──────────────────────────────────────────────────────────────── */}
@@ -1176,6 +1239,7 @@ export default function CollectorCard({
   artwork,
   index = 0,
   expandable = false,
+  onDeleted,
 }) {
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -1183,11 +1247,13 @@ export default function CollectorCard({
   const [expanded, setExpanded] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const [purchased, setPurchased] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const [deletingCard, setDeletingCard] = useState(false);
 
   const navigate = useNavigate();
 
 
-  if (!artwork || !artwork.id) {
+  if (!artwork || !artwork.id || deleted) {
     return null;
   }
 
@@ -1332,6 +1398,23 @@ export default function CollectorCard({
     username: artistUsername,
     displayName: artistName,
   } = resolveArtist(artist);
+
+  const isOwner = artistUsername && artistUsername === getCurrentUsername();
+
+  const handleDelete = async (event) => {
+    event.stopPropagation();
+    if (!window.confirm('Delete this post? This cannot be undone.')) return;
+    setDeletingCard(true);
+    try {
+      await api.deletePost(artwork.id);
+      setDeleted(true);
+      onDeleted?.(artwork.id);
+    } catch (err) {
+      alert(err.message || 'Could not delete this post.');
+    } finally {
+      setDeletingCard(false);
+    }
+  };
 
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -1496,6 +1579,10 @@ export default function CollectorCard({
           onClose={() =>
             setExpanded(false)
           }
+          onDeleted={(id) => {
+            setDeleted(true);
+            onDeleted?.(id);
+          }}
         />
 
       )}
@@ -1565,6 +1652,34 @@ export default function CollectorCard({
 
 
           <div className="cc__vignette" />
+
+
+          {/* Owner actions */}
+
+          {isOwner && (
+            <div className="cc__owner-actions">
+              <button
+                className="cc__owner-btn"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  navigate(`/edit-post/${artwork.id}`);
+                }}
+                aria-label="Edit post"
+                title="Edit post"
+              >
+                ✎
+              </button>
+              <button
+                className="cc__owner-btn cc__owner-btn--danger"
+                onClick={handleDelete}
+                disabled={deletingCard}
+                aria-label="Delete post"
+                title="Delete post"
+              >
+                {deletingCard ? '…' : '🗑'}
+              </button>
+            </div>
+          )}
 
 
           {/* Image navigation */}
