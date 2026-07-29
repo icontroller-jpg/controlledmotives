@@ -1647,6 +1647,9 @@ RAZORPAY_KEY_ID         = os.environ.get('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET     = os.environ.get('RAZORPAY_KEY_SECRET', '')
 RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
 
+USD_INR_CACHE_KEY = 'fx:usd_inr_rate'
+USD_INR_CACHE_TTL = 6 * 60 * 60  # 6h — this is a display/pricing rate, not a trading rate
+
 
 def _razorpay_auth():
     return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
@@ -1654,88 +1657,106 @@ def _razorpay_auth():
 
 def _usd_to_inr(usd_amount):
     """
-    Converts a USD amount to INR using Frankfurter's ECB-reference rates
-    (no API key required). Raises rather than silently falling back —
-    same reasoning as _usd_to_eth_price: creating an order with the wrong
-    unit (USD treated as INR) is worse than failing the order outright.
+    Converts USD to INR using Frankfurter (no API key), cached for
+    USD_INR_CACHE_TTL so most requests never make the network call at
+    all — this is what was stacking latency with the Razorpay call and
+    tripping the platform's request timeout.
     """
-    try:
-        resp = requests.get(
-            'https://api.frankfurter.dev/v1/latest',
-            params={'base': 'USD', 'symbols': 'INR'},
-            timeout=8,
-        )
-        resp.raise_for_status()
-        rate = resp.json().get('rates', {}).get('INR')
-    except requests.exceptions.RequestException as e:
-        raise RuntimeError(f'Could not reach the USD/INR rate feed: {e}')
-    if not rate:
-        raise RuntimeError('USD/INR rate unavailable from rate feed.')
+    rate = cache.get(USD_INR_CACHE_KEY)
+
+    if rate is None:
+        try:
+            resp = requests.get(
+                'https://api.frankfurter.dev/v1/latest',
+                params={'base': 'USD', 'symbols': 'INR'},
+                timeout=5,
+            )
+            resp.raise_for_status()
+            rate = resp.json().get('rates', {}).get('INR')
+        except requests.exceptions.RequestException:
+            rate = None
+
+        if not rate:
+            # Fall back to a stale cached rate rather than failing the
+            # purchase outright, if we have one.
+            rate = cache.get(USD_INR_CACHE_KEY + ':stale')
+            if not rate:
+                raise RuntimeError('USD/INR rate is temporarily unavailable. Please try again shortly.')
+        else:
+            cache.set(USD_INR_CACHE_KEY, rate, USD_INR_CACHE_TTL)
+            cache.set(USD_INR_CACHE_KEY + ':stale', rate, None)  # no expiry — last-known-good
+
     return usd_amount * rate
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_razorpay_order(request):
     """
     Creates a Razorpay Order for a post's asking price and reserves the
-    post for this buyer (mirrors what get_moonpay_url used to do). The
-    frontend hands order_id + key to Razorpay's own Checkout modal, which
-    is what actually shows the UPI/Card/Netbanking/Wallet picker — we
-    never build our own method selector.
+    post for this buyer. Wrapped in a top-level try/except so any
+    unexpected failure returns clean JSON instead of crashing the worker
+    (which is what a bare "Bad Gateway" with no body usually means).
     """
-    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
-        return Response({'error': 'Razorpay is not configured on the server.'}, status=500)
-
-    post_id = request.data.get('post_id')
     try:
-        post = Post.objects.get(id=post_id)
-    except Post.DoesNotExist:
-        return Response({'error': 'Post not found.'}, status=404)
+        if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
+            return Response({'error': 'Razorpay is not configured on the server.'}, status=500)
 
-    if not post.is_for_sale or post.mint_status == 'minted':
-        return Response({'error': 'This piece is no longer available.'}, status=400)
-    if not post.price:
-        return Response({'error': 'This post has no price set.'}, status=400)
+        post_id = request.data.get('post_id')
+        try:
+            post = Post.objects.get(id=post_id)
+        except Post.DoesNotExist:
+            return Response({'error': 'Post not found.'}, status=404)
 
-    try:
-        price_inr = _usd_to_inr(float(post.price))
-    except RuntimeError as e:
-        return Response({'error': str(e)}, status=502)
+        if not post.is_for_sale or post.mint_status == 'minted':
+            return Response({'error': 'This piece is no longer available.'}, status=400)
+        if not post.price:
+            return Response({'error': 'This post has no price set.'}, status=400)
 
-    amount_paise = int(round(price_inr * 100))
+        try:
+            price_inr = _usd_to_inr(float(post.price))
+        except RuntimeError as e:
+            return Response({'error': str(e)}, status=502)
 
-    try:
-        resp = requests.post(
-            'https://api.razorpay.com/v1/orders',
-            auth=_razorpay_auth(),
-            json={
-                'amount': amount_paise,
-                'currency': 'INR',
-                'receipt': f'post_{post.id}',
-                'notes': {'post_id': str(post.id), 'buyer_id': str(request.user.id)},
-            },
-            timeout=15,
-        )
-        resp.raise_for_status()
-        order = resp.json()
-    except requests.exceptions.RequestException as e:
-        return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
+        amount_paise = int(round(price_inr * 100))
+        if amount_paise < 100:  # Razorpay's minimum is ₹1
+            return Response({'error': 'Converted price is below the minimum payable amount.'}, status=400)
 
-    post.buyer = request.user
-    post.razorpay_order_id = order['id']
-    post.mint_status = 'pending'
-    post.save(update_fields=['buyer', 'razorpay_order_id', 'mint_status'])
+        try:
+            resp = requests.post(
+                'https://api.razorpay.com/v1/orders',
+                auth=_razorpay_auth(),
+                json={
+                    'amount': amount_paise,
+                    'currency': 'INR',
+                    'receipt': f'post_{post.id}',
+                    'notes': {'post_id': str(post.id), 'buyer_id': str(request.user.id)},
+                },
+                timeout=10,
+            )
+            resp.raise_for_status()
+            order = resp.json()
+        except requests.exceptions.RequestException as e:
+            return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
 
-    return Response({
-        'order_id':    order['id'],
-        'amount':      order['amount'],
-        'currency':    order['currency'],
-        'key':         RAZORPAY_KEY_ID,
-        'post_id':     post.id,
-        'name':        'Controlled Motives',
-        'description': post.title,
-    })
+        post.buyer = request.user
+        post.razorpay_order_id = order['id']
+        post.mint_status = 'pending'
+        post.save(update_fields=['buyer', 'razorpay_order_id', 'mint_status'])
 
+        return Response({
+            'order_id':    order['id'],
+            'amount':      order['amount'],
+            'currency':    order['currency'],
+            'key':         RAZORPAY_KEY_ID,
+            'post_id':     post.id,
+            'name':        'Controlled Motives',
+            'description': post.title,
+        })
+
+    except Exception as e:
+        traceback.print_exc()
+        return Response({'error': f'Unexpected server error: {e}'}, status=500)
 
 def _mark_post_paid(post, payment_id):
     """Idempotent — safe to call from both the verify endpoint and the webhook."""
