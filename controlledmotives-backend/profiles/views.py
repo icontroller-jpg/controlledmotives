@@ -62,9 +62,15 @@ from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, create_lazy_vouche
 from .limits import can_post
 from .notifications import notify_flower, notify_follow
 from .task import load_catalogue, start_ingestion_thread, _JOB, _JOB_LOCK
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+
 
 import json
 
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]
 User = get_user_model()
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
@@ -112,21 +118,45 @@ class FrontendAppView(View):
 
 @api_view(['POST'])
 def google_signup(request):
-    email             = request.data.get('email')
-    username          = request.data.get('username')
-    google_id         = request.data.get('google_id')
+    # PATCHED — previously defaulted user_type to 'artist' silently
+    # (`request.data.get('user_type', 'artist')`), same gap google_auth/
+    # google_callback had before this conversation's needs_type_selection
+    # fix. Brought in line with that pattern rather than left as a
+    # second, inconsistent way for a user to end up silently artist-typed
+    # with no route back to /choose-type.
+    #
+    # NOTE — unlike google_auth/google_callback, this view issues no JWT
+    # tokens at all; it just creates/returns a CustomUser. I don't know
+    # what's supposed to call this or how it's meant to authenticate
+    # afterward — nothing in the frontend I've seen references it. If
+    # it's genuinely unused, this patch is low-stakes; if something else
+    # does call it, that caller still needs its own way to get a session
+    # token, which this endpoint was never providing either way.
+    email = request.data.get('email')
+    username = request.data.get('username')
+    google_id = request.data.get('google_id')
     profile_image_url = request.data.get('profile_image_url')
-    user_type         = request.data.get('user_type', 'artist')
+    raw_user_type = request.data.get('user_type')  # no default — None if absent
+
+    resolved_type, was_explicit = _resolve_user_type(raw_user_type)
 
     user, created = CustomUser.objects.get_or_create(email=email, defaults={
-        'username':          username,
-        'google_id':         google_id,
+        'username': username,
+        'google_id': google_id,
         'profile_image_url': profile_image_url,
-        'is_artist':         False,
-        'user_type':         user_type if user_type in VALID_USER_TYPES else 'artist',
+        'is_artist': False,
+        'user_type': resolved_type,
+        'is_collector': (resolved_type == 'collector'),
     })
 
-    return Response(CustomUserSerializer(user).data)
+    needs_type_selection = created and not was_explicit
+
+    data = CustomUserSerializer(user).data
+    data['created'] = created
+    data['needs_type_selection'] = needs_type_selection
+    return Response(data)
+
+
 
 
 def _sanitize_username(base_username):

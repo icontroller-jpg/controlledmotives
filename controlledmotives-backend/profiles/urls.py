@@ -4,12 +4,12 @@ from django.contrib import admin
 from django.urls import path, include, re_path
 from rest_framework.routers import DefaultRouter
 from django.contrib.auth import views as auth_views
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 from django.views.decorators.csrf import csrf_exempt
 from django.http import HttpResponse, JsonResponse
 import requests as req
 from django.views.generic import TemplateView
-
+from .views import ThrottledTokenObtainPairView
 from . import views
 from .views import (
     AllArtistsAPIView,
@@ -170,8 +170,7 @@ path('auth/complete-profile', views.complete_profile, name='complete_profile'),
     path('api/auth/google/',        google_auth,                   name='google-auth'),
     path('api/google_auth/',        google_auth,                   name='google_auth'),
     path('api/google-signup/',      views.google_signup,           name='google-signup'),
-    path('api/token/',              TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('api/token/refresh/',      TokenRefreshView.as_view(),    name='token_refresh'),
+    path('api/token/', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),    path('api/token/refresh/',      TokenRefreshView.as_view(),    name='token_refresh'),
     path('login/',                  LoginView.as_view(),           name='login'),
     path('api/artist-login/',       ArtistLoginView.as_view(),     name='artist_login'),
     path('api/gallery-artists/<int:gallery_id>/', views.gallery_artists, name='gallery_artists'),

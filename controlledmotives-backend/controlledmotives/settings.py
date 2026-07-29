@@ -89,6 +89,21 @@ REST_FRAMEWORK = {
         # Withdrawal endpoint
         "withdrawal": "7/hour",
     },
+
+    "DEFAULT_THROTTLE_RATES_ADDITIONS" : {
+    # Login — two independent caps, both must pass (see throttles.py for
+    # why two: one per-IP, one per-attempted-identity).
+    "login_ip": "10/min",
+    "login_identity": "5/min",
+
+    # Signup — deliberately tighter than login; legitimate signups are
+    # rare relative to legitimate logins.
+    "signup_ip": "5/hour",
+
+    # google_auth — also protects the app's own Google OAuth client from
+    # excessive token-exchange traffic, not just this server.
+    "google_auth_ip": "20/min",
+},
 }
 
 # ── CORS ───────────────────────────────────────────────────────────────────
@@ -239,7 +254,11 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 
 CACHES = {
     'default': {
-        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': REDIS_URL,  # already defined above this point in settings.py
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        },
     }
 }
 
