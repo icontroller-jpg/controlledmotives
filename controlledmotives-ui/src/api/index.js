@@ -171,8 +171,9 @@ export const login = async (username, password) => {
   });
 
   const data = await res.json();
-
   if (!res.ok) {
+    console.log("Status:", res.status);
+    console.log("Response:", data);
     if (res.status === 401) {
       throw new Error("Incorrect email or password.");
     }
