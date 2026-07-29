@@ -1,15 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGoogleOneTap } from '../hooks/useGoogleOneTap';
+import { api } from '../api';
 import './Login.css';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-
-// Confirmed against urls.py: path('login/', LoginView.as_view()) — mounted
-// directly at the domain root, not under /auth/ or /api/, with a trailing
-// slash. The earlier guess (/auth/login) was wrong; every login attempt
-// was 404ing against it.
-const LOGIN_ENDPOINT = 'https://api.controlledmotives.com/login/';
 
 const STATEMENTS = [
   {
@@ -48,8 +43,6 @@ export default function Login() {
   const [visible, setVisible] = useState(0);
   const timerRef = useRef(null);
 
-  // Was previously uncontrolled — the inputs had no value/onChange, so
-  // there was nothing for a submit handler to even read.
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -59,9 +52,6 @@ export default function Login() {
       localStorage.setItem('access_token', data.access);
       localStorage.setItem('refresh_token', data.refresh);
       localStorage.setItem('user_type', data.user_type);
-      // needs_type_selection is only true for a brand-new account created
-      // with no explicit type (One Tap has no UI moment to ask) — an
-      // existing user logging back in never hits this.
       window.location.href = data.needs_type_selection ? '/choose-type' : '/';
     },
     onError: (msg) => setError(msg),
@@ -111,7 +101,11 @@ export default function Login() {
     }
   };
 
-  // NEW — this previously didn't exist. The button had no handler at all.
+  // CHANGED — was a direct fetch to /login/ (LoginView). Now goes
+  // through api.login(), which hits /api/token/ (TokenObtainPairView,
+  // now throttled — see ThrottledTokenObtainPairView in the backend
+  // patch) and already handles the follow-up /api/me/ call and
+  // localStorage writes internally (storeAuthResponse).
   const handlePasswordLogin = async () => {
     setError('');
     if (!email || !password) {
@@ -120,36 +114,15 @@ export default function Login() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(LOGIN_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // Sending the email value under `username` to match LoginView's
-        // authenticate(username=..., password=...) call — only correct if
-        // a custom email-auth backend is configured on the Django side.
-        // If login exists but auth is genuinely username-only, this field
-        // needs to say "Username" instead of "Email", or the backend
-        // needs an email-login backend added.
-        body: JSON.stringify({ username: email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Login failed.');
-
-      // Matches the JWT shape LoginView now returns (access/refresh),
-      // the same contract the Google flow already used — see
-      // backend_LoginView_patch.py.
-      localStorage.setItem('access_token', data.access);
-      localStorage.setItem('refresh_token', data.refresh);
-      localStorage.setItem('user_type', data.user_type);
-      localStorage.setItem('username', data.user?.username || email);
-
-      // Returning-user login lands on the home feed, not the new-user
-      // category default (getDefaultRouteForUserType is for signup —
-      // see utils/authRouting.js). A returning user already has an
-      // established home-feed habit; only a brand-new account gets
-      // routed to its category's starting point.
+      // NOTE — same field-name caveat as before: /api/token/ authenticates
+      // via CustomUser's USERNAME_FIELD, which is 'username' unless
+      // overridden on the model. This form collects an email. If there's
+      // no email-based auth backend configured, this needs to either
+      // collect a username instead, or the backend needs one.
+      await api.login(email, password);
       navigate('/');
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Login failed.');
     } finally {
       setSubmitting(false);
     }

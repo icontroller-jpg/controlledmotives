@@ -247,7 +247,14 @@ export const api = {
   // ── Artists ────────────────────────────────────────────────────────────
   getArtists:      ()     => get('/api/artists/'),
   getArtist:       (id)   => get(`/api/artists/${id}/`),
-  completeProfile: (body) => post('/auth/complete-profile', body),
+  // CHANGED — /auth/complete-profile was removed from the backend
+  // entirely (it referenced user.bio/twitter_handle/instagram_handle,
+  // none of which exist on CustomUser). Replaced by set_account_type,
+  // which does exactly one thing: set user_type (+ sync is_collector).
+  // Renamed to match; completeProfile kept as a deprecated alias in
+  // case anything else still calls it by the old name.
+  setAccountType:  (body) => post('/api/set-account-type/', body),
+  completeProfile: (body) => post('/api/set-account-type/', body), // deprecated alias — prefer setAccountType
 
   // ── Art Galleries (ArtGallery model, not user galleries) ───────────────
   getArtGalleries: (params = '') => get(`/api/art-galleries/${params}`),
