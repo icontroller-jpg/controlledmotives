@@ -81,6 +81,59 @@
 .up-result-title { font-weight: 600; margin-bottom: 6px; }
 .up-result-error { color: #c0392b; font-size: 0.85rem; margin: 0; }
 
+.up-wallet-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e6e6e6;
+  background: #fafafa;
+}
+
+.up-wallet-status--connected {
+  border-color: #d7ecd9;
+  background: #f6fbf7;
+}
+
+.up-wallet-status--missing {
+  border-color: #f3ddb0;
+  background: #fffaf0;
+}
+
+.up-wallet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3cb371;
+  flex-shrink: 0;
+}
+
+.up-wallet-dot--missing {
+  background: #e0a83a;
+}
+
+.up-wallet-addr {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #1a1a1a;
+  background: #fff;
+  border: 1px solid #ececec;
+  padding: 3px 9px;
+  border-radius: 6px;
+  line-height: 1.4;
+}
+
+.up-wallet-label {
+  font-size: 0.85rem;
+  color: #8a8a8a;
+}
+
+.up-wallet-label a {
+  color: #5851d8;
+  font-weight: 500;
+}
 .up-page-title {
   font-family: 'Playfair Display', Georgia, serif;
   font-size: 34px;
