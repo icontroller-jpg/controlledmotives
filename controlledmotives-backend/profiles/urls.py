@@ -56,7 +56,6 @@ from .views import (
     toggle_save_artwork,
     google_callback,
     register,
-    complete_profile,
     gallery_artists,
     gallery_invite,
     gallery_invites_pending,
