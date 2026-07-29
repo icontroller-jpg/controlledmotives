@@ -1069,6 +1069,27 @@ class SubscriptionPlanViewSet(viewsets.ModelViewSet):
 # POSTS
 # ──────────────────────────────────────────────
 
+def _usd_to_eth_price(usd_amount):
+    """
+    Converts a USD amount to ETH using CoinGecko's spot price.
+    Raises rather than silently falling back — minting a voucher with the
+    wrong unit (USD treated as ETH) is worse than failing the mint outright.
+    """
+    try:
+        resp = requests.get(
+            'https://api.coingecko.com/api/v3/simple/price',
+            params={'ids': 'ethereum', 'vs_currencies': 'usd'},
+            timeout=8,
+        )
+        resp.raise_for_status()
+        eth_usd = resp.json().get('ethereum', {}).get('usd')
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f'Could not reach the ETH price feed: {e}')
+    if not eth_usd:
+        raise RuntimeError('ETH/USD rate unavailable from price feed.')
+    return usd_amount / eth_usd
+
+
 class PostViewSet(viewsets.ModelViewSet):
     serializer_class   = PostSerializer
     permission_classes = [IsAuthenticated]
@@ -1110,11 +1131,23 @@ class PostViewSet(viewsets.ModelViewSet):
         title = request.data.get('title', '').strip()
         description = request.data.get('description', '').strip()
         art_type = request.data.get('art_type', '')
-        price = request.data.get('price', '0.001')
         blockchain = request.data.get('blockchain', 'ethereum')
         is_nft = str(request.data.get('is_nft', 'false')).lower() == 'true'
         is_for_sale = str(request.data.get('is_for_sale', 'true')).lower() == 'true'
         files = request.FILES.getlist('images')
+
+        # ── Price ─────────────────────────────────────────────────────────
+        # PREVIOUSLY: read from request.data but never passed into
+        # Post.objects.create() below — every post saved with price=NULL,
+        # which is why is_for_sale=True still hid the buy button on the
+        # frontend (it requires price != null too).
+        price_raw = request.data.get('price', '0.001')
+        try:
+            price_value = float(price_raw) if price_raw not in (None, '') else 0.001
+        except (TypeError, ValueError):
+            return Response({'error': 'price must be a number.'}, status=400)
+        if price_value < 0:
+            return Response({'error': 'price must be zero or greater.'}, status=400)
 
         # ── Editions ──────────────────────────────────────────────────────
         edition_total_raw = request.data.get('edition_total')
@@ -1156,6 +1189,7 @@ class PostViewSet(viewsets.ModelViewSet):
             title=title,
             content=description,
             art_type=art_type,
+            price=price_value,
             blockchain=blockchain,
             is_nft=is_nft,
             is_for_sale=is_for_sale,
@@ -1189,10 +1223,16 @@ class PostViewSet(viewsets.ModelViewSet):
                 )
                 artist_wallet = getattr(request.user, 'wallet_address', None) or settings.PLATFORM_WALLET_ADDRESS
                 nonce = int(time.time())
+
+                # PREVIOUSLY: min_price_eth=float(price) treated the USD
+                # price entered in the form as if it were already an ETH
+                # amount — a $500 piece minted with a 500 ETH price floor.
+                min_price_eth = _usd_to_eth_price(price_value) if price_value else 0.001
+
                 voucher = create_lazy_voucher(
                     token_uri=token_uri,
                     artist_wallet=artist_wallet,
-                    min_price_eth=float(price) if price else 0.001,
+                    min_price_eth=min_price_eth,
                     nonce=nonce,
                 )
                 post.token_uri = token_uri
@@ -1211,33 +1251,24 @@ class PostViewSet(viewsets.ModelViewSet):
         serializer = PostSerializer(post, context={'request': request})
         return Response(serializer.data, status=201)
 
-    
+    def update(self, request, *args, **kwargs):
+        post = self.get_object()
+        if post.user != request.user:
+            return Response({'error': 'Not your post.'}, status=403)
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        post = self.get_object()
+        if post.user != request.user:
+            return Response({'error': 'Not your post.'}, status=403)
+        return super().partial_update(request, *args, **kwargs)
+
     def destroy(self, request, *args, **kwargs):
         post = self.get_object()
         if post.user != request.user:
             return Response({'error': 'Not your post.'}, status=403)
         post.delete()
         return Response(status=204)
-
-
-@api_view(['POST'])
-def create_post(request):
-    if 'title' not in request.data or 'content' not in request.data:
-        return Response({"error": "Title and content are required"}, status=status.HTTP_400_BAD_REQUEST)
-    post      = Post.objects.create(title=request.data['title'], content=request.data['content'], user=request.user)
-    post_data = PostSerializer(post)
-    return Response({"post": post_data.data}, status=status.HTTP_201_CREATED)
-
-
-@api_view(['DELETE'])
-def delete_post(request, post_id):
-    try:
-        post = Post.objects.get(id=post_id)
-        post.delete()
-        return Response({"message": "Post deleted"}, status=status.HTTP_204_NO_CONTENT)
-    except Post.DoesNotExist:
-        return Response({"error": "Post not found"}, status=status.HTTP_404_NOT_FOUND)
-
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
