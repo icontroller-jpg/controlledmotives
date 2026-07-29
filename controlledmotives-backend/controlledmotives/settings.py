@@ -233,17 +233,13 @@ DATABASES = {
     )
 }
 
-REDIS_URL = config('REDIS_URL', default='redis://localhost:6379/0')
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 
 CACHES = {
-    'default': {
-        'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': REDIS_URL,  # already defined above this point in settings.py
-        'OPTIONS': {
-            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-        },
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "controlled-motives-cache",
     }
 }
 
