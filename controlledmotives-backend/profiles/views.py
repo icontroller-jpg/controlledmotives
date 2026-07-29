@@ -68,6 +68,7 @@ from .throttles import (
     LoginIdentityThrottle,
     SignupIPThrottle,
     GoogleAuthIPThrottle,
+    PasswordResetThrottle,
 )
 
 import json
