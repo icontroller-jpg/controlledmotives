@@ -26,15 +26,15 @@
     margin-top:12px;
 }
 
-.login__forgot a{
-    font-size:12px;
-    color:rgba(255,255,255,.55);
-    text-decoration:none;
-    transition:.25s;
+.login__forgot a {
+    font-size: 11px;
+    font-family: 'Inter', sans-serif;
+    color: #8b877f;
+    text-decoration: none;
 }
 
-.login__forgot a:hover{
-    color:#fff;
+.login__forgot a:hover {
+    color: #1a1a18;
 }
 
 /* Subtle grid lines */
