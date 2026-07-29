@@ -1647,8 +1647,13 @@ RAZORPAY_KEY_ID         = os.environ.get('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET     = os.environ.get('RAZORPAY_KEY_SECRET', '')
 RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
 
+# Razorpay's default cap before account activation/limit-increase is much
+# lower than the platform max — this is a safety check, not the real limit
+# enforcement (Razorpay enforces that server-side regardless).
+RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 50000000))  # ₹5,00,000 default
+
 USD_INR_CACHE_KEY = 'fx:usd_inr_rate'
-USD_INR_CACHE_TTL = 6 * 60 * 60  # 6h — this is a display/pricing rate, not a trading rate
+USD_INR_CACHE_TTL = 6 * 60 * 60
 
 
 def _razorpay_auth():
@@ -1656,12 +1661,6 @@ def _razorpay_auth():
 
 
 def _usd_to_inr(usd_amount):
-    """
-    Converts USD to INR using Frankfurter (no API key), cached for
-    USD_INR_CACHE_TTL so most requests never make the network call at
-    all — this is what was stacking latency with the Razorpay call and
-    tripping the platform's request timeout.
-    """
     rate = cache.get(USD_INR_CACHE_KEY)
 
     if rate is None:
@@ -1677,14 +1676,12 @@ def _usd_to_inr(usd_amount):
             rate = None
 
         if not rate:
-            # Fall back to a stale cached rate rather than failing the
-            # purchase outright, if we have one.
             rate = cache.get(USD_INR_CACHE_KEY + ':stale')
             if not rate:
                 raise RuntimeError('USD/INR rate is temporarily unavailable. Please try again shortly.')
         else:
             cache.set(USD_INR_CACHE_KEY, rate, USD_INR_CACHE_TTL)
-            cache.set(USD_INR_CACHE_KEY + ':stale', rate, None)  # no expiry — last-known-good
+            cache.set(USD_INR_CACHE_KEY + ':stale', rate, None)
 
     return usd_amount * rate
 
@@ -1692,12 +1689,6 @@ def _usd_to_inr(usd_amount):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_razorpay_order(request):
-    """
-    Creates a Razorpay Order for a post's asking price and reserves the
-    post for this buyer. Wrapped in a top-level try/except so any
-    unexpected failure returns clean JSON instead of crashing the worker
-    (which is what a bare "Bad Gateway" with no body usually means).
-    """
     try:
         if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
             return Response({'error': 'Razorpay is not configured on the server.'}, status=500)
@@ -1719,8 +1710,24 @@ def create_razorpay_order(request):
             return Response({'error': str(e)}, status=502)
 
         amount_paise = int(round(price_inr * 100))
-        if amount_paise < 100:  # Razorpay's minimum is ₹1
+
+        if amount_paise < 100:  # Razorpay's floor is ₹1
             return Response({'error': 'Converted price is below the minimum payable amount.'}, status=400)
+
+        if amount_paise > RAZORPAY_MAX_ORDER_PAISE:
+            print(
+                f"[create_razorpay_order] amount {amount_paise} paise "
+                f"(₹{amount_paise/100:.2f}) exceeds configured cap "
+                f"{RAZORPAY_MAX_ORDER_PAISE} — likely account activation/limit issue."
+            )
+            return Response({
+                'error': (
+                    f'This item (₹{amount_paise/100:,.2f}) exceeds the current maximum order '
+                    'amount for this Razorpay account. If this account is not yet fully '
+                    'activated, complete KYC/activation, or request a higher limit from '
+                    'Razorpay support.'
+                )
+            }, status=400)
 
         try:
             resp = requests.post(
@@ -1736,7 +1743,20 @@ def create_razorpay_order(request):
             )
             resp.raise_for_status()
             order = resp.json()
+        except requests.exceptions.HTTPError as e:
+            # Razorpay always explains WHY in the response body — surface it
+            # instead of throwing it away.
+            try:
+                detail = e.response.json().get('error', {})
+                description = detail.get('description', str(e))
+                reason      = detail.get('reason', '')
+            except Exception:
+                description = str(e)
+                reason      = ''
+            print(f"[create_razorpay_order] Razorpay rejected order: {description} (reason={reason})")
+            return Response({'error': f'Razorpay: {description}'}, status=400)
         except requests.exceptions.RequestException as e:
+            print(f"[create_razorpay_order] Razorpay network error: {e}")
             return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
 
         post.buyer = request.user
