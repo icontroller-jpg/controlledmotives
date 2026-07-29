@@ -1652,6 +1652,27 @@ def _razorpay_auth():
     return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
 
 
+def _usd_to_inr(usd_amount):
+    """
+    Converts a USD amount to INR using Frankfurter's ECB-reference rates
+    (no API key required). Raises rather than silently falling back —
+    same reasoning as _usd_to_eth_price: creating an order with the wrong
+    unit (USD treated as INR) is worse than failing the order outright.
+    """
+    try:
+        resp = requests.get(
+            'https://api.frankfurter.dev/v1/latest',
+            params={'base': 'USD', 'symbols': 'INR'},
+            timeout=8,
+        )
+        resp.raise_for_status()
+        rate = resp.json().get('rates', {}).get('INR')
+    except requests.exceptions.RequestException as e:
+        raise RuntimeError(f'Could not reach the USD/INR rate feed: {e}')
+    if not rate:
+        raise RuntimeError('USD/INR rate unavailable from rate feed.')
+    return usd_amount * rate
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_razorpay_order(request):
@@ -1676,7 +1697,12 @@ def create_razorpay_order(request):
     if not post.price:
         return Response({'error': 'This post has no price set.'}, status=400)
 
-    amount_paise = int(round(float(post.price) * 100))
+    try:
+        price_inr = _usd_to_inr(float(post.price))
+    except RuntimeError as e:
+        return Response({'error': str(e)}, status=502)
+
+    amount_paise = int(round(price_inr * 100))
 
     try:
         resp = requests.post(
