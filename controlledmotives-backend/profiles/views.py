@@ -1640,135 +1640,183 @@ def subscription_webhook(request):
 
 
 # ──────────────────────────────────────────────
-# MOONPAY
+# RAZORPAY
 # ──────────────────────────────────────────────
+
+RAZORPAY_KEY_ID         = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET     = os.environ.get('RAZORPAY_KEY_SECRET', '')
+RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
+
+
+def _razorpay_auth():
+    return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def get_moonpay_url(request):
-    wallet_address  = request.data.get('wallet_address')
-    currency_amount = request.data.get('currency_amount', '0.01')
-    post_id         = request.data.get('post_id')
+def create_razorpay_order(request):
+    """
+    Creates a Razorpay Order for a post's asking price and reserves the
+    post for this buyer (mirrors what get_moonpay_url used to do). The
+    frontend hands order_id + key to Razorpay's own Checkout modal, which
+    is what actually shows the UPI/Card/Netbanking/Wallet picker — we
+    never build our own method selector.
+    """
+    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
+        return Response({'error': 'Razorpay is not configured on the server.'}, status=500)
+
+    post_id = request.data.get('post_id')
+    try:
+        post = Post.objects.get(id=post_id)
+    except Post.DoesNotExist:
+        return Response({'error': 'Post not found.'}, status=404)
+
+    if not post.is_for_sale or post.mint_status == 'minted':
+        return Response({'error': 'This piece is no longer available.'}, status=400)
+    if not post.price:
+        return Response({'error': 'This post has no price set.'}, status=400)
+
+    amount_paise = int(round(float(post.price) * 100))
 
     try:
-        post       = Post.objects.get(id=post_id)
-        post.buyer = request.user
-        post.save()
-    except Post.DoesNotExist:
-        return Response({'error': 'Post not found'}, status=404)
+        resp = requests.post(
+            'https://api.razorpay.com/v1/orders',
+            auth=_razorpay_auth(),
+            json={
+                'amount': amount_paise,
+                'currency': 'INR',
+                'receipt': f'post_{post.id}',
+                'notes': {'post_id': str(post.id), 'buyer_id': str(request.user.id)},
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+        order = resp.json()
+    except requests.exceptions.RequestException as e:
+        return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
 
-    base_url     = "https://buy-sandbox.moonpay.com/v2/buy"
-    query_params = {
-        "apiKey":               settings.MOONPAY_API_KEY,
-        "currencyCode":         "eth",
-        "walletAddress":        wallet_address,
-        "baseCurrencyCode":     "usd",
-        "baseCurrencyAmount":   str(currency_amount),
-        "externalTransactionId": str(post_id),
-        "paymentMethod":        "credit_debit_card",
-        "lockAmount":           "true",
-        "colorCode":            "%23ffffff",
-    }
-    query_string   = urlencode(query_params)
-    signature      = hmac.new(
-        settings.MOONPAY_SECRET_KEY.encode(),
-        msg=f"?{query_string}".encode(),
+    post.buyer = request.user
+    post.razorpay_order_id = order['id']
+    post.mint_status = 'pending'
+    post.save(update_fields=['buyer', 'razorpay_order_id', 'mint_status'])
+
+    return Response({
+        'order_id':    order['id'],
+        'amount':      order['amount'],
+        'currency':    order['currency'],
+        'key':         RAZORPAY_KEY_ID,
+        'post_id':     post.id,
+        'name':        'Controlled Motives',
+        'description': post.title,
+    })
+
+
+def _mark_post_paid(post, payment_id):
+    """Idempotent — safe to call from both the verify endpoint and the webhook."""
+    from .emails import send_purchase_confirmation_email, send_collector_welcome_email
+
+    if post.mint_status == 'minted':
+        return
+
+    post.transaction_id = payment_id
+    post.mint_date       = timezone.now()
+    post.mint_status     = 'minted'
+    post.is_for_sale      = False
+    post.save(update_fields=['transaction_id', 'mint_date', 'mint_status', 'is_for_sale'])
+
+    buyer = post.buyer
+    if buyer and buyer.email:
+        try:
+            if not getattr(buyer, 'is_collector', False):
+                buyer.is_collector = True
+                buyer.save()
+                send_collector_welcome_email(buyer, post)
+            else:
+                send_purchase_confirmation_email(buyer, post)
+        except Exception as e:
+            print(f"Purchase email error: {e}")
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def verify_razorpay_payment(request):
+    """
+    Called from Razorpay Checkout's `handler` callback right after a
+    successful payment. We recompute the signature server-side rather
+    than trusting the client — Razorpay's documented way to confirm a
+    payment actually belongs to the order it claims to.
+    """
+    order_id   = request.data.get('razorpay_order_id')
+    payment_id = request.data.get('razorpay_payment_id')
+    signature  = request.data.get('razorpay_signature')
+
+    if not (order_id and payment_id and signature):
+        return Response({'error': 'Missing Razorpay verification fields.'}, status=400)
+
+    try:
+        post = Post.objects.get(razorpay_order_id=order_id)
+    except Post.DoesNotExist:
+        return Response({'error': 'No post matches this order.'}, status=404)
+
+    if post.buyer_id != request.user.id:
+        return Response({'error': 'This order does not belong to you.'}, status=403)
+
+    expected = hmac.new(
+        RAZORPAY_KEY_SECRET.encode(),
+        msg=f'{order_id}|{payment_id}'.encode(),
         digestmod=hashlib.sha256,
-    ).digest()
-    signature_b64 = base64.b64encode(signature).decode()
-    final_url     = f"{base_url}?{query_string}&signature={quote(signature_b64)}"
-    return Response({"url": final_url})
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected, signature):
+        return Response({'error': 'Signature verification failed.'}, status=400)
+
+    _mark_post_paid(post, payment_id)
+
+    serializer = PostSerializer(post, context={'request': request})
+    return Response(serializer.data)
 
 
 @csrf_exempt
 @api_view(['POST'])
-def moonpay_webhook(request):
-    from .emails import send_payment_status_email, send_purchase_confirmation_email, send_collector_welcome_email
+@permission_classes([AllowAny])
+def razorpay_webhook(request):
+    """
+    Backup path in case the browser closes before verify_razorpay_payment
+    fires — same redundancy idea as paynow_result_webhook alongside
+    deposit_status. Configure this URL under Razorpay Dashboard →
+    Webhooks, subscribed to payment.captured and payment.failed.
+    """
+    signature = request.META.get('HTTP_X_RAZORPAY_SIGNATURE')
+    if not signature or not RAZORPAY_WEBHOOK_SECRET:
+        return Response({'error': 'Webhook not configured or signature missing.'}, status=400)
 
-    print("=== MOONPAY WEBHOOK HIT ===")
+    body = request.body
+    expected = hmac.new(RAZORPAY_WEBHOOK_SECRET.encode(), msg=body, digestmod=hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        return Response({'error': 'Invalid webhook signature.'}, status=400)
 
-    try:
-        data     = request.data.get("data", request.data)
-        post_id  = data.get("externalTransactionId")
-        tx_hash  = data.get("transactionHash")
-        token_id = data.get("tokenId")
-        status   = data.get("status")
+    event      = request.data
+    event_type = event.get('event')
+    payload    = event.get('payload', {}).get('payment', {}).get('entity', {})
+    order_id   = payload.get('order_id')
+    payment_id = payload.get('id')
 
-        if not post_id:
-            return Response({"error": "Missing externalTransactionId"}, status=400)
+    if not order_id:
+        return Response({'ok': True, 'ignored': True})
 
-        try:
-            post = Post.objects.get(id=post_id)
-        except Post.DoesNotExist:
-            return Response({"error": "Post not found"}, status=404)
+    post = Post.objects.filter(razorpay_order_id=order_id).first()
+    if not post:
+        return Response({'ok': True, 'ignored': True})
 
-        STATUS_MAP = {
-            "waitingPayment":       "pending",
-            "pending":              "pending",
-            "waitingAuthorization": "pending",
-            "completed":            "minted",
-            "failed":               "failed",
-            "cancelled":            "cancelled",
-        }
-        mapped_status = STATUS_MAP.get(status)
-        if not mapped_status:
-            print(f"UNKNOWN STATUS: {status} — ignoring")
-            return Response({"ok": True, "ignored": True, "status": status})
-
-        if mapped_status == "minted":
-            if tx_hash:
-                post.transaction_id = tx_hash
-            if token_id:
-                post.token_id = token_id
-            post.mint_date   = timezone.now()
-            post.mint_status = "minted"
-            post.is_for_sale = False
-            post.save()
-            buyer = post.buyer
-            if buyer and buyer.email:
-                try:
-                    if not getattr(buyer, 'is_collector', False):
-                        buyer.is_collector = True
-                        buyer.save()
-                        send_collector_welcome_email(buyer, post)
-                    else:
-                        send_purchase_confirmation_email(buyer, post)
-                except Exception as e:
-                    print(f"Purchase email error: {e}")
-
-        elif mapped_status in ("failed", "cancelled"):
-            post.mint_status = mapped_status
+    if event_type == 'payment.captured':
+        _mark_post_paid(post, payment_id)
+    elif event_type == 'payment.failed':
+        if post.mint_status != 'minted':
+            post.mint_status = 'failed'
             post.is_for_sale = True
-            post.save()
-            buyer = post.buyer
-            if buyer and buyer.email:
-                try:
-                    send_payment_status_email(buyer, post, mapped_status)
-                except Exception as e:
-                    print(f"Payment {mapped_status} email error: {e}")
+            post.save(update_fields=['mint_status', 'is_for_sale'])
 
-        elif mapped_status == "pending":
-            post.mint_status = "pending"
-            post.save()
-            buyer = post.buyer
-            if buyer and buyer.email:
-                try:
-                    send_payment_status_email(buyer, post, "pending")
-                except Exception as e:
-                    print(f"Payment pending email error: {e}")
-
-        return Response({
-            "ok":          True,
-            "post_id":     post.id,
-            "status":      status,
-            "mint_status": post.mint_status,
-            "is_for_sale": post.is_for_sale,
-        })
-
-    except Exception as e:
-        print("WEBHOOK ERROR:", str(e))
-        return Response({"error": str(e)}, status=500)
-
+    return Response({'ok': True})
 
 # ──────────────────────────────────────────────
 # SEARCH / MISC

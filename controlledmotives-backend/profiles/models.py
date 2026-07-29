@@ -1529,7 +1529,7 @@ class Post(models.Model):
     )
     edition_total = models.PositiveIntegerField(null=True, blank=True)
     edition_sold = models.PositiveIntegerField(default=0)
-
+    razorpay_order_id = models.CharField(max_length=64, blank=True, null=True, db_index=True)
     mint_date = models.DateTimeField(blank=True, null=True)
     blockchain = models.CharField(max_length=50, blank=True, default='ethereum')
     is_nft = models.BooleanField(default=False)
