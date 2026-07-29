@@ -56,7 +56,7 @@ from django.utils import timezone
 from datetime import timedelta
 from random import choices
 from django.core.cache import cache
-
+from rest_framework_simplejwt.views import TokenObtainPairView
 from .emails import send_welcome_email, send_payment_status_email
 from .signals import _ensure_wallet
 from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, create_lazy_voucher
@@ -89,6 +89,9 @@ STRIPE_PRICES = {
 
 VALID_USER_TYPES = {'collector', 'artist', 'gallery'}
 
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]
 
 def _resolve_user_type(raw_user_type):
     """
