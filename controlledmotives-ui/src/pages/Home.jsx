@@ -278,7 +278,7 @@ function RightSidebar() {
           <br />
           © 2026 Controlled Motives
         </p>
-        
+
       {showAllOpen && (
         <SuggestionsModal
           suggestions={suggestions}
@@ -297,7 +297,20 @@ export default function Home() {
   const [error,    setError]    = useState(null);
 
   useEffect(() => {
-    api.getArtworks()
+    // Uses getPosts() → GET /api/posts/ (PostViewSet), NOT getArtworks()
+    // → GET /api/artworks/ (ArtworkViewSet, backed by the separate
+    // Artwork model). CollectorCard and everything downstream of it (the
+    // modal, BuyArtwork, EditPost, /edit-post/:postId) are all built
+    // around Post fields (is_for_sale, edition_total, exhibition_title,
+    // mint_status, etc.), which don't exist on Artwork. Using
+    // getArtworks() here meant "artwork.id" was actually an Artwork row's
+    // PK, not a Post PK — invisible until something assumed it was a
+    // Post id (e.g. BuyArtwork's POST /api/razorpay/order/ with
+    // post_id: artwork.id), which then correctly 404'd inside
+    // create_razorpay_order's Post.DoesNotExist handling. getPosts()
+    // returns real Post rows, matching what Profile already uses via
+    // getUserPosts().
+    api.getPosts()
       .then(data => {
         const items = Array.isArray(data) ? data : (data.results ?? []);
         setArtworks(items);
@@ -336,7 +349,9 @@ export default function Home() {
                 key={artwork.id}
                 artwork={artwork}
                 index={i}
-                siblings={artworks}
+                onDeleted={(id) =>
+                  setArtworks((prev) => prev.filter((a) => a.id !== id))
+                }
               />
             ))
           }
