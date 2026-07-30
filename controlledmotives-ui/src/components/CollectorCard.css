@@ -134,47 +134,6 @@
 
 .cc:hover .cc__edition-chip { opacity: 0; }
 
-/* ── Chain pill — top right ──────────────────────────────────── */
-.cc__chain-pill {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  background: rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 0.5px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  padding: 5px 10px 5px 7px;
-  transition: opacity 0.4s ease;
-}
-
-.cc:hover .cc__chain-pill { opacity: 0; }
-
-.cc__chain-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.cc__chain-name {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.82);
-  text-transform: uppercase;
-}
-
-.cc__chain-token {
-  font-size: 9px;
-  color: rgba(255, 255, 255, 0.36);
-  font-variant-numeric: tabular-nums;
-}
-
 /* ── Resting metadata — bottom ───────────────────────────────── */
 .cc__resting {
   position: absolute;
@@ -826,17 +785,6 @@
     display: none;
   }
 
-  /* Shrink the chain pill */
-  .cc__chain-pill {
-    top: 8px;
-    right: 8px;
-    padding: 3px 6px 3px 5px;
-    gap: 3px;
-  }
-  .cc__chain-dot  { width: 5px; height: 5px; }
-  .cc__chain-name { font-size: 7px; }
-  .cc__chain-token { display: none; }
-
   /* Tighten resting metadata */
   .cc__resting {
     padding: 0 10px 10px;
@@ -1015,13 +963,6 @@
   letter-spacing: 0.06em;
 }
 
-  .cc__chain-pill {
-    top: 10px;
-    right: 10px;
-    padding: 4px 8px 4px 6px;
-  }
-  .cc__chain-token { display: none; }
-
   .cc__resting {
     padding: 0 14px 14px;
   }
@@ -1046,7 +987,6 @@
 @media (max-width: 360px) {
   .cc__title  { font-size: 13px; }
   .cc__artist { font-size: 8px;  }
-  .cc__chain-pill,
   .cc__edition-chip { display: none; }
 }
 
