@@ -1,8 +1,16 @@
+/* ── EditPost.css ────────────────────────────────────────────── */
+/* Matches the Controlled Motives editorial aesthetic used across
+   CollectorCard's modal: Cormorant Garamond display type, uppercase
+   letterspaced labels, hairline borders, muted CTA treatment. */
+
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&display=swap');
+
 .edit-post {
   max-width: 640px;
   margin: 0 auto;
-  padding: 32px 20px 80px;
-  color: #f2f2f2;
+  padding: calc(var(--nav-height, 72px) + 40px) 24px 100px;
+  color: var(--text-dark, #111);
+  font-family: var(--font-body, 'DM Sans', sans-serif);
 }
 
 .edit-post--center {
@@ -13,13 +21,14 @@
   min-height: 60vh;
   gap: 16px;
   text-align: center;
+  padding-top: var(--nav-height, 72px);
 }
 
 .edit-post__spinner {
-  width: 28px;
-  height: 28px;
-  border: 2px solid rgba(255, 255, 255, 0.15);
-  border-top-color: #7f77dd;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--light-grey, rgba(0, 0, 0, 0.1));
+  border-top-color: var(--text-dark, #111);
   border-radius: 50%;
   animation: edit-post-spin 0.8s linear infinite;
 }
@@ -28,55 +37,99 @@
   to { transform: rotate(360deg); }
 }
 
+/* ── Header ──────────────────────────────────────────────────── */
+
 .edit-post__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 20px;
   margin-bottom: 24px;
 }
 
+.edit-post__eyebrow {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent-warm, #a0845c);
+  margin: 0 0 8px;
+}
+
 .edit-post__title {
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
+  font-size: clamp(28px, 4vw, 38px);
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  color: var(--text-dark, #111);
   margin: 0;
 }
 
 .edit-post__close {
-  background: none;
-  border: none;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 26px;
-  line-height: 1;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--light-grey, rgba(0, 0, 0, 0.14));
+  color: var(--text-muted, #777);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  padding: 4px 8px;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
 .edit-post__close:hover {
-  color: #fff;
+  background: var(--text-dark, #111);
+  border-color: var(--text-dark, #111);
+  color: var(--white, #fff);
 }
+
+.edit-post__divider {
+  height: 1px;
+  background: var(--light-grey, rgba(0, 0, 0, 0.1));
+  margin-bottom: 28px;
+}
+
+/* ── Form layout ─────────────────────────────────────────────── */
 
 .edit-post__form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
 }
 
 .edit-post__row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 18px;
+}
+
+.edit-post__section-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-muted, #888);
+  margin: 6px 0 -6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--light-grey, rgba(0, 0, 0, 0.08));
 }
 
 .edit-post__field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .edit-post__field label {
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.6);
+  font-size: 10px;
   font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted, #888);
 }
 
 .edit-post__field input[type="text"],
@@ -84,70 +137,156 @@
 .edit-post__field input[type="date"],
 .edit-post__field select,
 .edit-post__field textarea {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  padding: 10px 12px;
-  color: #f2f2f2;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--light-grey, rgba(0, 0, 0, 0.16));
+  border-radius: 0;
+  padding: 9px 2px;
+  color: var(--text-dark, #111);
   font-size: 14px;
   font-family: inherit;
   outline: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.2s ease;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.edit-post__field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23999' stroke-width='1.5'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 2px center;
+  background-size: 14px;
+  padding-right: 20px;
+  cursor: pointer;
 }
 
 .edit-post__field input:focus,
 .edit-post__field select:focus,
 .edit-post__field textarea:focus {
-  border-color: #7f77dd;
+  border-color: var(--text-dark, #111);
+}
+
+.edit-post__field input::placeholder,
+.edit-post__field textarea::placeholder {
+  color: var(--text-muted, #aaa);
 }
 
 .edit-post__field textarea {
   resize: vertical;
-  min-height: 80px;
+  min-height: 84px;
+  line-height: 1.7;
+  font-weight: 300;
 }
+
+/* ── Price input ─────────────────────────────────────────────── */
+
+.edit-post__price-input {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  border-bottom: 1px solid var(--light-grey, rgba(0, 0, 0, 0.16));
+  transition: border-color 0.2s ease;
+}
+
+.edit-post__price-input:focus-within {
+  border-color: var(--text-dark, #111);
+}
+
+.edit-post__price-symbol {
+  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
+  font-size: 16px;
+  color: var(--text-muted, #999);
+}
+
+.edit-post__price-input input {
+  border-bottom: none !important;
+  padding-left: 0 !important;
+  flex: 1;
+}
+
+/* ── Checkbox ────────────────────────────────────────────────── */
 
 .edit-post__field--checkbox {
-  justify-content: center;
+  justify-content: flex-end;
+  padding-bottom: 9px;
 }
 
-.edit-post__field--checkbox label {
+.edit-post__checkbox-label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: #f2f2f2;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--text-dark, #111);
   cursor: pointer;
 }
 
-.edit-post__field--checkbox input {
-  width: 16px;
-  height: 16px;
-  accent-color: #7f77dd;
+.edit-post__checkbox-label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
 }
 
+.edit-post__checkbox-box {
+  width: 17px;
+  height: 17px;
+  border: 1px solid var(--light-grey, rgba(0, 0, 0, 0.3));
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.edit-post__checkbox-label input:checked + .edit-post__checkbox-box {
+  background: var(--text-dark, #111);
+  border-color: var(--text-dark, #111);
+  color: var(--white, #fff);
+}
+
+.edit-post__checkbox-label input:focus-visible + .edit-post__checkbox-box {
+  outline: 1px solid var(--accent-warm, #a0845c);
+  outline-offset: 2px;
+}
+
+/* ── Error / back link ───────────────────────────────────────── */
+
 .edit-post__error {
-  color: #ff6b6b;
-  font-size: 14px;
+  font-size: 12px;
+  color: #b3453f;
   margin: 0;
 }
 
 .edit-post__back-link {
-  color: #7f77dd;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted, #777);
   text-decoration: none;
-  font-size: 14px;
+  border-bottom: 1px solid var(--light-grey, rgba(0, 0, 0, 0.3));
+  padding-bottom: 2px;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
 
 .edit-post__back-link:hover {
-  text-decoration: underline;
+  color: var(--text-dark, #111);
+  border-color: var(--text-dark, #111);
 }
+
+/* ── Actions ─────────────────────────────────────────────────── */
 
 .edit-post__actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 12px;
-  padding-top: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 8px;
+  padding-top: 22px;
+  border-top: 1px solid var(--light-grey, rgba(0, 0, 0, 0.1));
 }
 
 .edit-post__actions-right {
@@ -156,52 +295,68 @@
 }
 
 .edit-post__btn {
-  border-radius: 8px;
-  padding: 10px 18px;
-  font-size: 14px;
-  font-weight: 500;
+  border-radius: 2px;
+  padding: 11px 20px;
+  font-family: var(--font-body, 'DM Sans', sans-serif);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: opacity 0.15s ease, background 0.15s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
 }
 
 .edit-post__btn:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: default;
 }
 
 .edit-post__btn--primary {
-  background: #7f77dd;
-  color: #fff;
+  background: var(--text-dark, #111);
+  border-color: var(--text-dark, #111);
+  color: var(--white, #fff);
 }
 
 .edit-post__btn--primary:hover:not(:disabled) {
-  background: #6d64d1;
+  background: #333;
+  border-color: #333;
 }
 
 .edit-post__btn--ghost {
   background: transparent;
-  border-color: rgba(255, 255, 255, 0.2);
-  color: #f2f2f2;
+  border-color: var(--light-grey, rgba(0, 0, 0, 0.2));
+  color: var(--text-dark, #111);
 }
 
 .edit-post__btn--ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.04);
 }
 
 .edit-post__btn--danger {
   background: transparent;
-  border-color: rgba(255, 107, 107, 0.4);
-  color: #ff6b6b;
+  border-color: rgba(179, 69, 63, 0.35);
+  color: #b3453f;
 }
 
 .edit-post__btn--danger:hover:not(:disabled) {
-  background: rgba(255, 107, 107, 0.12);
+  background: rgba(179, 69, 63, 0.08);
 }
 
+/* ── Mobile ──────────────────────────────────────────────────── */
+
 @media (max-width: 520px) {
+  .edit-post {
+    padding: calc(var(--nav-height, 64px) + 24px) 18px 100px;
+  }
+
   .edit-post__row {
     grid-template-columns: 1fr;
+  }
+
+  .edit-post__field--checkbox {
+    justify-content: flex-start;
+    padding-bottom: 0;
   }
 
   .edit-post__actions {
@@ -211,6 +366,14 @@
   }
 
   .edit-post__actions-right {
-    justify-content: flex-end;
+    justify-content: space-between;
+  }
+
+  .edit-post__actions-right .edit-post__btn {
+    flex: 1;
+  }
+
+  .edit-post__btn--danger {
+    width: 100%;
   }
 }

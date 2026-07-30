@@ -194,7 +194,7 @@ export default function EditPost() {
     return (
       <div className="edit-post edit-post--center">
         <p className="edit-post__error">{error}</p>
-        <Link className="edit-post__back-link" to="/">Go back</Link>
+        <Link className="edit-post__back-link" to="/">Return home</Link>
       </div>
     );
   }
@@ -203,19 +203,32 @@ export default function EditPost() {
     return (
       <div className="edit-post edit-post--center">
         <p className="edit-post__error">You don't have permission to edit this post.</p>
-        <Link className="edit-post__back-link" to="/">Go back</Link>
+        <Link className="edit-post__back-link" to="/">Return home</Link>
       </div>
     );
   }
 
   return (
     <div className="edit-post">
+
       <div className="edit-post__header">
-        <h1 className="edit-post__title">Edit {isExhibition ? 'exhibition' : 'post'}</h1>
+        <div>
+          <p className="edit-post__eyebrow">
+            {isExhibition ? 'Exhibition' : 'Artwork'}
+          </p>
+          <h1 className="edit-post__title">
+            Edit {isExhibition ? 'exhibition' : 'post'}
+          </h1>
+        </div>
+
         <button className="edit-post__close" onClick={() => navigate(-1)} aria-label="Close">
-          &times;
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" width="18" height="18">
+            <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
+          </svg>
         </button>
       </div>
+
+      <div className="edit-post__divider" />
 
       <form className="edit-post__form" onSubmit={handleSave}>
 
@@ -252,6 +265,8 @@ export default function EditPost() {
 
         {isExhibition ? (
           <>
+            <div className="edit-post__section-label">Exhibition details</div>
+
             <div className="edit-post__row">
               <div className="edit-post__field">
                 <label>Exhibition type</label>
@@ -332,26 +347,38 @@ export default function EditPost() {
           </div>
         )}
 
+        <div className="edit-post__section-label">
+          {isExhibition ? 'Tickets' : 'Sale'}
+        </div>
+
         <div className="edit-post__row">
           <div className="edit-post__field">
             <label>{isExhibition ? 'Ticket price' : 'Price'}</label>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.price}
-              onChange={updateField('price')}
-              placeholder="0.00"
-            />
+            <div className="edit-post__price-input">
+              <span className="edit-post__price-symbol">£</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.price}
+                onChange={updateField('price')}
+                placeholder="0.00"
+              />
+            </div>
           </div>
 
           <div className="edit-post__field edit-post__field--checkbox">
-            <label>
+            <label className="edit-post__checkbox-label">
               <input
                 type="checkbox"
                 checked={form.is_for_sale}
                 onChange={updateField('is_for_sale')}
               />
+              <span className="edit-post__checkbox-box" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M3 8.5L6.2 11.5L13 4" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
               {isExhibition ? 'Tickets on sale' : 'Listed for sale'}
             </label>
           </div>
