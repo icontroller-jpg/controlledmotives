@@ -1485,24 +1485,9 @@ export default function CollectorCard({
   // Blockchain
   // ───────────────────────────────────────────────────────────────────────────
 
-  const chainColor = blockchain
-    ? CHAIN_COLORS[blockchain] ||
-      CHAIN_COLORS.other
-    : null;
-
   const chainLabel = blockchain
     ? CHAIN_LABELS[blockchain] ||
       'Chain'
-    : null;
-
-  const tokenId =
-    nft_token_id ||
-    nft_contract_address;
-
-  const shortToken = tokenId
-    ? tokenId.length > 8
-      ? `#${tokenId.slice(0, 6)}…`
-      : `#${tokenId}`
     : null;
 
 
@@ -1718,9 +1703,12 @@ export default function CollectorCard({
           <div className="cc__vignette" />
 
 
-          {/* Owner actions */}
+          {/* Owner actions — only on the full-size (non-grid) card.
+              Expandable grid thumbnails (e.g. the profile grid) open the
+              modal on tap, which has its own owner menu; showing a second
+              one on the small tile itself was cluttering the thumbnail. */}
 
-          {isOwner && (
+          {isOwner && !expandable && (
             <OwnerMenu
               variant="card"
               deleting={deletingCard}
@@ -1823,39 +1811,6 @@ export default function CollectorCard({
             )
 
           )}
-
-
-          {/* Blockchain pill */}
-
-          {!isExhibition &&
-            is_nft &&
-            blockchain && (
-
-              <div className="cc__chain-pill">
-
-                <span
-                  className="cc__chain-dot"
-                  style={{
-                    background:
-                      chainColor,
-                  }}
-                />
-
-                <span className="cc__chain-name">
-                  {chainLabel}
-                </span>
-
-                {shortToken && (
-
-                  <span className="cc__chain-token">
-                    {shortToken}
-                  </span>
-
-                )}
-
-              </div>
-
-            )}
 
 
           {/* ──────────────────────────────────────────────────────────────── */}
