@@ -91,6 +91,36 @@ const post = async (path, body, auth = true, _retry = true) => {
   return res.json();
 };
 
+// PATCH — partial update. Mirrors post()'s auth/refresh/retry behavior.
+// Used for things like updatePost, which hits DRF's partial_update via
+// PATCH /api/posts/<id>/ (PostViewSet already enforces ownership there).
+const patch = async (path, body, _retry = true) => {
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(body),
+    });
+  } catch (networkErr) {
+    throw new Error(`Network error: ${networkErr.message}`);
+  }
+
+  if (res.status === 401 && _retry) {
+    try {
+      await doRefreshToken();
+      return patch(path, body, false);
+    } catch {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('user_type');
+      throw new Error('Session expired. Please log in again.');
+    }
+  }
+  if (!res.ok) throw new Error(`API error ${res.status}`);
+  return res.status === 204 ? null : res.json();
+};
+
 const del = async (path, _retry = true) => {
   let res;
   try {
@@ -327,6 +357,8 @@ export const api = {
   createRazorpayOrder:   (data) => post('/api/razorpay/order/', data),
   verifyRazorpayPayment: (data) => post('/api/razorpay/verify/', data),
   getPost:               (id)   => get(`/api/posts/${id}/`, true),
+  updatePost:            (id, body) => patch(`/api/posts/${id}/`, body),
+
   // ── Notifications ──────────────────────────────────────────────────────
   getNotifications:         ()   => get('/api/notifications/', true),
   getUnreadCount:           ()   => get('/api/notifications/unread-count/', true),
