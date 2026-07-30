@@ -1,0 +1,216 @@
+.edit-post {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 20px 80px;
+  color: #f2f2f2;
+}
+
+.edit-post--center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  gap: 16px;
+  text-align: center;
+}
+
+.edit-post__spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-top-color: #7f77dd;
+  border-radius: 50%;
+  animation: edit-post-spin 0.8s linear infinite;
+}
+
+@keyframes edit-post-spin {
+  to { transform: rotate(360deg); }
+}
+
+.edit-post__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+
+.edit-post__title {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.edit-post__close {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.edit-post__close:hover {
+  color: #fff;
+}
+
+.edit-post__form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.edit-post__row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.edit-post__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.edit-post__field label {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  font-weight: 500;
+}
+
+.edit-post__field input[type="text"],
+.edit-post__field input[type="number"],
+.edit-post__field input[type="date"],
+.edit-post__field select,
+.edit-post__field textarea {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #f2f2f2;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.edit-post__field input:focus,
+.edit-post__field select:focus,
+.edit-post__field textarea:focus {
+  border-color: #7f77dd;
+}
+
+.edit-post__field textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.edit-post__field--checkbox {
+  justify-content: center;
+}
+
+.edit-post__field--checkbox label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #f2f2f2;
+  cursor: pointer;
+}
+
+.edit-post__field--checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: #7f77dd;
+}
+
+.edit-post__error {
+  color: #ff6b6b;
+  font-size: 14px;
+  margin: 0;
+}
+
+.edit-post__back-link {
+  color: #7f77dd;
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.edit-post__back-link:hover {
+  text-decoration: underline;
+}
+
+.edit-post__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.edit-post__actions-right {
+  display: flex;
+  gap: 10px;
+}
+
+.edit-post__btn {
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.edit-post__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.edit-post__btn--primary {
+  background: #7f77dd;
+  color: #fff;
+}
+
+.edit-post__btn--primary:hover:not(:disabled) {
+  background: #6d64d1;
+}
+
+.edit-post__btn--ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #f2f2f2;
+}
+
+.edit-post__btn--ghost:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.edit-post__btn--danger {
+  background: transparent;
+  border-color: rgba(255, 107, 107, 0.4);
+  color: #ff6b6b;
+}
+
+.edit-post__btn--danger:hover:not(:disabled) {
+  background: rgba(255, 107, 107, 0.12);
+}
+
+@media (max-width: 520px) {
+  .edit-post__row {
+    grid-template-columns: 1fr;
+  }
+
+  .edit-post__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .edit-post__actions-right {
+    justify-content: flex-end;
+  }
+}

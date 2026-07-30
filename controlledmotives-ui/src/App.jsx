@@ -26,6 +26,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import SplashScreen from './components/SplashScreen';
 import './index.css';
+import EditPost from './components/EditPost';
 import AuthCallback from "./components/AuthCallback";
 import WalletDashboard    from './pages/WalletDashboard';
 import CashOut            from './pages/CashOut';
@@ -171,6 +172,9 @@ export default function App() {
             } />
             <Route path="profile/edit" element={
               <RequireAuth><ProfileEdit /></RequireAuth>
+            } />
+             <Route path="/edit-post/:postId" element={
+              <RequireAuth><EditPost /></RequireAuth>
             } />
             <Route path="wallet" element={
               <RequireAuth><WalletDashboard /></RequireAuth>

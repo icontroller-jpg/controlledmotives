@@ -876,111 +876,125 @@
     letter-spacing: 0.1em;
     margin-top: 8px;
   }
+
+  .cc__owner-trigger {
+    width: 24px;
+    height: 24px;
+  }
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
-   Owner actions — Edit / Delete controls shown only to the artwork's
-   owner (compared against localStorage's stored username).
-   Append this block to the end of your existing CollectorCard.css.
-   ───────────────────────────────────────────────────────────────────────── */
+/* ── Owner menu — three-dot trigger + dropdown ──────────────────────────── */
 
-/* Card view — small icon buttons pinned to the top-right of the image */
-.cc__owner-actions {
+.cc__owner-menu {
   position: absolute;
   top: 12px;
   right: 12px;
-  display: flex;
-  gap: 6px;
-  z-index: 5;
+  z-index: 6;
 }
 
-.cc__owner-btn {
+.cc__owner-menu--modal {
+  top: 16px;
+  right: 56px; /* clears the close (×) button */
+}
+
+.cc__owner-trigger {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
-  width: 28px;
-  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  line-height: 1;
   cursor: pointer;
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.cc__owner-btn:hover {
+.cc__owner-trigger:hover {
   background: rgba(0, 0, 0, 0.75);
 }
 
-.cc__owner-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.cc__owner-btn--danger {
-  color: #ff6b6b;
-  border-color: rgba(255, 107, 107, 0.4);
-}
-
-.cc__owner-btn--danger:hover {
-  background: rgba(255, 107, 107, 0.15);
-}
-
-/* Modal view — text buttons next to the close button */
-.cc-modal__owner-actions {
+.cc__owner-dropdown {
   position: absolute;
-  top: 16px;
-  right: 56px; /* clears the close (×) button */
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 140px;
+  background: rgba(20, 18, 16, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px;
   display: flex;
-  gap: 8px;
-  z-index: 5;
+  flex-direction: column;
+  gap: 2px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: ccDropdownIn 0.15s ease;
+  z-index: 10;
 }
 
-.cc-modal__owner-btn {
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 6px;
-  padding: 6px 14px;
+@keyframes ccDropdownIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.cc__owner-item {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
+  font-family: 'DM Sans', sans-serif;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 5px;
   cursor: pointer;
-  backdrop-filter: blur(4px);
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.12s ease;
 }
 
-.cc-modal__owner-btn:hover {
-  background: rgba(0, 0, 0, 0.75);
+.cc__owner-item:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 
-.cc-modal__owner-btn:disabled {
+.cc__owner-item--danger {
+  color: #ff8080;
+}
+
+.cc__owner-item--danger:hover {
+  background: rgba(255, 107, 107, 0.12);
+}
+
+.cc__owner-item:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-.cc-modal__owner-btn--danger {
-  color: #ff6b6b;
-  border-color: rgba(255, 107, 107, 0.4);
-}
-
-.cc-modal__owner-btn--danger:hover {
-  background: rgba(255, 107, 107, 0.15);
-}
-
-/* Mobile — keep both button sets from crowding the close button / edges */
+/* Mobile — bigger tap targets, keep clear of modal close button */
 @media (max-width: 768px) {
-  .cc-modal__owner-actions {
-    right: 52px;
-    top: 12px;
+  .cc__owner-menu {
+    top: 10px;
+    right: 10px;
   }
 
-  .cc__owner-btn,
-  .cc-modal__owner-btn {
-    width: 26px;
-    height: 26px;
-    font-size: 12px;
+  .cc__owner-menu--modal {
+    top: 12px;
+    right: 52px;
+  }
+
+  .cc__owner-trigger {
+    width: 32px;
+    height: 32px;
+  }
+
+  .cc__owner-dropdown {
+    min-width: 150px;
+  }
+
+  .cc__owner-item {
+    padding: 12px 14px;
+    font-size: 14px;
   }
 }
 
@@ -1000,7 +1014,7 @@
   padding: 2px 6px;
   letter-spacing: 0.06em;
 }
-  
+
   .cc__chain-pill {
     top: 10px;
     right: 10px;
