@@ -878,6 +878,113 @@
   }
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+   Owner actions — Edit / Delete controls shown only to the artwork's
+   owner (compared against localStorage's stored username).
+   Append this block to the end of your existing CollectorCard.css.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* Card view — small icon buttons pinned to the top-right of the image */
+.cc__owner-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+
+.cc__owner-btn {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cc__owner-btn:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.cc__owner-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cc__owner-btn--danger {
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+.cc__owner-btn--danger:hover {
+  background: rgba(255, 107, 107, 0.15);
+}
+
+/* Modal view — text buttons next to the close button */
+.cc-modal__owner-actions {
+  position: absolute;
+  top: 16px;
+  right: 56px; /* clears the close (×) button */
+  display: flex;
+  gap: 8px;
+  z-index: 5;
+}
+
+.cc-modal__owner-btn {
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cc-modal__owner-btn:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.cc-modal__owner-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cc-modal__owner-btn--danger {
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.4);
+}
+
+.cc-modal__owner-btn--danger:hover {
+  background: rgba(255, 107, 107, 0.15);
+}
+
+/* Mobile — keep both button sets from crowding the close button / edges */
+@media (max-width: 768px) {
+  .cc-modal__owner-actions {
+    right: 52px;
+    top: 12px;
+  }
+
+  .cc__owner-btn,
+  .cc-modal__owner-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 12px;
+  }
+}
+
+
 /* ── Medium cards (200–280px wide, e.g. 2-col mobile or 3-col tablet) */
 @container cc (min-width: 200px) and (max-width: 280px) {
 
