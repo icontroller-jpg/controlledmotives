@@ -297,20 +297,7 @@ export default function Home() {
   const [error,    setError]    = useState(null);
 
   useEffect(() => {
-    // CHANGED — was api.getArtworks(), which hits GET /api/artworks/
-    // (ArtworkViewSet, backed by the separate Artwork model). CollectorCard
-    // and everything downstream of it (the modal, BuyArtwork, EditPost,
-    // /edit-post/:postId) are all built around Post fields (is_for_sale,
-    // edition_total, exhibition_title, mint_status, etc.), which don't
-    // exist on Artwork. That mismatch meant Home's "artwork.id" was
-    // actually an Artwork row's PK, not a Post PK — usually invisible
-    // (since edit/delete weren't reachable from Home before), but any
-    // link that assumed it was a Post id (e.g. GET /api/posts/<id>/)
-    // would 404 or hit an unrelated post that happened to share the ID.
-    // getPosts() hits GET /api/posts/ (PostViewSet), so artwork.id here
-    // is now a real Post PK, matching what Profile already uses via
-    // getUserPosts().
-    api.getPosts()
+    api.getArtworks()
       .then(data => {
         const items = Array.isArray(data) ? data : (data.results ?? []);
         setArtworks(items);
