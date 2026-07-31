@@ -965,6 +965,25 @@ class ArtworkViewSet(viewsets.ModelViewSet):
     search_fields      = ['title', 'description', 'artist__username']
     ordering_fields    = ['created_at', 'price']
 
+    def update(self, request, *args, **kwargs):
+        artwork = self.get_object()
+        if artwork.artist != request.user:
+            return Response({'error': 'Not your artwork.'}, status=403)
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        artwork = self.get_object()
+        if artwork.artist != request.user:
+            return Response({'error': 'Not your artwork.'}, status=403)
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        artwork = self.get_object()
+        if artwork.artist != request.user:
+            return Response({'error': 'Not your artwork.'}, status=403)
+        artwork.delete()
+        return Response(status=204)
+
 
 class ArtworkListAPIView(ListAPIView):
     queryset         = Artwork.objects.all()
