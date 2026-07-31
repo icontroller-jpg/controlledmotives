@@ -1059,7 +1059,15 @@ class Artwork(models.Model):
         blank=True,
         null=True
     )
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='artworks_bought',
+    )
 
+    razorpay_payment_id = models.CharField(max_length=64, blank=True, null=True)
     category = models.CharField(
         max_length=100,
         blank=True,
