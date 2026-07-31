@@ -289,8 +289,10 @@ export const api = {
 
   // ── Artworks ───────────────────────────────────────────────────────────
   getArtworks:   (params = '') => get(`/api/artworks/${params}`),
-  getArtwork:    (id)          => get(`/api/artworks/${id}/`),
-  uploadArtwork: (formData)    => uploadFile('/api/artworks/', formData),
+  getArtwork:     (id)          => get(`/api/artworks/${id}/`, true),   // ← added auth:true so notAuthorized logic in EditPost can resolve `artist`
+  uploadArtwork:  (formData)    => uploadFile('/api/artworks/', formData),
+  updateArtwork:  (id, body)    => patch(`/api/artworks/${id}/`, body),
+  deleteArtwork:  (id)          => del(`/api/artworks/${id}/`),
   toggleFlower:  (artworkId)   => post(`/api/artworks/${artworkId}/toggle_flower/`, {}),
 
   updateWalletAddress: async (walletAddress) => {

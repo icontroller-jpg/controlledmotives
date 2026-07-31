@@ -290,6 +290,7 @@ function OwnerMenu({ onEdit, onDelete, deleting, variant = 'card' }) {
 function Modal({
   artwork,
   allImages,
+  contentType,
   onClose,
   onDeleted,
 }) {
@@ -1245,7 +1246,7 @@ function Modal({
 
                       <BuyArtwork
                         post={artwork}
-                        contentType="artwork"
+                        contentType={contentType}
                         onSuccess={() =>
                           setPurchased(true)
                         }
@@ -1307,6 +1308,12 @@ export default function CollectorCard({
   index = 0,
   expandable = false,
   onDeleted,
+  // 'artwork' = curated platform catalogue (Home, Gallery). 'post' = a
+  // user's own upload (Profile). This is what tells BuyArtwork which
+  // Django model/id-field to check out against — CollectorCard can't
+  // infer it reliably from the object's shape alone, so callers must
+  // say which one they're rendering.
+  contentType = 'artwork',
 }) {
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -1628,6 +1635,7 @@ export default function CollectorCard({
             is_sold: isSold,
           }}
           allImages={allImages}
+          contentType={contentType}
           onClose={() =>
             setExpanded(false)
           }
@@ -2129,7 +2137,7 @@ export default function CollectorCard({
 
                         <BuyArtwork
                           post={artwork}
-                          contentType="artwork"
+                          contentType={contentType}
                           onSuccess={() =>
                             setPurchased(
                               true
