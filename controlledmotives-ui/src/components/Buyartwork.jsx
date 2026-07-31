@@ -19,6 +19,27 @@ function loadRazorpayScript() {
   return razorpayScriptPromise
 }
 
+// CHANGED — the root cause of "only working for post not artworks":
+// item_id was always `post.id`, regardless of contentType. Post and
+// Artwork have separate id sequences (post.artwork_id != post.id), so
+// contentType="artwork" was silently sending the Post's id to a lookup
+// that queries the Artwork table, which either 404s or — worse — could
+// coincidentally match a different, unrelated artwork with the same id.
+//
+// Since Post.artwork is the pointer set up in the Artwork/Edition
+// redesign, this now resolves the correct id itself instead of trusting
+// the caller to pass the right one:
+//   - contentType="post"    → use post.id (unchanged, this path worked)
+//   - contentType="artwork" → prefer post.artwork.id (nested artwork on
+//     a Post object) if present, else fall back to post.id (covers the
+//     case where the caller already passes an Artwork object directly)
+function resolveItemId(post, contentType) {
+  if (contentType === 'artwork') {
+    return post?.artwork?.id ?? post?.id;
+  }
+  return post?.id;
+}
+
 export default function BuyArtwork({ post, contentType = 'post', onSuccess }) {
   const [step, setStep]   = useState('idle') // idle | loading | checkout | verifying | done | error
   const [error, setError] = useState('')
@@ -26,6 +47,17 @@ export default function BuyArtwork({ post, contentType = 'post', onSuccess }) {
   const handleBuy = async () => {
     setStep('loading')
     setError('')
+
+    const itemId = resolveItemId(post, contentType);
+    if (!itemId) {
+      setStep('error');
+      setError(
+        contentType === 'artwork'
+          ? 'This post has no linked artwork to purchase.'
+          : 'Nothing to purchase — missing item id.'
+      );
+      return;
+    }
 
     const scriptLoaded = await loadRazorpayScript()
     if (!scriptLoaded) {
@@ -38,7 +70,7 @@ export default function BuyArtwork({ post, contentType = 'post', onSuccess }) {
     try {
       order = await api.createRazorpayOrder({
         content_type: contentType,
-        item_id: post.id,
+        item_id: itemId,
       })
     } catch (err) {
       setStep('error')

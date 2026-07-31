@@ -1,379 +1,1140 @@
-/* ── EditPost.css ────────────────────────────────────────────── */
-/* Matches the Controlled Motives editorial aesthetic used across
-   CollectorCard's modal: Cormorant Garamond display type, uppercase
-   letterspaced labels, hairline borders, muted CTA treatment. */
+/* ── CollectorCard.css ───────────────────────────────────────── */
 
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&display=swap');
 
-.edit-post {
-  max-width: 640px;
-  margin: 0 auto;
-  padding: calc(var(--nav-height, 72px) + 40px) 24px 100px;
-  color: var(--text-dark, #111);
-  font-family: var(--font-body, 'DM Sans', sans-serif);
+.cc {
+  display: block;
+  text-decoration: none;
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0e0d0b;
+  animation: ccIn 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  cursor: pointer;
 }
 
-.edit-post--center {
+@keyframes ccIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Image wrap ──────────────────────────────────────────────── */
+.cc__img-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+
+.cc__skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, #1a1612, #221d18, #1a1612);
+  background-size: 200% 200%;
+  animation: ccShimmer 2s ease infinite;
+}
+
+@keyframes ccShimmer {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.cc__placeholder {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, #141210, #1e1a16);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 60vh;
-  gap: 16px;
-  text-align: center;
-  padding-top: var(--nav-height, 72px);
 }
 
-.edit-post__spinner {
-  width: 26px;
-  height: 26px;
-  border: 1.5px solid var(--light-grey, rgba(0, 0, 0, 0.1));
-  border-top-color: var(--text-dark, #111);
-  border-radius: 50%;
-  animation: edit-post-spin 0.8s linear infinite;
+.cc__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.6s ease,
+              transform 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              filter 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
-@keyframes edit-post-spin {
-  to { transform: rotate(360deg); }
+.cc__img--loaded { opacity: 1; }
+
+.cc:hover .cc__img {
+  transform: scale(1.04);
+  filter: brightness(0.38);
 }
 
-/* ── Header ──────────────────────────────────────────────────── */
+/* ── Acquire section ── */
+.cc-modal__acquire {
+  margin-top: auto;
+  padding-top: 20px;
+}
 
-.edit-post__header {
+/* Override BuyArtwork styles inside modal to match modal aesthetic */
+.cc-modal__acquire .buy-artwork {
+  padding: 0;
+  border-top: none;
+}
+
+.cc-modal__acquire .buy-btn {
+  background: var(--text-dark, #111);
+  color: #fff;
+  border-radius: 2px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 14px 24px;
+}
+
+.cc-modal__acquire .buy-btn:hover {
+  background: #333;
+  transform: none;
+  opacity: 1;
+}
+
+/* ── Always-on vignette ──────────────────────────────────────── */
+.cc__vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(6, 5, 4, 0.92) 0%,
+    rgba(6, 5, 4, 0.32) 36%,
+    rgba(6, 5, 4, 0.0)  60%,
+    rgba(6, 5, 4, 0.18) 100%
+  );
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* ── Edition chip — top left ─────────────────────────────────── */
+.cc__edition-chip {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  padding: 5px 10px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: opacity 0.4s ease;
+}
+
+.cc:hover .cc__edition-chip { opacity: 0; }
+
+/* ── Resting metadata — bottom ───────────────────────────────── */
+.cc__resting {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 0 22px 22px;
+  transition: opacity 0.5s ease,
+              transform 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.cc:hover .cc__resting {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.cc__eyebrow {
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 8px;
+}
+
+.cc__title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 24px;
+  font-weight: 300;
+  color: #fff;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin-bottom: 6px;
+}
+
+.cc__artist {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+/* ── Hover reveal ────────────────────────────────────────────── */
+.cc__reveal {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 28px 22px 22px;
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 24px;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  pointer-events: none;
 }
 
-.edit-post__eyebrow {
+.cc:hover .cc__reveal {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.cc__curator-label {
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.3);
+  margin-bottom: 10px;
+}
+
+.cc__curator-note {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 15px;
+  font-weight: 400;
+  font-style: italic;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+
+.cc__story {
+  font-size: 11px;
+  font-weight: 300;
+  color: rgba(255, 255, 255, 0.45);
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cc__divider {
+  height: 0.5px;
+  background: rgba(255, 255, 255, 0.1);
+  margin: 16px 0 14px;
+}
+
+.cc__meta-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.cc__meta-label {
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.28);
+  margin-bottom: 4px;
+}
+
+.cc__avail {
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+.cc__avail--available { color: rgba(255, 255, 255, 0.72); }
+.cc__avail--scarce    { color: #C4739A; }
+.cc__avail--sold      { color: rgba(255,255,255,0.28); text-decoration: line-through; }
+.cc__avail--inquiry   { color: rgba(255, 255, 255, 0.55); }
+
+.cc__price-wrap { text-align: right; }
+
+.cc__price {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 22px;
+  font-weight: 300;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.cc__price--sold { color: rgba(255, 255, 255, 0.28); }
+
+.cc__price-sub {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.28);
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+
+/* ── CTA button ──────────────────────────────────────────────── */
+.cc__cta {
+  margin-top: 14px;
+  width: 100%;
+  padding: 11px;
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.7);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.2s ease,
+              border-color 0.2s ease,
+              color 0.2s ease;
+}
+
+.cc__cta:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+
+.cc__cta--disabled {
+  opacity: 0.3;
+  pointer-events: none;
+  cursor: default;
+}
+/* ══════════════════════════════════════════════
+   MODAL
+══════════════════════════════════════════════ */
+
+.cc-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: backdropIn 0.25s ease;
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.cc-modal {
+  background: var(--white);
+  width: 100%;
+  max-width: 900px;
+  height: 80vh;
+  display: flex;
+  border-radius: 2px;
+  overflow: hidden;
+  position: relative;
+  margin: auto;
+  animation: modalIn 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ── Close button ── */
+.cc-modal__close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--light-grey);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.cc-modal__close:hover {
+  background: var(--white);
+  transform: scale(1.05);
+}
+
+/* ── Topbar ──────────────────────────────────────────────────── */
+/* Desktop: purely a positioning no-op — close/owner-menu keep floating
+   over the image exactly as before. Restyled for mobile below, where it
+   becomes a real header bar above the photo instead of floating on it. */
+.cc-modal__topbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.cc-modal__topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.cc-modal__handle {
+  display: none;
+}
+
+/* ── Left panel ── */
+.cc-modal__left {
+  flex: 0 0 55%;
+  display: flex;
+  flex-direction: column;
+  background: #0a0a0a;
+  overflow: hidden;
+}
+
+.cc-modal__img-wrap {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cc-modal__img-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #1a1612 25%, #221d18 50%, #1a1612 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+
+.cc-modal__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  display: block;
+}
+
+.cc-modal__img--loaded {
+  opacity: 1;
+}
+
+/* ── Modal arrows ── */
+.cc-modal__arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 255, 255, 0.92);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--text-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+
+
+/* exhibition badge — replaces edition chip */
+.cc__exhibition-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 3px 8px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 0.5px solid rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.85);
+  text-transform: uppercase;
+}
+
+/* date range line in resting state */
+.cc__date-range {
+  font-size: 0.7rem;
+  opacity: 0.55;
+  margin-top: 2px;
+  letter-spacing: 0.02em;
+}
+
+/* ticket CTA */
+.cc__cta--ticket {
+  background: rgba(255, 255, 255, 0.1);
+  border: 0.5px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+.cc__cta--ticket:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* modal eyebrow row for exhibitions */
+.cc-modal__eyebrow-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.cc-modal__eyebrow--exhibition {
+  background: rgba(120, 100, 220, 0.15);
+  color: #a99ef5;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.cc-modal__eyebrow--venue {
+  opacity: 0.5;
+  font-size: 11px;
+  padding: 2px 0;
+}
+
+/* modal date range */
+.cc-modal__date-range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.6;
+  margin-bottom: 14px;
+}
+
+/* modal subtitle (work title under exhibition title) */
+.cc-modal__subtitle {
+  font-size: 13px;
+  opacity: 0.55;
+  margin-top: -6px;
+  margin-bottom: 8px;
+}
+
+
+.cc-modal__arrow:hover {
+  background: white;
+  transform: translateY(-50%) scale(1.05);
+}
+
+.cc-modal__arrow--left  { left: 14px; }
+.cc-modal__arrow--right { right: 14px; }
+
+.cc-modal__counter {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* ── Thumbnails ── */
+.cc-modal__thumbs {
+  display: flex;
+  gap: 6px;
+  padding: 10px;
+  background: #111;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.cc-modal__thumb {
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  background: #222;
+  transition: border-color 0.2s ease, opacity 0.2s ease;
+  opacity: 0.5;
+}
+
+.cc-modal__thumb.is-active {
+  border-color: #fff;
+  opacity: 1;
+}
+
+.cc-modal__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ── Right panel ── */
+.cc-modal__right {
+  flex: 0 0 45%;
+  overflow-y: auto;
+  border-left: 1px solid var(--light-grey);
+  display: flex;
+  flex-direction: column;
+}
+
+.cc-modal__right-inner {
+  padding: 40px 36px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.cc-modal__eyebrow {
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--accent-warm, #a0845c);
-  margin: 0 0 8px;
+  margin-bottom: 10px;
 }
 
-.edit-post__title {
-  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
-  font-size: clamp(28px, 4vw, 38px);
+.cc-modal__title {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 32px);
   font-weight: 300;
+  color: var(--text-dark);
   letter-spacing: -0.01em;
-  line-height: 1.15;
-  color: var(--text-dark, #111);
-  margin: 0;
+  line-height: 1.2;
+  margin-bottom: 8px;
 }
 
-.edit-post__close {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: transparent;
-  border: 1px solid var(--light-grey, rgba(0, 0, 0, 0.14));
-  color: var(--text-muted, #777);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.cc-modal__artist {
+  font-size: 13px;
+  color: var(--text-muted);
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  transition: color 0.2s ease;
+  margin-bottom: 0;
 }
 
-.edit-post__close:hover {
-  background: var(--text-dark, #111);
-  border-color: var(--text-dark, #111);
-  color: var(--white, #fff);
+.cc-modal__artist:hover {
+  color: var(--text-dark);
 }
 
-.edit-post__divider {
+.cc-modal__divider {
   height: 1px;
-  background: var(--light-grey, rgba(0, 0, 0, 0.1));
+  background: var(--light-grey);
+  margin: 24px 0;
+}
+
+.cc-modal__curator {
+  margin-bottom: 20px;
+}
+
+.cc-modal__curator-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.cc-modal__curator-text {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-body);
+  line-height: 1.7;
+}
+
+.cc-modal__description {
+  font-size: 13px;
+  font-weight: 300;
+  color: var(--text-body);
+  line-height: 1.8;
+  margin-bottom: 24px;
+}
+
+/* ── Meta grid ── */
+.cc-modal__meta-grid {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--light-grey);
   margin-bottom: 28px;
 }
 
-/* ── Form layout ─────────────────────────────────────────────── */
-
-.edit-post__form {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-.edit-post__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-
-.edit-post__section-label {
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--text-muted, #888);
-  margin: 6px 0 -6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--light-grey, rgba(0, 0, 0, 0.08));
-}
-
-.edit-post__field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.edit-post__field label {
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-muted, #888);
-}
-
-.edit-post__field input[type="text"],
-.edit-post__field input[type="number"],
-.edit-post__field input[type="date"],
-.edit-post__field select,
-.edit-post__field textarea {
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--light-grey, rgba(0, 0, 0, 0.16));
-  border-radius: 0;
-  padding: 9px 2px;
-  color: var(--text-dark, #111);
-  font-size: 14px;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.2s ease;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-.edit-post__field select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23999' stroke-width='1.5'%3E%3Cpath d='M5 7.5L10 12.5L15 7.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 2px center;
-  background-size: 14px;
-  padding-right: 20px;
-  cursor: pointer;
-}
-
-.edit-post__field input:focus,
-.edit-post__field select:focus,
-.edit-post__field textarea:focus {
-  border-color: var(--text-dark, #111);
-}
-
-.edit-post__field input::placeholder,
-.edit-post__field textarea::placeholder {
-  color: var(--text-muted, #aaa);
-}
-
-.edit-post__field textarea {
-  resize: vertical;
-  min-height: 84px;
-  line-height: 1.7;
-  font-weight: 300;
-}
-
-/* ── Price input ─────────────────────────────────────────────── */
-
-.edit-post__price-input {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  border-bottom: 1px solid var(--light-grey, rgba(0, 0, 0, 0.16));
-  transition: border-color 0.2s ease;
-}
-
-.edit-post__price-input:focus-within {
-  border-color: var(--text-dark, #111);
-}
-
-.edit-post__price-symbol {
-  font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif);
-  font-size: 16px;
-  color: var(--text-muted, #999);
-}
-
-.edit-post__price-input input {
-  border-bottom: none !important;
-  padding-left: 0 !important;
-  flex: 1;
-}
-
-/* ── Checkbox ────────────────────────────────────────────────── */
-
-.edit-post__field--checkbox {
-  justify-content: flex-end;
-  padding-bottom: 9px;
-}
-
-.edit-post__checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: none;
-  color: var(--text-dark, #111);
-  cursor: pointer;
-}
-
-.edit-post__checkbox-label input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  opacity: 0;
-}
-
-.edit-post__checkbox-box {
-  width: 17px;
-  height: 17px;
-  border: 1px solid var(--light-grey, rgba(0, 0, 0, 0.3));
-  border-radius: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: transparent;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-  flex-shrink: 0;
-}
-
-.edit-post__checkbox-label input:checked + .edit-post__checkbox-box {
-  background: var(--text-dark, #111);
-  border-color: var(--text-dark, #111);
-  color: var(--white, #fff);
-}
-
-.edit-post__checkbox-label input:focus-visible + .edit-post__checkbox-box {
-  outline: 1px solid var(--accent-warm, #a0845c);
-  outline-offset: 2px;
-}
-
-/* ── Error / back link ───────────────────────────────────────── */
-
-.edit-post__error {
-  font-size: 12px;
-  color: #b3453f;
-  margin: 0;
-}
-
-.edit-post__back-link {
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--text-muted, #777);
-  text-decoration: none;
-  border-bottom: 1px solid var(--light-grey, rgba(0, 0, 0, 0.3));
-  padding-bottom: 2px;
-  transition: color 0.2s ease, border-color 0.2s ease;
-}
-
-.edit-post__back-link:hover {
-  color: var(--text-dark, #111);
-  border-color: var(--text-dark, #111);
-}
-
-/* ── Actions ─────────────────────────────────────────────────── */
-
-.edit-post__actions {
+.cc-modal__meta-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
-  padding-top: 22px;
-  border-top: 1px solid var(--light-grey, rgba(0, 0, 0, 0.1));
+  padding: 12px 0;
+  border-bottom: 1px solid var(--light-grey);
 }
 
-.edit-post__actions-right {
-  display: flex;
-  gap: 10px;
+.cc-modal__meta-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
-.edit-post__btn {
+.cc-modal__meta-value {
+  font-size: 13px;
+  color: var(--text-dark);
+}
+
+.cc-modal__avail {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+
+.cc-modal__avail--available { color: #2d7a4f; }
+.cc-modal__avail--sold      { color: var(--text-muted); text-decoration: line-through; }
+.cc-modal__avail--scarce    { color: #c8722a; }
+.cc-modal__avail--inquiry   { color: var(--text-dark); }
+
+.cc-modal__price {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text-dark);
+  letter-spacing: -0.01em;
+}
+
+.cc-modal__price--sold {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* ── CTA ── */
+.cc-modal__cta {
+  width: 100%;
+  padding: 14px 24px;
+  background: var(--text-dark);
+  color: var(--white);
+  border: none;
   border-radius: 2px;
-  padding: 11px 20px;
-  font-family: var(--font-body, 'DM Sans', sans-serif);
-  font-size: 10px;
+  font-family: var(--font-body);
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+  transition: background 0.2s ease;
+  margin-top: auto;
 }
 
-.edit-post__btn:disabled {
-  opacity: 0.4;
+.cc-modal__cta:hover { background: #333; }
+
+.cc-modal__cta--disabled {
+  background: var(--light-grey);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.cc-modal__cta--disabled:hover { background: var(--light-grey); }
+
+/* ══════════════════════════════════════════════
+   MODAL MOBILE
+══════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  .cc-modal__backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .cc-modal {
+    flex-direction: column;
+    height: 95vh;
+    border-radius: 12px 12px 0 0;
+    animation: modalInMobile 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+
+  @keyframes modalInMobile {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+  }
+
+  .cc-modal__left {
+    flex: 0 0 auto;
+    height: 52vw;
+    max-height: 280px;
+  }
+
+  .cc-modal__right {
+    flex: 1;
+    border-left: none;
+    border-top: 1px solid var(--light-grey);
+  }
+
+  .cc-modal__right-inner {
+    padding: 24px 20px 32px;
+  }
+
+  /* ── Topbar becomes a real header bar above the photo ── */
+
+  .cc-modal__topbar {
+    position: relative;
+    inset: auto;
+    z-index: 5;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 44px;
+    padding: 0 14px;
+    background: var(--white);
+    border-bottom: 1px solid var(--light-grey);
+    border-radius: 12px 12px 0 0;
+    pointer-events: auto;
+  }
+
+  .cc-modal__handle {
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--light-grey, rgba(0, 0, 0, 0.18));
+  }
+
+  .cc-modal__topbar-actions {
+    position: relative;
+    gap: 6px;
+  }
+
+  .cc-modal__close {
+    position: static;
+    background: transparent;
+    border-color: transparent;
+    width: 32px;
+    height: 32px;
+  }
+
+  .cc-modal__close:hover {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  .cc__owner-menu--modal {
+    position: static;
+  }
+
+  .cc__owner-menu--modal .cc__owner-trigger {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-dark, #111);
+  }
+
+  .cc__owner-menu--modal .cc__owner-trigger:hover {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  .cc__owner-menu--modal .cc__owner-dropdown {
+    top: calc(100% + 4px);
+  }
+}
+
+/* Enable container queries on the card itself */
+.cc {
+  container-type: inline-size;
+  container-name: cc;
+}
+
+/* ── Small cards (< 200px wide, e.g. 3-col mobile grid) ──────── */
+@container cc (max-width: 200px) {
+
+  /* Hide the edition chip — too cluttered */
+  .cc__edition-chip {
+    display: none;
+  }
+
+  /* Tighten resting metadata */
+  .cc__resting {
+    padding: 0 10px 10px;
+  }
+  .cc__eyebrow {
+    display: none;                /* no room for eyebrow at this size */
+  }
+  .cc__title {
+    font-size: 14px;
+    margin-bottom: 3px;
+    /* clamp to 2 lines max */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .cc__artist {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+
+  /* Reveal overlay — scale down text */
+  .cc__reveal {
+    padding: 14px 10px 10px;
+  }
+  .cc__curator-label { font-size: 7px; }
+  .cc__curator-note  { font-size: 12px; margin-bottom: 8px; }
+  .cc__story         { font-size: 9px; -webkit-line-clamp: 2; }
+  .cc__divider       { margin: 8px 0 8px; }
+  .cc__meta-label    { font-size: 7px; }
+  .cc__avail         { font-size: 10px; }
+  .cc__price         { font-size: 16px; }
+  .cc__price-sub     { font-size: 7px; }
+  .cc__cta {
+    font-size: 8px;
+    padding: 8px;
+    letter-spacing: 0.1em;
+    margin-top: 8px;
+  }
+
+  .cc__owner-trigger {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ── Owner menu — three-dot trigger + dropdown ──────────────────────────── */
+
+.cc__owner-menu {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+}
+
+.cc__owner-menu--modal {
+  top: 16px;
+  right: 56px; /* clears the close (×) button */
+}
+
+.cc__owner-trigger {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cc__owner-trigger:hover {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.cc__owner-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 140px;
+  background: rgba(20, 18, 16, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: ccDropdownIn 0.15s ease;
+  z-index: 10;
+}
+
+@keyframes ccDropdownIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.cc__owner-item {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-family: 'DM Sans', sans-serif;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.cc__owner-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cc__owner-item--danger {
+  color: #ff8080;
+}
+
+.cc__owner-item--danger:hover {
+  background: rgba(255, 107, 107, 0.12);
+}
+
+.cc__owner-item:disabled {
+  opacity: 0.5;
   cursor: default;
 }
 
-.edit-post__btn--primary {
-  background: var(--text-dark, #111);
-  border-color: var(--text-dark, #111);
-  color: var(--white, #fff);
-}
-
-.edit-post__btn--primary:hover:not(:disabled) {
-  background: #333;
-  border-color: #333;
-}
-
-.edit-post__btn--ghost {
-  background: transparent;
-  border-color: var(--light-grey, rgba(0, 0, 0, 0.2));
-  color: var(--text-dark, #111);
-}
-
-.edit-post__btn--ghost:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.edit-post__btn--danger {
-  background: transparent;
-  border-color: rgba(179, 69, 63, 0.35);
-  color: #b3453f;
-}
-
-.edit-post__btn--danger:hover:not(:disabled) {
-  background: rgba(179, 69, 63, 0.08);
-}
-
-/* ── Mobile ──────────────────────────────────────────────────── */
-
-@media (max-width: 520px) {
-  .edit-post {
-    padding: calc(var(--nav-height, 64px) + 24px) 18px 100px;
+/* Mobile — bigger tap targets for the card's owner menu. (The modal
+   variant's mobile layout is handled separately, inside the topbar's
+   own @media block above, where it's laid out in-flow rather than
+   floated with top/right offsets.) */
+@media (max-width: 768px) {
+  .cc__owner-menu {
+    top: 10px;
+    right: 10px;
   }
 
-  .edit-post__row {
-    grid-template-columns: 1fr;
+  .cc__owner-trigger {
+    width: 32px;
+    height: 32px;
   }
 
-  .edit-post__field--checkbox {
-    justify-content: flex-start;
-    padding-bottom: 0;
+  .cc__owner-dropdown {
+    min-width: 150px;
   }
 
-  .edit-post__actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 12px;
+  .cc__owner-item {
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+}
+
+
+/* ── Medium cards (200–280px wide, e.g. 2-col mobile or 3-col tablet) */
+@container cc (min-width: 200px) and (max-width: 280px) {
+
+  .cc__edition-chip {
+    top: 10px;
+    left: 10px;
+    font-size: 8px;
+    padding: 4px 8px;
   }
 
-  .edit-post__actions-right {
-    justify-content: space-between;
+  .cc__exhibition-badge {
+  font-size: 9px;
+  padding: 2px 6px;
+  letter-spacing: 0.06em;
+}
+
+  .cc__resting {
+    padding: 0 14px 14px;
+  }
+  .cc__eyebrow { font-size: 8px; margin-bottom: 5px; }
+  .cc__title   { font-size: 18px; }
+  .cc__artist  { font-size: 10px; }
+
+  .cc__reveal {
+    padding: 18px 14px 14px;
+  }
+  .cc__curator-note { font-size: 13px; }
+  .cc__story        { font-size: 10px; }
+  .cc__price        { font-size: 18px; }
+  .cc__cta {
+    font-size: 9px;
+    padding: 10px;
+    margin-top: 10px;
+  }
+}
+
+/* ── Viewport-level safety net for very small screens ────────── */
+@media (max-width: 360px) {
+  .cc__title  { font-size: 13px; }
+  .cc__artist { font-size: 8px;  }
+  .cc__edition-chip { display: none; }
+}
+
+/* ── Modal mobile tweaks ──────────────────────────────────────── */
+@media (max-width: 480px) {
+  .cc-modal {
+    max-width: 100%;
+    height: 100vh;
+    border-radius: 0;
   }
 
-  .edit-post__actions-right .edit-post__btn {
-    flex: 1;
+  .cc-modal__left {
+    height: 55vw;
+    max-height: 260px;
   }
 
-  .edit-post__btn--danger {
-    width: 100%;
+  .cc-modal__right-inner {
+    padding: 20px 16px 28px;
+  }
+
+  .cc__exhibition-badge {
+  font-size: 9px;
+  padding: 2px 6px;
+  letter-spacing: 0.06em;
+}
+  .cc-modal__title {
+    font-size: 20px;
+  }
+
+  .cc-modal__meta-grid {
+    margin-bottom: 16px;
+  }
+
+  .cc-modal__meta-item {
+    padding: 10px 0;
+  }
+
+  .cc-modal__meta-label {
+    font-size: 10px;
+  }
+
+  .cc-modal__meta-value,
+  .cc-modal__price,
+  .cc-modal__avail {
+    font-size: 12px;
+  }
+
+  .cc-modal__description,
+  .cc-modal__curator-text {
+    font-size: 12px;
+  }
+
+  .cc-modal__cta {
+    font-size: 11px;
+    padding: 13px 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .cc__reveal-bottom,
+  .cc-modal__acquire {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    position: relative;
+    z-index: 20;
   }
 }
