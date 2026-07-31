@@ -598,7 +598,7 @@ function Modal({
                 deleting={deleting}
                 onEdit={() => {
                   onClose();
-                  navigate(`/edit-post/${artwork.id}`);
+                  navigate(`/edit-post/${artwork.id}?type=${contentType}`);
                 }}
                 onDelete={handleDelete}
               />
@@ -1723,7 +1723,7 @@ export default function CollectorCard({
             <OwnerMenu
               variant="card"
               deleting={deletingCard}
-              onEdit={() => navigate(`/edit-post/${artwork.id}`)}
+              onEdit={() => navigate(`/edit-post/${artwork.id}?type=${contentType}`)}
               onDelete={handleDelete}
             />
           )}

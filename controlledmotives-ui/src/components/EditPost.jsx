@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 
 import { api } from '../api';
 
@@ -51,6 +51,16 @@ export default function EditPost() {
   const { postId } = useParams();
   const navigate = useNavigate();
 
+  // 'artwork' = curated platform catalogue (Home, Gallery); 'post' = a
+  // user's own upload (Profile). CollectorCard's OwnerMenu now appends
+  // this on the URL (?type=artwork|post) since Post and Artwork are
+  // separate Django models/id-spaces — without it there's no way to
+  // know which endpoint postId actually belongs to. Defaults to 'post'
+  // for any older link that doesn't carry the param.
+  const [searchParams] = useSearchParams();
+  const contentType = searchParams.get('type') === 'artwork' ? 'artwork' : 'post';
+  const isArtwork = contentType === 'artwork';
+
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -67,7 +77,9 @@ export default function EditPost() {
       setLoading(true);
       setError('');
       try {
-        const data = await api.getPost(postId);
+        const data = isArtwork
+          ? await api.getArtwork(postId)
+          : await api.getPost(postId);
         if (cancelled) return;
 
         const owner = resolveArtistUsername(data.artist);
@@ -88,7 +100,9 @@ export default function EditPost() {
           // Artist / artwork fields
           art_type:          data.art_type || '',
 
-          // Exhibition / gallery fields
+          // Exhibition / gallery fields — Post-only; Artwork has no
+          // exhibition_title, so isExhibition below naturally stays
+          // false whenever contentType is 'artwork'.
           exhibition_title:  data.exhibition_title || '',
           exhibition_type:   data.exhibition_type || '',
           curator:           data.curator || '',
@@ -101,14 +115,19 @@ export default function EditPost() {
           artist_count:      data.artist_count ?? '',
         });
       } catch (err) {
-        if (!cancelled) setError(err.message || 'Could not load this post.');
+        if (!cancelled) {
+          setError(
+            err.message ||
+            `Could not load this ${isArtwork ? 'artwork' : 'post'}.`
+          );
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     })();
 
     return () => { cancelled = true; };
-  }, [postId]);
+  }, [postId, isArtwork]);
 
   const isExhibition = !!post?.exhibition_title;
 
@@ -160,7 +179,11 @@ export default function EditPost() {
     }
 
     try {
-      await api.updatePost(postId, payload);
+      if (isArtwork) {
+        await api.updateArtwork(postId, payload);
+      } else {
+        await api.updatePost(postId, payload);
+      }
       navigate(-1);
     } catch (err) {
       setError(err.message || 'Could not save changes.');
@@ -170,14 +193,19 @@ export default function EditPost() {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this post? This cannot be undone.')) return;
+    const label = isArtwork ? 'artwork' : 'post';
+    if (!window.confirm(`Delete this ${label}? This cannot be undone.`)) return;
     setDeleting(true);
     setError('');
     try {
-      await api.deletePost(postId);
+      if (isArtwork) {
+        await api.deleteArtwork(postId);
+      } else {
+        await api.deletePost(postId);
+      }
       navigate(-1);
     } catch (err) {
-      setError(err.message || 'Could not delete this post.');
+      setError(err.message || `Could not delete this ${label}.`);
       setDeleting(false);
     }
   };
@@ -202,7 +230,9 @@ export default function EditPost() {
   if (notAuthorized) {
     return (
       <div className="edit-post edit-post--center">
-        <p className="edit-post__error">You don't have permission to edit this post.</p>
+        <p className="edit-post__error">
+          You don't have permission to edit this {isArtwork ? 'artwork' : 'post'}.
+        </p>
         <Link className="edit-post__back-link" to="/">Return home</Link>
       </div>
     );
@@ -217,7 +247,7 @@ export default function EditPost() {
             {isExhibition ? 'Exhibition' : 'Artwork'}
           </p>
           <h1 className="edit-post__title">
-            Edit {isExhibition ? 'exhibition' : 'post'}
+            Edit {isExhibition ? 'exhibition' : (isArtwork ? 'artwork' : 'post')}
           </h1>
         </div>
 
