@@ -348,6 +348,7 @@ export default function Profile() {
                   key={post.id}
                   index={i}
                   expandable={true}
+                  contentType="post"
                   artwork={{
                     ...post,
                     artist:      post.user?.username || post.artist,

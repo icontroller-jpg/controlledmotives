@@ -411,6 +411,7 @@ export default function ViewProfile() {
                     key={post.id}
                     index={i}
                     expandable={true}
+                    contentType="post"
                     artwork={{
                       ...post,
                       artist:      post.user?.username || post.artist,
@@ -569,6 +570,7 @@ export default function ViewProfile() {
                   key={post.id}
                   index={i}
                   expandable={true}
+                  contentType="post"
                   artwork={{
                     ...post,
                     artist:      post.user?.username || post.artist,
