@@ -25,6 +25,13 @@ const CardIcon = () => (
     <rect x="1" y="4" width="22" height="16" rx="2" /><line x1="1" y1="10" x2="23" y2="10" />
   </svg>
 );
+const BankIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="3" y1="21" x2="21" y2="21" /><line x1="3" y1="10" x2="21" y2="10" />
+    <polyline points="5 6 12 3 19 6" /><line x1="4" y1="10" x2="4" y2="21" /><line x1="20" y1="10" x2="20" y2="21" />
+    <line x1="8" y1="14" x2="8" y2="17" /><line x1="12" y1="14" x2="12" y2="17" /><line x1="16" y1="14" x2="16" y2="17" />
+  </svg>
+);
 const PlusIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
@@ -133,6 +140,181 @@ function CardPill({ card, selected, onClick, onDelete, deleting }) {
   );
 }
 
+/* ─── Bank / UPI pill + add-form ─────────────────────────────────────────── */
+function BankAccountPill({ account, selected, onClick, onDelete, deleting }) {
+  const isUpi = account.account_type === 'upi';
+  const label = isUpi ? account.vpa : `•••• ${account.account_number_last4}`;
+  const sub   = isUpi ? 'UPI' : `IFSC ${account.ifsc}`;
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 12,
+        padding: '14px 16px',
+        border: `1px solid ${selected ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
+        borderRadius: 10,
+        background: selected ? '#fafafa' : '#fff',
+        cursor: 'pointer',
+        transition: 'all 0.15s',
+        position: 'relative',
+      }}
+    >
+      <div style={{
+        width: 36, height: 36, borderRadius: 8, background: '#f0f0f0',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: 'var(--text-muted, #8e8e8e)', flexShrink: 0,
+      }}>
+        <BankIcon />
+      </div>
+
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--text-dark, #111)' }}>
+          {label}
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)' }}>
+          {sub}
+        </div>
+      </div>
+
+      <div style={{
+        width: 20, height: 20, borderRadius: '50%', flexShrink: 0,
+        border: `2px solid ${selected ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
+        background: selected ? '#111' : 'transparent',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: '#fff',
+      }}>
+        {selected && <CheckIcon />}
+      </div>
+
+      <button
+        onClick={e => { e.stopPropagation(); onDelete(account.id); }}
+        disabled={deleting === account.id}
+        style={{
+          position: 'absolute', top: 8, right: 8,
+          background: 'none', border: 'none', cursor: 'pointer',
+          color: 'var(--text-muted, #8e8e8e)', padding: 4, borderRadius: 4,
+          opacity: deleting === account.id ? 0.4 : 1,
+          transition: 'color 0.15s',
+        }}
+        title="Remove account"
+      >
+        <TrashIcon />
+      </button>
+    </div>
+  );
+}
+
+function AddBankAccountForm({ onSuccess, onCancel }) {
+  const [subType, setSubType] = useState('bank'); // 'bank' | 'upi'
+  const [holder,  setHolder]  = useState('');
+  const [acctNum, setAcctNum] = useState('');
+  const [ifsc,    setIfsc]    = useState('');
+  const [vpa,     setVpa]     = useState('');
+  const [saving,  setSaving]  = useState(false);
+  const [error,   setError]   = useState('');
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const body = subType === 'bank'
+        ? { account_type: 'bank', account_holder_name: holder, account_number: acctNum, ifsc }
+        : { account_type: 'upi', vpa };
+      const account = await api.addPayoutBankAccount(body);
+      onSuccess(account);
+    } catch (e) {
+      setError(e?.message || 'Failed to save account. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {[
+          { key: 'bank', label: 'Bank account' },
+          { key: 'upi',  label: 'UPI' },
+        ].map(opt => (
+          <button
+            key={opt.key}
+            type="button"
+            onClick={() => setSubType(opt.key)}
+            className="wl-action-btn"
+            style={{
+              flex: 1, justifyContent: 'center',
+              background: subType === opt.key ? '#111' : '#fff',
+              color: subType === opt.key ? '#fff' : 'var(--text-dark, #111)',
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
+      {subType === 'bank' ? (
+        <>
+          <input
+            className="wl-input"
+            placeholder="Account holder name"
+            value={holder}
+            onChange={e => setHolder(e.target.value)}
+            autoComplete="off"
+          />
+          <input
+            className="wl-input"
+            placeholder="Account number"
+            value={acctNum}
+            onChange={e => setAcctNum(e.target.value)}
+            autoComplete="off"
+          />
+          <input
+            className="wl-input"
+            placeholder="IFSC code"
+            value={ifsc}
+            onChange={e => setIfsc(e.target.value.toUpperCase())}
+            autoComplete="off"
+          />
+        </>
+      ) : (
+        <input
+          className="wl-input"
+          placeholder="UPI ID (e.g. name@okhdfcbank)"
+          value={vpa}
+          onChange={e => setVpa(e.target.value)}
+          autoComplete="off"
+        />
+      )}
+
+      {error && <div className="wl-error">{error}</div>}
+
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button
+          className="wl-submit-btn"
+          style={{ flex: 1, padding: '11px 0' }}
+          onClick={handleSave}
+          disabled={saving}
+        >
+          {saving
+            ? <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,.4)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'wl-spin .6s linear infinite' }} />
+                Saving…
+              </span>
+            : 'Save account'
+          }
+        </button>
+        <button className="wl-action-btn wl-action-btn--ghost" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+
+      <p style={{ fontSize: 11, color: 'var(--text-muted, #8e8e8e)', margin: 0, lineHeight: 1.5 }}>
+        Bank and UPI details are sent directly to RazorpayX to create a payout destination. We only store your account's last 4 digits.
+      </p>
+    </div>
+  );
+}
+
 /* ─── Stripe card collector ──────────────────────────────────────────────── */
 const CARD_ELEMENT_OPTS = {
   style: {
@@ -212,7 +394,7 @@ function AddCardForm({ onSuccess, onCancel }) {
 }
 
 /* ─── Step bar ───────────────────────────────────────────────────────────── */
-const STEPS = ['Amount', 'Card', 'Speed', 'Confirm'];
+const STEPS = ['Amount', 'Destination', 'Speed', 'Confirm'];
 
 function StepBar({ current }) {
   return (
@@ -285,13 +467,22 @@ export default function CashOut() {
   const [amountInput, setAmountInput] = useState('');
   const [amountError, setAmountError] = useState('');
 
-  /* Step 1 — card */
+  /* Step 1 — payout method + destination */
+  const [payoutMethod, setPayoutMethod] = useState('card'); // 'card' | 'bank'
+
   const [cards,        setCards]        = useState([]);
   const [cardsLoading, setCardsLoading] = useState(false);
   const [selectedCard, setSelectedCard] = useState(null);
   const [showAddCard,  setShowAddCard]  = useState(false);
   const [deletingCard, setDeletingCard] = useState(null);
   const [cardError,    setCardError]    = useState('');
+
+  const [bankAccounts,        setBankAccounts]        = useState([]);
+  const [bankAccountsLoading, setBankAccountsLoading]  = useState(false);
+  const [selectedBankAccount, setSelectedBankAccount]  = useState(null);
+  const [showAddBank,         setShowAddBank]          = useState(false);
+  const [deletingBank,        setDeletingBank]         = useState(null);
+  const [bankError,           setBankError]            = useState('');
 
   /* Step 2 — speed */
   const [method, setMethod] = useState('standard');
@@ -319,31 +510,46 @@ export default function CashOut() {
       .catch(() => setLoading(false));
   }, [navigate]);
 
-  /* ── load cards when entering step 1 ── */
+  /* ── load cards or bank accounts when entering step 1, depending on method ── */
   useEffect(() => {
     if (step !== 1) return;
-    setCardsLoading(true);
-    api.getPayoutCards()
-      .then(data => {
-        setCards(data);
-        if (data.length > 0 && !selectedCard) {
-          const def = data.find(c => c.is_default) || data[0];
-          setSelectedCard(def.id);
-        }
-        setCardsLoading(false);
-      })
-      .catch(() => setCardsLoading(false));
-  }, [step]);
 
-  /* ── initialise Stripe lazily when entering step 1 ── */
+    if (payoutMethod === 'card') {
+      setCardsLoading(true);
+      api.getPayoutCards()
+        .then(data => {
+          setCards(data);
+          if (data.length > 0 && !selectedCard) {
+            const def = data.find(c => c.is_default) || data[0];
+            setSelectedCard(def.id);
+          }
+          setCardsLoading(false);
+        })
+        .catch(() => setCardsLoading(false));
+    } else {
+      setBankAccountsLoading(true);
+      api.getPayoutBankAccounts()
+        .then(data => {
+          setBankAccounts(data);
+          if (data.length > 0 && !selectedBankAccount) {
+            const def = data.find(a => a.is_default) || data[0];
+            setSelectedBankAccount(def.id);
+          }
+          setBankAccountsLoading(false);
+        })
+        .catch(() => setBankAccountsLoading(false));
+    }
+  }, [step, payoutMethod]);
+
+  /* ── initialise Stripe lazily when entering step 1 with card selected ── */
   useEffect(() => {
-    if (step !== 1 || stripePromise) return;
+    if (step !== 1 || payoutMethod !== 'card' || stripePromise) return;
     api.getPayoutSetupIntent()
       .then(({ publishable_key, stripe_account_id }) => {
         setStripePromise(loadStripe(publishable_key, { stripeAccount: stripe_account_id }));
       })
       .catch(() => {});
-  }, [step, stripePromise]);
+  }, [step, payoutMethod, stripePromise]);
 
   /* ── OTP cooldown ticker ── */
   useEffect(() => {
@@ -363,11 +569,20 @@ export default function CashOut() {
   const effectiveUSD = sourceAsset === 'ETH' ? (usdEquiv || 0) : parsedAmount;
 
   const INSTANT_FEE_PCT = 1.5;
-  const feeUSD = method === 'instant' ? effectiveUSD * INSTANT_FEE_PCT / 100 : 0;
-  const netUSD = effectiveUSD - feeUSD;
 
   const selectedCardObj = cards.find(c => c.id === selectedCard);
   const canInstant = selectedCardObj?.supports_instant;
+
+  const selectedBankObj = bankAccounts.find(a => a.id === selectedBankAccount);
+  const isUpi = selectedBankObj?.account_type === 'upi';
+
+  // Card instant payouts carry a fee; bank/UPI payouts via RazorpayX don't
+  // by default in this wiring (IMPS/UPI are effectively free — adjust here
+  // if you want to charge for them).
+  const feeUSD = payoutMethod === 'card' && method === 'instant'
+    ? effectiveUSD * INSTANT_FEE_PCT / 100
+    : 0;
+  const netUSD = effectiveUSD - feeUSD;
 
   /* ── validation ── */
   const validateAmount = useCallback(() => {
@@ -379,13 +594,21 @@ export default function CashOut() {
   }, [amountInput, parsedAmount, sourceAsset, usdBalance, ethBalance]);
 
   /* ── step actions ── */
-  const goToCard    = () => { if (!validateAmount()) return; setStep(1); };
-  const goToSpeed   = () => {
-    if (!selectedCard) { setCardError('Please select or add a card.'); return; }
-    setCardError('');
-    if (!canInstant) setMethod('standard');
+  const goToDestination = () => { if (!validateAmount()) return; setStep(1); };
+
+  const goToSpeed = () => {
+    if (payoutMethod === 'card') {
+      if (!selectedCard) { setCardError('Please select or add a card.'); return; }
+      setCardError('');
+      if (!canInstant) setMethod('standard');
+    } else {
+      if (!selectedBankAccount) { setBankError('Please select or add an account.'); return; }
+      setBankError('');
+      setMethod(isUpi ? 'instant' : 'standard');
+    }
     setStep(2);
   };
+
   const goToConfirm = () => setStep(3);
 
   const goBack = () => {
@@ -416,6 +639,25 @@ export default function CashOut() {
     finally { setDeletingCard(null); }
   };
 
+  const handleBankAdded = (newAccount) => {
+    setBankAccounts(prev => [newAccount, ...prev]);
+    setSelectedBankAccount(newAccount.id);
+    setShowAddBank(false);
+  };
+
+  const handleDeleteBankAccount = async (accountId) => {
+    setDeletingBank(accountId);
+    try {
+      await api.deletePayoutBankAccount(accountId);
+      setBankAccounts(prev => prev.filter(a => a.id !== accountId));
+      if (selectedBankAccount === accountId) {
+        const remaining = bankAccounts.filter(a => a.id !== accountId);
+        setSelectedBankAccount(remaining.length > 0 ? remaining[0].id : null);
+      }
+    } catch {}
+    finally { setDeletingBank(null); }
+  };
+
   const sendOtp = async () => {
     setOtpSending(true);
     setOtpError('');
@@ -438,13 +680,20 @@ export default function CashOut() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const res = await api.requestPayout({
-        card_id:      selectedCard,
-        amount_usd:   sourceAsset === 'ETH' ? String(effectiveUSD.toFixed(2)) : amountInput,
-        method,
-        source_asset: sourceAsset,
-        otp:          otpInput.trim(),
-      });
+      const res = payoutMethod === 'card'
+        ? await api.requestPayout({
+            card_id:      selectedCard,
+            amount_usd:   sourceAsset === 'ETH' ? String(effectiveUSD.toFixed(2)) : amountInput,
+            method,
+            source_asset: sourceAsset,
+            otp:          otpInput.trim(),
+          })
+        : await api.requestPayoutRazorpayX({
+            bank_account_id: selectedBankAccount,
+            amount_usd:      sourceAsset === 'ETH' ? String(effectiveUSD.toFixed(2)) : amountInput,
+            mode:            isUpi ? 'UPI' : (method === 'instant' ? 'IMPS' : 'NEFT'),
+            otp:             otpInput.trim(),
+          });
       setResult(res);
       setStep(4);
     } catch (e) {
@@ -541,13 +790,13 @@ export default function CashOut() {
             )}
           </div>
 
-          <button className="wl-submit-btn" onClick={goToCard} disabled={!amountInput}>
+          <button className="wl-submit-btn" onClick={goToDestination} disabled={!amountInput}>
             Continue
           </button>
         </div>
       )}
 
-      {/* ══════ STEP 1 — Card ══════ */}
+      {/* ══════ STEP 1 — Destination (card or bank/UPI) ══════ */}
       {step === 1 && (
         <div className="wl-form">
           <div style={{
@@ -561,69 +810,162 @@ export default function CashOut() {
             </strong>
           </div>
 
-          <div className="wl-field">
-            <label className="wl-field__label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <CardIcon /> Pay out to
-            </label>
-
-            {cardsLoading && (
-              <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted, #8e8e8e)', fontSize: 13 }}>
-                Loading cards…
-              </div>
-            )}
-
-            {!cardsLoading && cards.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {cards.map(card => (
-                  <CardPill
-                    key={card.id} card={card}
-                    selected={selectedCard === card.id}
-                    onClick={() => { setSelectedCard(card.id); setCardError(''); }}
-                    onDelete={handleDeleteCard}
-                    deleting={deletingCard}
-                  />
-                ))}
-              </div>
-            )}
-
-            {!cardsLoading && cards.length === 0 && !showAddCard && (
-              <div style={{
-                padding: '20px', textAlign: 'center', borderRadius: 10,
-                border: '1px dashed var(--light-grey, #dbdbdb)',
-                color: 'var(--text-muted, #8e8e8e)', fontSize: 13,
-              }}>
-                No cards saved yet.
-              </div>
-            )}
-
-            {cardError && <div className="wl-error" style={{ marginTop: 4 }}>{cardError}</div>}
+          <div style={{ display: 'flex', gap: 8 }}>
+            {[
+              { key: 'card', label: 'Debit card', icon: <CardIcon /> },
+              { key: 'bank', label: 'Bank / UPI',  icon: <BankIcon /> },
+            ].map(opt => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  setPayoutMethod(opt.key);
+                  setCardError('');
+                  setBankError('');
+                  setShowAddCard(false);
+                  setShowAddBank(false);
+                }}
+                className="wl-action-btn"
+                style={{
+                  flex: 1, justifyContent: 'center', gap: 6,
+                  background: payoutMethod === opt.key ? '#111' : '#fff',
+                  color: payoutMethod === opt.key ? '#fff' : 'var(--text-dark, #111)',
+                }}
+              >
+                {opt.icon} {opt.label}
+              </button>
+            ))}
           </div>
 
-          {!showAddCard ? (
-            <button
-              className="wl-action-btn wl-action-btn--ghost"
-              style={{ justifyContent: 'center', gap: 6 }}
-              onClick={() => setShowAddCard(true)}
-            >
-              <PlusIcon /> Add debit card
-            </button>
-          ) : (
-            <div className="wl-field">
-              <label className="wl-field__label">New debit card</label>
-              {stripePromise ? (
-                <Elements stripe={stripePromise}>
-                  <AddCardForm onSuccess={handleCardAdded} onCancel={() => setShowAddCard(false)} />
-                </Elements>
+          {payoutMethod === 'card' ? (
+            <>
+              <div className="wl-field">
+                <label className="wl-field__label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CardIcon /> Pay out to
+                </label>
+
+                {cardsLoading && (
+                  <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted, #8e8e8e)', fontSize: 13 }}>
+                    Loading cards…
+                  </div>
+                )}
+
+                {!cardsLoading && cards.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {cards.map(card => (
+                      <CardPill
+                        key={card.id} card={card}
+                        selected={selectedCard === card.id}
+                        onClick={() => { setSelectedCard(card.id); setCardError(''); }}
+                        onDelete={handleDeleteCard}
+                        deleting={deletingCard}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {!cardsLoading && cards.length === 0 && !showAddCard && (
+                  <div style={{
+                    padding: '20px', textAlign: 'center', borderRadius: 10,
+                    border: '1px dashed var(--light-grey, #dbdbdb)',
+                    color: 'var(--text-muted, #8e8e8e)', fontSize: 13,
+                  }}>
+                    No cards saved yet.
+                  </div>
+                )}
+
+                {cardError && <div className="wl-error" style={{ marginTop: 4 }}>{cardError}</div>}
+              </div>
+
+              {!showAddCard ? (
+                <button
+                  className="wl-action-btn wl-action-btn--ghost"
+                  style={{ justifyContent: 'center', gap: 6 }}
+                  onClick={() => setShowAddCard(true)}
+                >
+                  <PlusIcon /> Add debit card
+                </button>
               ) : (
-                <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-muted,#8e8e8e)', fontSize: 13 }}>
-                  Loading Stripe…
+                <div className="wl-field">
+                  <label className="wl-field__label">New debit card</label>
+                  {stripePromise ? (
+                    <Elements stripe={stripePromise}>
+                      <AddCardForm onSuccess={handleCardAdded} onCancel={() => setShowAddCard(false)} />
+                    </Elements>
+                  ) : (
+                    <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-muted,#8e8e8e)', fontSize: 13 }}>
+                      Loading Stripe…
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+            </>
+          ) : (
+            <>
+              <div className="wl-field">
+                <label className="wl-field__label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <BankIcon /> Pay out to
+                </label>
+
+                {bankAccountsLoading && (
+                  <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-muted, #8e8e8e)', fontSize: 13 }}>
+                    Loading accounts…
+                  </div>
+                )}
+
+                {!bankAccountsLoading && bankAccounts.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {bankAccounts.map(acc => (
+                      <BankAccountPill
+                        key={acc.id} account={acc}
+                        selected={selectedBankAccount === acc.id}
+                        onClick={() => { setSelectedBankAccount(acc.id); setBankError(''); }}
+                        onDelete={handleDeleteBankAccount}
+                        deleting={deletingBank}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {!bankAccountsLoading && bankAccounts.length === 0 && !showAddBank && (
+                  <div style={{
+                    padding: '20px', textAlign: 'center', borderRadius: 10,
+                    border: '1px dashed var(--light-grey, #dbdbdb)',
+                    color: 'var(--text-muted, #8e8e8e)', fontSize: 13,
+                  }}>
+                    No bank accounts or UPI IDs saved yet.
+                  </div>
+                )}
+
+                {bankError && <div className="wl-error" style={{ marginTop: 4 }}>{bankError}</div>}
+              </div>
+
+              {!showAddBank ? (
+                <button
+                  className="wl-action-btn wl-action-btn--ghost"
+                  style={{ justifyContent: 'center', gap: 6 }}
+                  onClick={() => setShowAddBank(true)}
+                >
+                  <PlusIcon /> Add bank account or UPI
+                </button>
+              ) : (
+                <div className="wl-field">
+                  <label className="wl-field__label">New bank account or UPI ID</label>
+                  <AddBankAccountForm
+                    onSuccess={handleBankAdded}
+                    onCancel={() => setShowAddBank(false)}
+                  />
+                </div>
+              )}
+            </>
           )}
 
-          {!showAddCard && (
-            <button className="wl-submit-btn" onClick={goToSpeed} disabled={!selectedCard}>
+          {!showAddCard && !showAddBank && (
+            <button
+              className="wl-submit-btn"
+              onClick={goToSpeed}
+              disabled={payoutMethod === 'card' ? !selectedCard : !selectedBankAccount}
+            >
               Continue
             </button>
           )}
@@ -638,85 +980,177 @@ export default function CashOut() {
             padding: '12px 14px', borderRadius: 8,
             background: '#f0faf4', border: '1px solid #b7e4c7', fontSize: 14,
           }}>
-            <span style={{ color: 'var(--text-muted, #8e8e8e)' }}>To •••• {selectedCardObj?.last4}</span>
+            <span style={{ color: 'var(--text-muted, #8e8e8e)' }}>
+              {payoutMethod === 'card'
+                ? `To •••• ${selectedCardObj?.last4}`
+                : `To ${isUpi ? selectedBankObj?.vpa : `•••• ${selectedBankObj?.account_number_last4}`}`
+              }
+            </span>
             <strong style={{ color: 'var(--text-dark, #111)' }}>{fmtUSD(effectiveUSD)}</strong>
           </div>
 
-          <div className="wl-field">
-            <label className="wl-field__label">Payout speed</label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {payoutMethod === 'card' ? (
+            <div className="wl-field">
+              <label className="wl-field__label">Payout speed</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
 
-              {/* Instant */}
-              <div
-                onClick={() => canInstant && setMethod('instant')}
-                style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 14,
-                  padding: '16px', borderRadius: 10, cursor: canInstant ? 'pointer' : 'not-allowed',
-                  border: `1px solid ${method === 'instant' ? '#3452cc' : 'var(--light-grey, #dbdbdb)'}`,
-                  background: method === 'instant' ? '#f0f4ff' : canInstant ? '#fff' : '#fafafa',
-                  opacity: canInstant ? 1 : 0.5,
-                  transition: 'all .15s',
-                }}
-              >
+                {/* Instant */}
+                <div
+                  onClick={() => canInstant && setMethod('instant')}
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 14,
+                    padding: '16px', borderRadius: 10, cursor: canInstant ? 'pointer' : 'not-allowed',
+                    border: `1px solid ${method === 'instant' ? '#3452cc' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'instant' ? '#f0f4ff' : canInstant ? '#fff' : '#fafafa',
+                    opacity: canInstant ? 1 : 0.5,
+                    transition: 'all .15s',
+                  }}
+                >
+                  <div style={{ width: 36, height: 36, borderRadius: 8, background: '#e8eeff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3452cc', flexShrink: 0 }}>
+                    <ZapIcon />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>
+                      Instant payout
+                      {!canInstant && <span style={{ marginLeft: 8, fontSize: 11, color: '#c0392b' }}>Not supported by this card</span>}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', lineHeight: 1.5 }}>
+                      Arrives within minutes · {INSTANT_FEE_PCT}% fee
+                      {parsedAmount > 0 && canInstant && (
+                        <span style={{ marginLeft: 6, color: '#3452cc', fontWeight: 500 }}>
+                          (−{fmtUSD(effectiveUSD * INSTANT_FEE_PCT / 100)})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{
+                    width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2,
+                    border: `2px solid ${method === 'instant' ? '#3452cc' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'instant' ? '#3452cc' : 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
+                  }}>
+                    {method === 'instant' && <CheckIcon />}
+                  </div>
+                </div>
+
+                {/* Standard */}
+                <div
+                  onClick={() => setMethod('standard')}
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 14,
+                    padding: '16px', borderRadius: 10, cursor: 'pointer',
+                    border: `1px solid ${method === 'standard' ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'standard' ? '#fafafa' : '#fff',
+                    transition: 'all .15s',
+                  }}
+                >
+                  <div style={{ width: 36, height: 36, borderRadius: 8, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #8e8e8e)', flexShrink: 0 }}>
+                    <ClockIcon />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>Standard payout</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', lineHeight: 1.5 }}>
+                      Arrives in 1–2 business days · Free
+                    </div>
+                  </div>
+                  <div style={{
+                    width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2,
+                    border: `2px solid ${method === 'standard' ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'standard' ? '#111' : 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
+                  }}>
+                    {method === 'standard' && <CheckIcon />}
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          ) : isUpi ? (
+            <div className="wl-field">
+              <div style={{
+                display: 'flex', alignItems: 'flex-start', gap: 14,
+                padding: '16px', borderRadius: 10,
+                border: '1px solid #3452cc', background: '#f0f4ff',
+              }}>
                 <div style={{ width: 36, height: 36, borderRadius: 8, background: '#e8eeff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3452cc', flexShrink: 0 }}>
                   <ZapIcon />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>
-                    Instant payout
-                    {!canInstant && <span style={{ marginLeft: 8, fontSize: 11, color: '#c0392b' }}>Not supported by this card</span>}
-                  </div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>UPI payout</div>
                   <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', lineHeight: 1.5 }}>
-                    Arrives within minutes · {INSTANT_FEE_PCT}% fee
-                    {parsedAmount > 0 && canInstant && (
-                      <span style={{ marginLeft: 6, color: '#3452cc', fontWeight: 500 }}>
-                        (−{fmtUSD(effectiveUSD * INSTANT_FEE_PCT / 100)})
-                      </span>
-                    )}
+                    Arrives within minutes · Free
                   </div>
-                </div>
-                <div style={{
-                  width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2,
-                  border: `2px solid ${method === 'instant' ? '#3452cc' : 'var(--light-grey, #dbdbdb)'}`,
-                  background: method === 'instant' ? '#3452cc' : 'transparent',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
-                }}>
-                  {method === 'instant' && <CheckIcon />}
                 </div>
               </div>
-
-              {/* Standard */}
-              <div
-                onClick={() => setMethod('standard')}
-                style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 14,
-                  padding: '16px', borderRadius: 10, cursor: 'pointer',
-                  border: `1px solid ${method === 'standard' ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
-                  background: method === 'standard' ? '#fafafa' : '#fff',
-                  transition: 'all .15s',
-                }}
-              >
-                <div style={{ width: 36, height: 36, borderRadius: 8, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #8e8e8e)', flexShrink: 0 }}>
-                  <ClockIcon />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>Standard payout</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', lineHeight: 1.5 }}>
-                    Arrives in 1–2 business days · Free
-                  </div>
-                </div>
-                <div style={{
-                  width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2,
-                  border: `2px solid ${method === 'standard' ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
-                  background: method === 'standard' ? '#111' : 'transparent',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
-                }}>
-                  {method === 'standard' && <CheckIcon />}
-                </div>
-              </div>
-
             </div>
-          </div>
+          ) : (
+            <div className="wl-field">
+              <label className="wl-field__label">Payout speed</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+
+                {/* IMPS — instant */}
+                <div
+                  onClick={() => setMethod('instant')}
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 14,
+                    padding: '16px', borderRadius: 10, cursor: 'pointer',
+                    border: `1px solid ${method === 'instant' ? '#3452cc' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'instant' ? '#f0f4ff' : '#fff',
+                    transition: 'all .15s',
+                  }}
+                >
+                  <div style={{ width: 36, height: 36, borderRadius: 8, background: '#e8eeff', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3452cc', flexShrink: 0 }}>
+                    <ZapIcon />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>IMPS (instant)</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', lineHeight: 1.5 }}>
+                      Arrives within minutes, 24/7 · Free
+                    </div>
+                  </div>
+                  <div style={{
+                    width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2,
+                    border: `2px solid ${method === 'instant' ? '#3452cc' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'instant' ? '#3452cc' : 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
+                  }}>
+                    {method === 'instant' && <CheckIcon />}
+                  </div>
+                </div>
+
+                {/* NEFT — standard */}
+                <div
+                  onClick={() => setMethod('standard')}
+                  style={{
+                    display: 'flex', alignItems: 'flex-start', gap: 14,
+                    padding: '16px', borderRadius: 10, cursor: 'pointer',
+                    border: `1px solid ${method === 'standard' ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'standard' ? '#fafafa' : '#fff',
+                    transition: 'all .15s',
+                  }}
+                >
+                  <div style={{ width: 36, height: 36, borderRadius: 8, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #8e8e8e)', flexShrink: 0 }}>
+                    <ClockIcon />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dark, #111)', marginBottom: 2 }}>NEFT (standard)</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', lineHeight: 1.5 }}>
+                      Arrives in batches through the day · Free
+                    </div>
+                  </div>
+                  <div style={{
+                    width: 20, height: 20, borderRadius: '50%', flexShrink: 0, marginTop: 2,
+                    border: `2px solid ${method === 'standard' ? '#111' : 'var(--light-grey, #dbdbdb)'}`,
+                    background: method === 'standard' ? '#111' : 'transparent',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
+                  }}>
+                    {method === 'standard' && <CheckIcon />}
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          )}
 
           <button className="wl-submit-btn" onClick={goToConfirm}>
             Continue
@@ -748,20 +1182,30 @@ export default function CashOut() {
             </div>
 
             <div className="wl-confirm-row">
-              <span className="wl-confirm-row__label">To card</span>
+              <span className="wl-confirm-row__label">To</span>
               <span className="wl-confirm-row__value">
-                {BRAND_LABELS[selectedCardObj?.brand] || selectedCardObj?.brand || 'Card'} ••••{selectedCardObj?.last4}
+                {payoutMethod === 'card'
+                  ? `${BRAND_LABELS[selectedCardObj?.brand] || selectedCardObj?.brand || 'Card'} ••••${selectedCardObj?.last4}`
+                  : isUpi
+                    ? selectedBankObj?.vpa
+                    : `Bank account ••••${selectedBankObj?.account_number_last4}`
+                }
               </span>
             </div>
 
             <div className="wl-confirm-row">
               <span className="wl-confirm-row__label">Method</span>
               <span className="wl-confirm-row__value">
-                {method === 'instant' ? '⚡ Instant (minutes)' : '🕐 Standard (1–2 days)'}
+                {payoutMethod === 'card'
+                  ? (method === 'instant' ? '⚡ Instant (minutes)' : '🕐 Standard (1–2 days)')
+                  : isUpi
+                    ? '⚡ UPI (minutes)'
+                    : (method === 'instant' ? '⚡ IMPS (minutes)' : '🕐 NEFT (same day, batched)')
+                }
               </span>
             </div>
 
-            {method === 'instant' && (
+            {payoutMethod === 'card' && method === 'instant' && (
               <div className="wl-confirm-row">
                 <span className="wl-confirm-row__label">Fee ({INSTANT_FEE_PCT}%)</span>
                 <span className="wl-confirm-row__value" style={{ color: '#c0392b' }}>
@@ -857,7 +1301,10 @@ export default function CashOut() {
 
             <p className="wl-success__body">
               <strong>{fmtUSD(parseFloat(result.net_usd))}</strong><br />
-              to {BRAND_LABELS[selectedCardObj?.brand] || 'card'} ••••{selectedCardObj?.last4}
+              {payoutMethod === 'card'
+                ? <>to {BRAND_LABELS[selectedCardObj?.brand] || 'card'} ••••{selectedCardObj?.last4}</>
+                : <>to {isUpi ? selectedBankObj?.vpa : `bank account ••••${selectedBankObj?.account_number_last4}`}</>
+              }
             </p>
 
             <p className="wl-success__sub">

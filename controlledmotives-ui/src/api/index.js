@@ -386,11 +386,20 @@ export const api = {
   sendInternal:         (body)           => post('/api/wallet/transfer/', body),
   estimateGas:          (body)           => post('/api/wallet/gas/estimate/', body),
   sendOnChain:          (body)           => post('/api/wallet/transfer/onchain/', body),
+
+  // ── Payout — card (Stripe) ──────────────────────────────────────────────
   getPayoutSetupIntent: ()               => post('/api/wallet/payout/setup-intent/', {}),
   attachPayoutCard:     (body)           => post('/api/wallet/payout/attach-card/', body),
   getPayoutCards:       ()               => get('/api/wallet/payout/cards/', true),
   deletePayoutCard:     (id)             => del(`/api/wallet/payout/cards/${id}/`),
   requestPayout:        (body)           => post('/api/wallet/payout/withdraw/', body),
+
+  // ── Payout — bank/UPI (RazorpayX) — added ───────────────────────────────
+  getPayoutBankAccounts:   ()            => get('/api/wallet/payout/bank-accounts/', true),
+  addPayoutBankAccount:    (body)        => post('/api/wallet/payout/bank-accounts/add/', body),
+  deletePayoutBankAccount: (id)          => del(`/api/wallet/payout/bank-accounts/${id}/`),
+  requestPayoutRazorpayX:  (body)        => post('/api/wallet/payout/razorpayx/withdraw/', body),
+
   requestWithdrawalOtp: ()               => post('/api/wallet/otp/request/', {}),
   createDeposit:        (body)           => post('/api/wallet/deposit/create/', body),
   depositStatus:        (prepayId)       => get(`/api/wallet/deposit/status/?prepay_id=${prepayId}`, true),
