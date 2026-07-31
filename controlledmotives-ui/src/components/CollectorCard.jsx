@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
@@ -200,83 +200,6 @@ function ExhibitionBadge({ type }) {
   return (
     <div className="cc__exhibition-badge">
       {EXHIBITION_TYPE_LABELS[type] || type}
-    </div>
-  );
-}
-
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Owner menu (three-dot trigger + dropdown)
-// ─────────────────────────────────────────────────────────────────────────────
-
-function OwnerMenu({ onEdit, onDelete, deleting, variant = 'card' }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-
-    const handleOutside = (event) => {
-      if (ref.current && !ref.current.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside);
-
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-    };
-  }, [open]);
-
-  return (
-    <div
-      className={`cc__owner-menu cc__owner-menu--${variant}`}
-      ref={ref}
-      onClick={(event) => event.stopPropagation()}
-    >
-      <button
-        className="cc__owner-trigger"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="true"
-        aria-expanded={open}
-        aria-label="Post options"
-      >
-        <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
-          <circle cx="10" cy="4" r="1.7" />
-          <circle cx="10" cy="10" r="1.7" />
-          <circle cx="10" cy="16" r="1.7" />
-        </svg>
-      </button>
-
-      {open && (
-        <div className="cc__owner-dropdown" role="menu">
-          <button
-            className="cc__owner-item"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onEdit();
-            }}
-          >
-            Edit
-          </button>
-
-          <button
-            className="cc__owner-item cc__owner-item--danger"
-            role="menuitem"
-            disabled={deleting}
-            onClick={() => {
-              setOpen(false);
-              onDelete();
-            }}
-          >
-            {deleting ? 'Deleting…' : 'Delete'}
-          </button>
-        </div>
-      )}
     </div>
   );
 }
@@ -606,15 +529,27 @@ function Modal({
         {/* Owner actions */}
 
         {isOwner && (
-          <OwnerMenu
-            variant="modal"
-            deleting={deleting}
-            onEdit={() => {
-              onClose();
-              navigate(`/edit-post/${artwork.id}`);
-            }}
-            onDelete={handleDelete}
-          />
+          <div
+            className="cc-modal__owner-actions"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              className="cc-modal__owner-btn"
+              onClick={() => {
+                onClose();
+                navigate(`/edit-post/${artwork.id}`);
+              }}
+            >
+              Edit
+            </button>
+            <button
+              className="cc-modal__owner-btn cc-modal__owner-btn--danger"
+              onClick={handleDelete}
+              disabled={deleting}
+            >
+              {deleting ? 'Deleting…' : 'Delete'}
+            </button>
+          </div>
         )}
 
 
@@ -1466,7 +1401,8 @@ export default function CollectorCard({
 
   const isOwner = artistUsername && artistUsername === getCurrentUsername();
 
-  const handleDelete = async () => {
+  const handleDelete = async (event) => {
+    event.stopPropagation();
     if (!window.confirm('Delete this post? This cannot be undone.')) return;
     setDeletingCard(true);
     try {
@@ -1485,9 +1421,24 @@ export default function CollectorCard({
   // Blockchain
   // ───────────────────────────────────────────────────────────────────────────
 
+  const chainColor = blockchain
+    ? CHAIN_COLORS[blockchain] ||
+      CHAIN_COLORS.other
+    : null;
+
   const chainLabel = blockchain
     ? CHAIN_LABELS[blockchain] ||
       'Chain'
+    : null;
+
+  const tokenId =
+    nft_token_id ||
+    nft_contract_address;
+
+  const shortToken = tokenId
+    ? tokenId.length > 8
+      ? `#${tokenId.slice(0, 6)}…`
+      : `#${tokenId}`
     : null;
 
 
@@ -1703,18 +1654,31 @@ export default function CollectorCard({
           <div className="cc__vignette" />
 
 
-          {/* Owner actions — only on the full-size (non-grid) card.
-              Expandable grid thumbnails (e.g. the profile grid) open the
-              modal on tap, which has its own owner menu; showing a second
-              one on the small tile itself was cluttering the thumbnail. */}
+          {/* Owner actions */}
 
-          {isOwner && !expandable && (
-            <OwnerMenu
-              variant="card"
-              deleting={deletingCard}
-              onEdit={() => navigate(`/edit-post/${artwork.id}`)}
-              onDelete={handleDelete}
-            />
+          {isOwner && (
+            <div className="cc__owner-actions">
+              <button
+                className="cc__owner-btn"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  navigate(`/edit-post/${artwork.id}`);
+                }}
+                aria-label="Edit post"
+                title="Edit post"
+              >
+                ✎
+              </button>
+              <button
+                className="cc__owner-btn cc__owner-btn--danger"
+                onClick={handleDelete}
+                disabled={deletingCard}
+                aria-label="Delete post"
+                title="Delete post"
+              >
+                {deletingCard ? '…' : '🗑'}
+              </button>
+            </div>
           )}
 
 
@@ -1811,6 +1775,39 @@ export default function CollectorCard({
             )
 
           )}
+
+
+          {/* Blockchain pill */}
+
+          {!isExhibition &&
+            is_nft &&
+            blockchain && (
+
+              <div className="cc__chain-pill">
+
+                <span
+                  className="cc__chain-dot"
+                  style={{
+                    background:
+                      chainColor,
+                  }}
+                />
+
+                <span className="cc__chain-name">
+                  {chainLabel}
+                </span>
+
+                {shortToken && (
+
+                  <span className="cc__chain-token">
+                    {shortToken}
+                  </span>
+
+                )}
+
+              </div>
+
+            )}
 
 
           {/* ──────────────────────────────────────────────────────────────── */}

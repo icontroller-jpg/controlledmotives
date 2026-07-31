@@ -19,7 +19,7 @@ function loadRazorpayScript() {
   return razorpayScriptPromise
 }
 
-export default function BuyArtwork({ post, onSuccess }) {
+export default function BuyArtwork({ post, contentType = 'post', onSuccess }) {
   const [step, setStep]   = useState('idle') // idle | loading | checkout | verifying | done | error
   const [error, setError] = useState('')
 
@@ -36,7 +36,10 @@ export default function BuyArtwork({ post, onSuccess }) {
 
     let order
     try {
-      order = await api.createRazorpayOrder({ post_id: post.id })
+      order = await api.createRazorpayOrder({
+        content_type: contentType,
+        item_id: post.id,
+      })
     } catch (err) {
       setStep('error')
       setError(err.message || 'Something went wrong creating the order.')
