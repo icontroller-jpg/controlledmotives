@@ -1248,6 +1248,7 @@ function Modal({
 
                       <BuyArtwork
                         post={artwork}
+                        contentType="artwork"
                         onSuccess={() =>
                           setPurchased(true)
                         }
@@ -2131,6 +2132,7 @@ export default function CollectorCard({
 
                         <BuyArtwork
                           post={artwork}
+                          contentType="artwork"
                           onSuccess={() =>
                             setPurchased(
                               true
