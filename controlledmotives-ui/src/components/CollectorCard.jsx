@@ -585,12 +585,9 @@ function Modal({
         {/* Topbar — desktop: an invisible positioning wrapper, so close/
             owner-menu float over the image exactly as before. Mobile:
             becomes a real in-flow header bar above the photo (see
-            @media (max-width: 768px) in CollectorCard.css), with a
-            drag handle for the bottom-sheet feel. */}
+            @media (max-width: 768px) in CollectorCard.css). */}
 
         <div className="cc-modal__topbar">
-
-          <span className="cc-modal__handle" aria-hidden="true" />
 
           <div className="cc-modal__topbar-actions">
 
@@ -1216,7 +1213,7 @@ function Modal({
                         // TODO: ticket flow
                       }}
                     >
-                      Get tickets · {format(price)}
+                      Tickets · {format(price)}
                     </button>
 
                   ) : admission === 'free' ? (
@@ -2105,7 +2102,7 @@ export default function CollectorCard({
                           // TODO: ticket flow
                         }}
                       >
-                        Get tickets
+                        Tickets
                       </button>
 
                     ) : (
