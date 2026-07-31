@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
 import { api } from '../api';
 import BuyArtwork from './Buyartwork';
+import { useCurrency } from '../hooks/useCurrency';
 
 import './CollectorCard.css';
 import './Buyartwork.css';
@@ -206,23 +207,91 @@ function ExhibitionBadge({ type }) {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Owner menu (three-dot trigger + dropdown)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function OwnerMenu({ onEdit, onDelete, deleting, variant = 'card' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleOutside = (event) => {
+      if (ref.current && !ref.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className={`cc__owner-menu cc__owner-menu--${variant}`}
+      ref={ref}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <button
+        className="cc__owner-trigger"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-label="Post options"
+      >
+        <svg viewBox="0 0 20 20" width="15" height="15" fill="currentColor">
+          <circle cx="10" cy="4" r="1.7" />
+          <circle cx="10" cy="10" r="1.7" />
+          <circle cx="10" cy="16" r="1.7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="cc__owner-dropdown" role="menu">
+          <button
+            className="cc__owner-item"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onEdit();
+            }}
+          >
+            Edit
+          </button>
+
+          <button
+            className="cc__owner-item cc__owner-item--danger"
+            role="menuitem"
+            disabled={deleting}
+            onClick={() => {
+              setOpen(false);
+              onDelete();
+            }}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Modal
 // ─────────────────────────────────────────────────────────────────────────────
 
-// NEW — contentType is now required for a correct purchase, not optional.
-// CollectorCard is fed both Post-shaped objects (feed items, where
-// artwork.id really is a Post's id) and, on some pages, raw Artwork
-// objects directly (where artwork.id is an Artwork's id). Those two ids
-// come from separate sequences and are NOT interchangeable — passing the
-// wrong one to Razorpay's order-creation endpoint is exactly what caused
-// "/api/razorpay/order/ only working for post not artworks". This value
-// is threaded straight through from CollectorCard's own contentType prop.
 function Modal({
   artwork,
   allImages,
   onClose,
   onDeleted,
-  contentType = 'post',
 }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -230,6 +299,7 @@ function Modal({
   const [deleting, setDeleting] = useState(false);
 
   const navigate = useNavigate();
+  const { format } = useCurrency();
 
   const isExhibition = !!artwork.exhibition_title;
 
@@ -512,54 +582,53 @@ function Modal({
         }
       >
 
-        {/* Close button */}
+        {/* Topbar — desktop: an invisible positioning wrapper, so close/
+            owner-menu float over the image exactly as before. Mobile:
+            becomes a real in-flow header bar above the photo (see
+            @media (max-width: 768px) in CollectorCard.css), with a
+            drag handle for the bottom-sheet feel. */}
 
-        <button
-          className="cc-modal__close"
-          onClick={onClose}
-          aria-label="Close"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            width="20"
-            height="20"
-          >
-            <path
-              d="M18 6L6 18M6 6l12 12"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
+        <div className="cc-modal__topbar">
 
+          <span className="cc-modal__handle" aria-hidden="true" />
 
-        {/* Owner actions */}
+          <div className="cc-modal__topbar-actions">
 
-        {isOwner && (
-          <div
-            className="cc-modal__owner-actions"
-            onClick={(event) => event.stopPropagation()}
-          >
+            {isOwner && (
+              <OwnerMenu
+                variant="modal"
+                deleting={deleting}
+                onEdit={() => {
+                  onClose();
+                  navigate(`/edit-post/${artwork.id}`);
+                }}
+                onDelete={handleDelete}
+              />
+            )}
+
             <button
-              className="cc-modal__owner-btn"
-              onClick={() => {
-                onClose();
-                navigate(`/edit-post/${artwork.id}`);
-              }}
+              className="cc-modal__close"
+              onClick={onClose}
+              aria-label="Close"
             >
-              Edit
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                width="20"
+                height="20"
+              >
+                <path
+                  d="M18 6L6 18M6 6l12 12"
+                  strokeLinecap="round"
+                />
+              </svg>
             </button>
-            <button
-              className="cc-modal__owner-btn cc-modal__owner-btn--danger"
-              onClick={handleDelete}
-              disabled={deleting}
-            >
-              {deleting ? 'Deleting…' : 'Delete'}
-            </button>
+
           </div>
-        )}
+
+        </div>
 
 
         {/* ──────────────────────────────────────────────────────────────── */}
@@ -951,10 +1020,7 @@ function Modal({
                         </span>
 
                         <span className="cc-modal__price">
-                          £
-                          {parseFloat(price).toLocaleString(
-                            'en-GB'
-                          )}
+                          {format(price)}
                         </span>
 
                       </div>
@@ -1112,10 +1178,7 @@ function Modal({
                             : ''
                         }`}
                       >
-                        £
-                        {parseFloat(price).toLocaleString(
-                          'en-GB'
-                        )}
+                        {format(price)}
                       </span>
 
                     </div>
@@ -1153,10 +1216,7 @@ function Modal({
                         // TODO: ticket flow
                       }}
                     >
-                      Get tickets · £
-                      {parseFloat(price).toLocaleString(
-                        'en-GB'
-                      )}
+                      Get tickets · {format(price)}
                     </button>
 
                   ) : admission === 'free' ? (
@@ -1188,7 +1248,6 @@ function Modal({
 
                       <BuyArtwork
                         post={artwork}
-                        contentType={contentType}
                         onSuccess={() =>
                           setPurchased(true)
                         }
@@ -1245,20 +1304,11 @@ function Modal({
 // CARD
 // ─────────────────────────────────────────────────────────────────────────────
 
-// NEW — contentType prop, default 'post' to preserve existing behavior
-// for every current caller (feed grids built from PostSerializer output,
-// where artwork.id genuinely is a Post's id). Any page that instead
-// feeds this component raw Artwork objects (e.g. an artist's public
-// collection view built straight from ArtworkSerializer, once one
-// exists) MUST pass contentType="artwork" explicitly — there's no way
-// for this component to infer that from the data shape alone, since both
-// shapes use the same generic field names (id, title, price, ...).
 export default function CollectorCard({
   artwork,
   index = 0,
   expandable = false,
   onDeleted,
-  contentType = 'post',
 }) {
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -1270,6 +1320,7 @@ export default function CollectorCard({
   const [deletingCard, setDeletingCard] = useState(false);
 
   const navigate = useNavigate();
+  const { format } = useCurrency();
 
 
   if (!artwork || !artwork.id || deleted) {
@@ -1420,8 +1471,7 @@ export default function CollectorCard({
 
   const isOwner = artistUsername && artistUsername === getCurrentUsername();
 
-  const handleDelete = async (event) => {
-    event.stopPropagation();
+  const handleDelete = async () => {
     if (!window.confirm('Delete this post? This cannot be undone.')) return;
     setDeletingCard(true);
     try {
@@ -1440,24 +1490,9 @@ export default function CollectorCard({
   // Blockchain
   // ───────────────────────────────────────────────────────────────────────────
 
-  const chainColor = blockchain
-    ? CHAIN_COLORS[blockchain] ||
-      CHAIN_COLORS.other
-    : null;
-
   const chainLabel = blockchain
     ? CHAIN_LABELS[blockchain] ||
       'Chain'
-    : null;
-
-  const tokenId =
-    nft_token_id ||
-    nft_contract_address;
-
-  const shortToken = tokenId
-    ? tokenId.length > 8
-      ? `#${tokenId.slice(0, 6)}…`
-      : `#${tokenId}`
     : null;
 
 
@@ -1602,7 +1637,6 @@ export default function CollectorCard({
             setDeleted(true);
             onDeleted?.(id);
           }}
-          contentType={contentType}
         />
 
       )}
@@ -1674,31 +1708,18 @@ export default function CollectorCard({
           <div className="cc__vignette" />
 
 
-          {/* Owner actions */}
+          {/* Owner actions — only on the full-size (non-grid) card.
+              Expandable grid thumbnails (e.g. the profile grid) open the
+              modal on tap, which has its own owner menu; showing a second
+              one on the small tile itself was cluttering the thumbnail. */}
 
-          {isOwner && (
-            <div className="cc__owner-actions">
-              <button
-                className="cc__owner-btn"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  navigate(`/edit-post/${artwork.id}`);
-                }}
-                aria-label="Edit post"
-                title="Edit post"
-              >
-                ✎
-              </button>
-              <button
-                className="cc__owner-btn cc__owner-btn--danger"
-                onClick={handleDelete}
-                disabled={deletingCard}
-                aria-label="Delete post"
-                title="Delete post"
-              >
-                {deletingCard ? '…' : '🗑'}
-              </button>
-            </div>
+          {isOwner && !expandable && (
+            <OwnerMenu
+              variant="card"
+              deleting={deletingCard}
+              onEdit={() => navigate(`/edit-post/${artwork.id}`)}
+              onDelete={handleDelete}
+            />
           )}
 
 
@@ -1795,39 +1816,6 @@ export default function CollectorCard({
             )
 
           )}
-
-
-          {/* Blockchain pill */}
-
-          {!isExhibition &&
-            is_nft &&
-            blockchain && (
-
-              <div className="cc__chain-pill">
-
-                <span
-                  className="cc__chain-dot"
-                  style={{
-                    background:
-                      chainColor,
-                  }}
-                />
-
-                <span className="cc__chain-name">
-                  {chainLabel}
-                </span>
-
-                {shortToken && (
-
-                  <span className="cc__chain-token">
-                    {shortToken}
-                  </span>
-
-                )}
-
-              </div>
-
-            )}
 
 
           {/* ──────────────────────────────────────────────────────────────── */}
@@ -2019,12 +2007,7 @@ export default function CollectorCard({
                           </div>
 
                           <div className="cc__price">
-                            £
-                            {parseFloat(
-                              price
-                            ).toLocaleString(
-                              'en-GB'
-                            )}
+                            {format(price)}
                           </div>
 
 
@@ -2080,12 +2063,7 @@ export default function CollectorCard({
                               : ''
                           }`}
                         >
-                          £
-                          {parseFloat(
-                            price
-                          ).toLocaleString(
-                            'en-GB'
-                          )}
+                          {format(price)}
                         </div>
 
 
@@ -2153,7 +2131,6 @@ export default function CollectorCard({
 
                         <BuyArtwork
                           post={artwork}
-                          contentType={contentType}
                           onSuccess={() =>
                             setPurchased(
                               true
