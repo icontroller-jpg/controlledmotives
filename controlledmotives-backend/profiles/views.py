@@ -1092,7 +1092,7 @@ def _usd_to_eth_price(usd_amount):
 
 class PostViewSet(viewsets.ModelViewSet):
     serializer_class   = PostSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticatedOrReadOnly]
 
     def get_queryset(self):
         return Post.objects.all().order_by('-created_at') \
@@ -1647,13 +1647,17 @@ RAZORPAY_KEY_ID         = os.environ.get('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET     = os.environ.get('RAZORPAY_KEY_SECRET', '')
 RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
 
-# Razorpay's default cap before account activation/limit-increase is much
-# lower than the platform max — this is a safety check, not the real limit
-# enforcement (Razorpay enforces that server-side regardless).
-RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 50000000))  # ₹5,00,000 default
+RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 1000000000))  # ₹10,00,00,000 sanity ceiling
 
 USD_INR_CACHE_KEY = 'fx:usd_inr_rate'
 USD_INR_CACHE_TTL = 6 * 60 * 60
+
+# Both models this flow can sell. 'post' is the default for backward
+# compatibility with the existing frontend, which sends post_id.
+PURCHASABLE_MODELS = {
+    'post':    Post,
+    'artwork': Artwork,
+}
 
 
 def _razorpay_auth():
@@ -1686,46 +1690,111 @@ def _usd_to_inr(usd_amount):
     return usd_amount * rate
 
 
+def _resolve_purchasable(content_type, item_id):
+    """Returns (obj_or_None, model_or_None). model is None only for an
+    unrecognized content_type; obj is None when the id doesn't exist."""
+    model = PURCHASABLE_MODELS.get(content_type)
+    if model is None:
+        return None, None
+    try:
+        return model.objects.get(id=item_id), model
+    except model.DoesNotExist:
+        return None, model
+
+
+def _is_sold(obj, model):
+    if model is Post:
+        return obj.mint_status == 'minted'
+    # Artwork — assumes an is_sold boolean, matching buy_artwork's
+    # existing `if artwork.is_sold:` check elsewhere in this file.
+    return bool(getattr(obj, 'is_sold', False))
+
+
+def _mark_sold(obj, model, payment_id):
+    """Idempotent — safe to call from both verify and the webhook."""
+    if _is_sold(obj, model):
+        return
+
+    if model is Post:
+        from .emails import send_purchase_confirmation_email, send_collector_welcome_email
+
+        obj.transaction_id = payment_id
+        obj.mint_date       = timezone.now()
+        obj.mint_status     = 'minted'
+        obj.is_for_sale      = False
+        obj.save(update_fields=['transaction_id', 'mint_date', 'mint_status', 'is_for_sale'])
+
+        buyer = obj.buyer
+        if buyer and buyer.email:
+            try:
+                if not getattr(buyer, 'is_collector', False):
+                    buyer.is_collector = True
+                    buyer.save()
+                    send_collector_welcome_email(buyer, obj)
+                else:
+                    send_purchase_confirmation_email(buyer, obj)
+            except Exception as e:
+                print(f"Purchase email error: {e}")
+    else:
+        # Artwork — mirrors the Post case without the mint/NFT-specific
+        # fields, which don't apply here.
+        obj.is_sold     = True
+        obj.is_for_sale = False
+        if hasattr(obj, 'razorpay_payment_id'):
+            obj.razorpay_payment_id = payment_id
+        obj.save()
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_razorpay_order(request):
+    """
+    Creates a Razorpay Order for either a Post or an Artwork's asking
+    price. Accepts content_type ('post' | 'artwork', default 'post') +
+    item_id, but also still accepts the older post_id key for backward
+    compatibility with any caller that hasn't been updated.
+    """
     try:
         if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
             return Response({'error': 'Razorpay is not configured on the server.'}, status=500)
 
-        post_id = request.data.get('post_id')
-        try:
-            post = Post.objects.get(id=post_id)
-        except Post.DoesNotExist:
-            return Response({'error': 'Post not found.'}, status=404)
+        content_type = request.data.get('content_type', 'post')
+        item_id = (
+            request.data.get('item_id')
+            or request.data.get('post_id')
+            or request.data.get('artwork_id')
+        )
 
-        if not post.is_for_sale or post.mint_status == 'minted':
+        obj, model = _resolve_purchasable(content_type, item_id)
+        if model is None:
+            return Response({'error': f'Unknown content_type "{content_type}".'}, status=400)
+        if obj is None:
+            return Response({'error': f'{content_type.capitalize()} not found.'}, status=404)
+
+        if not obj.is_for_sale or _is_sold(obj, model):
             return Response({'error': 'This piece is no longer available.'}, status=400)
-        if not post.price:
-            return Response({'error': 'This post has no price set.'}, status=400)
+        if not obj.price:
+            return Response({'error': 'This item has no price set.'}, status=400)
 
         try:
-            price_inr = _usd_to_inr(float(post.price))
+            price_inr = _usd_to_inr(float(obj.price))
         except RuntimeError as e:
             return Response({'error': str(e)}, status=502)
 
         amount_paise = int(round(price_inr * 100))
 
-        if amount_paise < 100:  # Razorpay's floor is ₹1
+        if amount_paise < 100:
             return Response({'error': 'Converted price is below the minimum payable amount.'}, status=400)
 
         if amount_paise > RAZORPAY_MAX_ORDER_PAISE:
             print(
                 f"[create_razorpay_order] amount {amount_paise} paise "
-                f"(₹{amount_paise/100:.2f}) exceeds configured cap "
-                f"{RAZORPAY_MAX_ORDER_PAISE} — likely account activation/limit issue."
+                f"(₹{amount_paise/100:.2f}) exceeds configured cap {RAZORPAY_MAX_ORDER_PAISE}."
             )
             return Response({
                 'error': (
                     f'This item (₹{amount_paise/100:,.2f}) exceeds the current maximum order '
-                    'amount for this Razorpay account. If this account is not yet fully '
-                    'activated, complete KYC/activation, or request a higher limit from '
-                    'Razorpay support.'
+                    'amount for this Razorpay account.'
                 )
             }, status=400)
 
@@ -1736,83 +1805,56 @@ def create_razorpay_order(request):
                 json={
                     'amount': amount_paise,
                     'currency': 'INR',
-                    'receipt': f'post_{post.id}',
-                    'notes': {'post_id': str(post.id), 'buyer_id': str(request.user.id)},
+                    'receipt': f'{content_type}_{obj.id}',
+                    'notes': {
+                        'content_type': content_type,
+                        'item_id': str(obj.id),
+                        'buyer_id': str(request.user.id),
+                    },
                 },
                 timeout=10,
             )
             resp.raise_for_status()
             order = resp.json()
         except requests.exceptions.HTTPError as e:
-            # Razorpay always explains WHY in the response body — surface it
-            # instead of throwing it away.
             try:
                 detail = e.response.json().get('error', {})
                 description = detail.get('description', str(e))
-                reason      = detail.get('reason', '')
             except Exception:
                 description = str(e)
-                reason      = ''
-            print(f"[create_razorpay_order] Razorpay rejected order: {description} (reason={reason})")
+            print(f"[create_razorpay_order] Razorpay rejected order: {description}")
             return Response({'error': f'Razorpay: {description}'}, status=400)
         except requests.exceptions.RequestException as e:
             print(f"[create_razorpay_order] Razorpay network error: {e}")
             return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
 
-        post.buyer = request.user
-        post.razorpay_order_id = order['id']
-        post.mint_status = 'pending'
-        post.save(update_fields=['buyer', 'razorpay_order_id', 'mint_status'])
+        obj.buyer = request.user
+        if hasattr(obj, 'razorpay_order_id'):
+            obj.razorpay_order_id = order['id']
+        if model is Post:
+            obj.mint_status = 'pending'
+        obj.save()
 
         return Response({
-            'order_id':    order['id'],
-            'amount':      order['amount'],
-            'currency':    order['currency'],
-            'key':         RAZORPAY_KEY_ID,
-            'post_id':     post.id,
-            'name':        'Controlled Motives',
-            'description': post.title,
+            'order_id':     order['id'],
+            'amount':       order['amount'],
+            'currency':     order['currency'],
+            'key':          RAZORPAY_KEY_ID,
+            'content_type': content_type,
+            'item_id':      obj.id,
+            'post_id':      obj.id if model is Post else None,  # back-compat for old callers
+            'name':         'Controlled Motives',
+            'description':  getattr(obj, 'title', '') or '',
         })
 
     except Exception as e:
         traceback.print_exc()
         return Response({'error': f'Unexpected server error: {e}'}, status=500)
 
-def _mark_post_paid(post, payment_id):
-    """Idempotent — safe to call from both the verify endpoint and the webhook."""
-    from .emails import send_purchase_confirmation_email, send_collector_welcome_email
-
-    if post.mint_status == 'minted':
-        return
-
-    post.transaction_id = payment_id
-    post.mint_date       = timezone.now()
-    post.mint_status     = 'minted'
-    post.is_for_sale      = False
-    post.save(update_fields=['transaction_id', 'mint_date', 'mint_status', 'is_for_sale'])
-
-    buyer = post.buyer
-    if buyer and buyer.email:
-        try:
-            if not getattr(buyer, 'is_collector', False):
-                buyer.is_collector = True
-                buyer.save()
-                send_collector_welcome_email(buyer, post)
-            else:
-                send_purchase_confirmation_email(buyer, post)
-        except Exception as e:
-            print(f"Purchase email error: {e}")
-
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def verify_razorpay_payment(request):
-    """
-    Called from Razorpay Checkout's `handler` callback right after a
-    successful payment. We recompute the signature server-side rather
-    than trusting the client — Razorpay's documented way to confirm a
-    payment actually belongs to the order it claims to.
-    """
     order_id   = request.data.get('razorpay_order_id')
     payment_id = request.data.get('razorpay_payment_id')
     signature  = request.data.get('razorpay_signature')
@@ -1820,12 +1862,17 @@ def verify_razorpay_payment(request):
     if not (order_id and payment_id and signature):
         return Response({'error': 'Missing Razorpay verification fields.'}, status=400)
 
-    try:
-        post = Post.objects.get(razorpay_order_id=order_id)
-    except Post.DoesNotExist:
-        return Response({'error': 'No post matches this order.'}, status=404)
+    obj, model = None, None
+    for candidate_model in (Post, Artwork):
+        found = candidate_model.objects.filter(razorpay_order_id=order_id).first()
+        if found:
+            obj, model = found, candidate_model
+            break
 
-    if post.buyer_id != request.user.id:
+    if obj is None:
+        return Response({'error': 'No item matches this order.'}, status=404)
+
+    if obj.buyer_id != request.user.id:
         return Response({'error': 'This order does not belong to you.'}, status=403)
 
     expected = hmac.new(
@@ -1837,9 +1884,10 @@ def verify_razorpay_payment(request):
     if not hmac.compare_digest(expected, signature):
         return Response({'error': 'Signature verification failed.'}, status=400)
 
-    _mark_post_paid(post, payment_id)
+    _mark_sold(obj, model, payment_id)
 
-    serializer = PostSerializer(post, context={'request': request})
+    serializer_cls = PostSerializer if model is Post else ArtworkSerializer
+    serializer = serializer_cls(obj, context={'request': request})
     return Response(serializer.data)
 
 
@@ -1847,12 +1895,6 @@ def verify_razorpay_payment(request):
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def razorpay_webhook(request):
-    """
-    Backup path in case the browser closes before verify_razorpay_payment
-    fires — same redundancy idea as paynow_result_webhook alongside
-    deposit_status. Configure this URL under Razorpay Dashboard →
-    Webhooks, subscribed to payment.captured and payment.failed.
-    """
     signature = request.META.get('HTTP_X_RAZORPAY_SIGNATURE')
     if not signature or not RAZORPAY_WEBHOOK_SECRET:
         return Response({'error': 'Webhook not configured or signature missing.'}, status=400)
@@ -1867,21 +1909,25 @@ def razorpay_webhook(request):
     payload    = event.get('payload', {}).get('payment', {}).get('entity', {})
     order_id   = payload.get('order_id')
     payment_id = payload.get('id')
+    notes      = payload.get('notes', {}) or {}
+    content_type = notes.get('content_type', 'post')
 
     if not order_id:
         return Response({'ok': True, 'ignored': True})
 
-    post = Post.objects.filter(razorpay_order_id=order_id).first()
-    if not post:
+    model = PURCHASABLE_MODELS.get(content_type, Post)
+    obj = model.objects.filter(razorpay_order_id=order_id).first()
+    if not obj:
         return Response({'ok': True, 'ignored': True})
 
     if event_type == 'payment.captured':
-        _mark_post_paid(post, payment_id)
+        _mark_sold(obj, model, payment_id)
     elif event_type == 'payment.failed':
-        if post.mint_status != 'minted':
-            post.mint_status = 'failed'
-            post.is_for_sale = True
-            post.save(update_fields=['mint_status', 'is_for_sale'])
+        if not _is_sold(obj, model):
+            obj.is_for_sale = True
+            if model is Post:
+                obj.mint_status = 'failed'
+            obj.save()
 
     return Response({'ok': True})
 
