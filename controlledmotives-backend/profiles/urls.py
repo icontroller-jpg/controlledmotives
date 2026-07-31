@@ -26,6 +26,7 @@ from .views import (
     NotificationViewSet,
     forgot_password,
     reset_password,
+    detect_currency,
     SubscriptionPlanViewSet,
     EthereumTransactionViewSet,
     PostViewSet,
@@ -278,6 +279,7 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     path('api/about/',           views.about_page,      name='about'),
     path('api/search/',          views.search,          name='search'),
     path('api/submit-feedback/', views.submit_feedback, name='submit_feedback'),
+    path('api/currency/detect/', views.detect_currency, name='detect_currency'),
 
     # ── Stories ────────────────────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),

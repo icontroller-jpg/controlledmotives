@@ -2447,3 +2447,66 @@ def reset_password(request):
             "message": "Password updated successfully.",
         }
     )
+
+
+COUNTRY_CURRENCY_MAP = {
+    'GB': 'GBP', 'US': 'USD', 'IN': 'INR', 'EU': 'EUR',
+    'DE': 'EUR', 'FR': 'EUR', 'CA': 'CAD', 'AU': 'AUD',
+    'ZW': 'USD', 'ZA': 'ZAR', 'NG': 'NGN', 'AE': 'AED',
+    # extend as needed — fall back to USD for anything unmapped
+}
+
+CURRENCY_SYMBOLS = {
+    'GBP': '£', 'USD': '$', 'EUR': '€', 'INR': '₹',
+    'CAD': 'CA$', 'AUD': 'A$', 'ZAR': 'R', 'NGN': '₦', 'AED': 'د.إ',
+}
+
+def _get_client_ip(request):
+    # Render/Heroku-style proxies set X-Forwarded-For
+    xff = request.META.get('HTTP_X_FORWARDED_FOR')
+    if xff:
+        return xff.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR')
+
+def _rate_cache_key(base, target):
+    return f'fx:{base}:{target}'
+
+def _get_rate(base, target):
+    if base == target:
+        return 1.0
+    key = _rate_cache_key(base, target)
+    rate = cache.get(key)
+    if rate is not None:
+        return rate
+    resp = requests.get(
+        'https://api.frankfurter.dev/v1/latest',
+        params={'base': base, 'symbols': target},
+        timeout=5,
+    )
+    resp.raise_for_status()
+    rate = resp.json().get('rates', {}).get(target)
+    if rate:
+        cache.set(key, rate, 6 * 60 * 60)  # 6h, same TTL as your INR cache
+    return rate
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def detect_currency(request):
+    ip = _get_client_ip(request)
+    country = 'GB'  # sensible default if lookup fails
+
+    try:
+        geo = requests.get(f'https://ipapi.co/{ip}/json/', timeout=4).json()
+        country = geo.get('country_code') or country
+    except Exception:
+        pass  # keep default on any failure — never block the page on this
+
+    currency = COUNTRY_CURRENCY_MAP.get(country, 'USD')
+    rate = _get_rate('GBP', currency) or 1.0  # your prices are stored in GBP
+
+    return Response({
+        'country':  country,
+        'currency': currency,
+        'symbol':   CURRENCY_SYMBOLS.get(currency, currency),
+        'rate':     rate,  # multiply a GBP price by this to convert
+    })
