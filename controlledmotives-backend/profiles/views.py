@@ -1751,8 +1751,8 @@ def create_razorpay_order(request):
     """
     Creates a Razorpay Order for either a Post or an Artwork's asking
     price. Accepts content_type ('post' | 'artwork', default 'post') +
-    item_id, but also still accepts the older post_id key for backward
-    compatibility with any caller that hasn't been updated.
+    item_id, but also still accepts the older post_id/artwork_id keys
+    for backward compatibility with any caller that hasn't been updated.
     """
     try:
         if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
@@ -1842,7 +1842,8 @@ def create_razorpay_order(request):
             'key':          RAZORPAY_KEY_ID,
             'content_type': content_type,
             'item_id':      obj.id,
-            'post_id':      obj.id if model is Post else None,  # back-compat for old callers
+            'post_id':      obj.id if model is Post else None,     # back-compat for old callers
+            'artwork_id':   obj.id if model is Artwork else None,  # back-compat, mirrors post_id
             'name':         'Controlled Motives',
             'description':  getattr(obj, 'title', '') or '',
         })
