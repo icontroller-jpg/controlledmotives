@@ -543,6 +543,104 @@ class PayoutTransaction(models.Model):
         return f"{self.user} — ${self.amount_usd} {self.method} [{self.status}]"
 
 
+# --------------------------------------------------------------------------- #
+#  RazorpayX bank/UPI payout — second withdrawal rail alongside PayoutCard.    #
+#  RazorpayX has no "card payout" concept, only fund accounts of type         #
+#  bank_account or vpa, so this mirrors PayoutCard/PayoutTransaction's shape  #
+#  with fields for those instead.                                             #
+# --------------------------------------------------------------------------- #
+
+class PayoutBankAccount(models.Model):
+    """
+    A bank account or UPI ID registered as a RazorpayX fund account for
+    payouts. No full account number is stored — only Razorpay's fund
+    account ID + display fields (last 4 digits / VPA).
+    """
+    class AccountType(models.TextChoices):
+        BANK = "bank", "Bank account"
+        UPI  = "upi",  "UPI"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="payout_bank_accounts",
+    )
+    account_type = models.CharField(max_length=10, choices=AccountType.choices)
+
+    # Bank sub-type display fields (blank for UPI)
+    account_holder_name  = models.CharField(max_length=120, blank=True)
+    account_number_last4 = models.CharField(max_length=4,  blank=True)
+    ifsc                 = models.CharField(max_length=11, blank=True)
+
+    # UPI sub-type display field (blank for bank)
+    vpa = models.CharField(max_length=120, blank=True)
+
+    razorpay_contact_id      = models.CharField(max_length=64, blank=True)
+    razorpay_fund_account_id = models.CharField(max_length=64, blank=True)
+
+    is_default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "wallet_payout_bank_account"
+        ordering = ["-is_default", "-created_at"]
+
+    def __str__(self):
+        label = self.vpa if self.account_type == self.AccountType.UPI else f"••••{self.account_number_last4}"
+        return f"{self.user.username} — {label}"
+
+
+class RazorpayXPayout(models.Model):
+    """
+    Audit record for every RazorpayX bank/UPI payout request — the
+    bank/UPI counterpart to PayoutTransaction.
+    """
+    class Mode(models.TextChoices):
+        IMPS = "IMPS", "IMPS (instant)"
+        NEFT = "NEFT", "NEFT (standard)"
+        UPI  = "UPI",  "UPI (instant)"
+
+    class Status(models.TextChoices):
+        PENDING    = "pending",    "Pending"
+        PROCESSING = "processing", "Processing"
+        PROCESSED  = "processed",  "Processed"
+        FAILED     = "failed",     "Failed"
+        REVERSED   = "reversed",   "Reversed"
+
+    user         = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="razorpayx_payouts",
+    )
+    bank_account = models.ForeignKey(
+        PayoutBankAccount,
+        on_delete=models.PROTECT,
+        related_name="payouts",
+    )
+
+    amount_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_inr = models.DecimalField(max_digits=12, decimal_places=2)
+    mode       = models.CharField(max_length=10, choices=Mode.choices)
+
+    razorpayx_payout_id = models.CharField(max_length=64, blank=True, db_index=True)
+    idempotency_key     = models.CharField(max_length=64, unique=True)
+
+    status             = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    failure_reason      = models.TextField(blank=True)
+    reversed_to_wallet  = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wallet_razorpayx_payout"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} — ${self.amount_usd} {self.mode} [{self.status}]"
+
+
 from decimal import Decimal
 
 from django.conf import settings
@@ -653,3 +751,4 @@ def credit_treasury(asset: str, amount: Decimal) -> None:
 
 auditlog.register(AssetBalance)
 auditlog.register(PayoutTransaction)
+auditlog.register(RazorpayXPayout)

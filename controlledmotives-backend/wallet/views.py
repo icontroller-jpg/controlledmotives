@@ -701,12 +701,7 @@ def buy_artwork(request):
 
 
 # =========================================================================== #
-#  execute_swap — REPLACE your existing version in wallet/views.py            #
-# =========================================================================== #
-#
-#  The only change from your original:
-#      spread profit is credited to TREASURY via credit_treasury().
-#
+#  execute_swap                                                                #
 # =========================================================================== #
 
 @api_view(["POST"])
@@ -750,12 +745,8 @@ def execute_swap(request):
     received_amount = amount / effective_price
 
     # ── Spread profit = what the platform earns on this swap ──────────── #
-    # Market rate would give: amount / market_price
-    # We give:                amount / effective_price   (less to the user)
-    # Difference in from_asset terms:
     fair_received = amount / Decimal(str(market_price))
     spread_profit = (fair_received - received_amount).quantize(Decimal("0.000000000000000001"))
-    # spread_profit is denominated in to_asset
 
     try:
         with db_transaction.atomic():
