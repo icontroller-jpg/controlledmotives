@@ -22,16 +22,7 @@ from .razorpayx_views import (
      razorpayx_withdraw,
      razorpayx_webhook,
  )
-from .views import (
-    request_withdrawal_otp,
-    buy_artwork,
-    # ── RazorpayX bank/UPI payout — added ──
-    payout_bank_accounts_list,
-    payout_bank_account_add,
-    payout_bank_account_delete,
-    razorpayx_withdraw,
-    razorpayx_webhook,
-)
+
 from .deposit_views import deposit_create, deposit_status, deposit_webhook, paynow_webhook
 
 urlpatterns = [
