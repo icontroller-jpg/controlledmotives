@@ -297,6 +297,11 @@ PAYNOW_RETURN_URL = f"{FRONTEND_URL}/wallet/deposit/return"
 PAYNOW_RESULT_URL = "https://api.controlledmotives.com/api/wallet/deposit/paynow/webhook/"
 PAYNOW_MERCHANT_LOGIN_EMAIL = os.environ.get('PAYNOW_MERCHANT_LOGIN_EMAIL')
 
+
+RAZORPAYX_ACCOUNT_NUMBER = os.environ.get("RAZORPAYX_ACCOUNT_NUMBER", "")
+RAZORPAYX_WEBHOOK_SECRET = os.environ.get("RAZORPAYX_WEBHOOK_SECRET", "")
+RAZORPAYX_MIN_PAYOUT_INR = os.environ.get("RAZORPAYX_MIN_PAYOUT_INR", "100")
+
 # settings.py
 import os
 

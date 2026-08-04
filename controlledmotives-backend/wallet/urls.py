@@ -14,19 +14,21 @@ from .payout_views import (
      payout_withdraw,
 
  )
-
 from .razorpayx_views import (
-     payout_bank_accounts_list,
-     payout_bank_account_add,
-     payout_bank_account_delete,
-     razorpayx_withdraw,
-     razorpayx_webhook,
- )
-from .views import (
-    request_withdrawal_otp,
-    buy_artwork,
-    # ── RazorpayX bank/UPI payout — added ──
+    payout_bank_accounts_list,
+    payout_bank_account_add,
+    payout_bank_account_delete,
+    razorpayx_withdraw,
+    razorpayx_webhook,
 )
+from .binance_treasury_views import (
+    treasury_dashboard,
+    binance_convert_quote,
+    binance_convert_confirm,
+    binance_withdraw_usdt,
+    binance_check_status,
+)
+from .views import request_withdrawal_otp, buy_artwork
 from .deposit_views import deposit_create, deposit_status, deposit_webhook, paynow_webhook
 
 urlpatterns = [
@@ -44,26 +46,26 @@ urlpatterns = [
     path("payout/withdraw/",      payout_withdraw,     name="payout-withdraw"),
 
     # ── Bank/UPI payout (RazorpayX) — added ──
-    path("payout/bank-accounts/",              payout_bank_accounts_list,  name="payout-bank-accounts"),
-    path("payout/bank-accounts/add/",          payout_bank_account_add,   name="payout-bank-account-add"),
-    path("payout/bank-accounts/<int:account_id>/", payout_bank_account_delete, name="payout-bank-account-delete"),
-    path("payout/razorpayx/withdraw/",         razorpayx_withdraw,        name="razorpayx-withdraw"),
-    path("payout/razorpayx/webhook/",          razorpayx_webhook,         name="razorpayx-webhook"),
-
     path("payout/bank-accounts/",                  payout_bank_accounts_list,  name="payout-bank-accounts"),
     path("payout/bank-accounts/add/",              payout_bank_account_add,   name="payout-bank-account-add"),
     path("payout/bank-accounts/<int:account_id>/", payout_bank_account_delete, name="payout-bank-account-delete"),
     path("payout/razorpayx/withdraw/",             razorpayx_withdraw,        name="razorpayx-withdraw"),
     path("payout/razorpayx/webhook/",              razorpayx_webhook,         name="razorpayx-webhook"),
 
+    # ── Treasury bridge: Paynow → Binance Convert/Withdraw → RazorpayX (staff-only) ──
+    path("treasury/dashboard/", treasury_dashboard, name="treasury-dashboard"),
+    path("treasury/binance/convert/quote/", binance_convert_quote, name="binance-convert-quote"),
+    path("treasury/binance/convert/confirm/", binance_convert_confirm, name="binance-convert-confirm"),
+    path("treasury/binance/withdraw/", binance_withdraw_usdt, name="binance-withdraw"),
+    path("treasury/binance/status/<int:conversion_id>/", binance_check_status, name="binance-check-status"),
     path("otp/request/", request_withdrawal_otp, name="withdrawal-otp"),
 
     # NOTE (pre-existing, not touched): this path is registered under this
     # file, which your main urls.py mounts at "api/wallet/" — so as written
     # buy_artwork actually resolves at /api/wallet/api/art/buy/, not
-    # /api/art/buy/. Leaving this alone since it's unrelated to the Razorpay
-    # payout wiring, but flagging in case api.js's buyArtwork() call
-    # (currently posting to /api/art/buy/) is hitting a 404 because of it.
+    # /api/art/buy/. Flagging since api.js's buyArtwork() posts to
+    # /api/art/buy/ directly and would 404 against this. Unrelated to the
+    # Razorpay payout wiring, so left as-is.
     path("api/art/buy/", buy_artwork, name="buy_artwork"),
 
     path("deposit/create/",  deposit_create,  name="deposit-create"),

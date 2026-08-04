@@ -749,6 +749,78 @@ def credit_treasury(asset: str, amount: Decimal) -> None:
     )
     treasury_bal.credit(amount)
 
+# --------------------------------------------------------------------------- #
+#  Binance treasury bridge — Paynow (Zimbabwe, USD/ZWL) → Binance Convert     #
+#  (fiat-pegged balance → USDT) → USDT withdrawn on-chain to the Indian       #
+#  exchange / liquidity partner → later wired into RazorpayX (India, INR).   #
+#                                                                              #
+#  Staff-initiated, API-executed: staff triggers each leg from the treasury   #
+#  dashboard, this app calls Binance's real Convert/Withdraw endpoints, and   #
+#  the response is recorded here for audit + reconciliation against          #
+#  PlatformTreasury's running USDT balance.                                  #
+# --------------------------------------------------------------------------- #
+
+class BinanceTreasuryConversion(models.Model):
+    """
+    Audit record for every Binance treasury operation:
+        BUY      — fiat-pegged asset converted to USDT (Convert API)
+        WITHDRAW — USDT sent on-chain to the Indian exchange / liquidity
+                   partner's deposit address (Withdraw API)
+    """
+    class Direction(models.TextChoices):
+        BUY      = "buy",      "Buy (fiat asset → USDT via Convert)"
+        WITHDRAW = "withdraw", "Withdraw (USDT → on-chain to liquidity partner)"
+
+    class Status(models.TextChoices):
+        PENDING   = "pending",   "Pending (awaiting confirmation)"
+        CONFIRMED = "confirmed", "Confirmed"
+        FAILED    = "failed",    "Failed"
+
+    initiated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="binance_treasury_conversions",
+        help_text="Staff member who initiated this treasury operation.",
+    )
+    direction = models.CharField(max_length=10, choices=Direction.choices)
+
+    # For BUY: fiat-pegged amount converted. For WITHDRAW: USDT amount sent.
+    source_amount   = models.DecimalField(max_digits=20, decimal_places=6)
+    source_currency = models.CharField(max_length=10)  # e.g. "USD" (buy) or "USDT" (withdraw)
+
+    # For BUY: USDT amount received back from Convert. For WITHDRAW: null
+    # (the destination amount is the recipient exchange's problem, not ours —
+    # we only know what left our Binance account, minus network fee).
+    settled_amount   = models.DecimalField(max_digits=20, decimal_places=6, null=True, blank=True)
+    settled_currency = models.CharField(max_length=10, blank=True)
+
+    # WITHDRAW-only: destination on-chain details
+    network             = models.CharField(max_length=20, blank=True)  # e.g. "TRX", "BSC"
+    destination_address = models.CharField(max_length=128, blank=True)
+    tx_hash              = models.CharField(max_length=128, blank=True)
+
+    binance_quote_id    = models.CharField(max_length=64, blank=True, db_index=True)  # BUY
+    binance_order_id    = models.CharField(max_length=64, blank=True, db_index=True)  # BUY
+    binance_withdraw_id = models.CharField(max_length=64, blank=True, db_index=True)  # WITHDRAW
+
+    status         = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    failure_reason = models.TextField(blank=True)
+    notes          = models.TextField(blank=True, help_text="e.g. which Paynow settlement batch this corresponds to.")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wallet_binance_treasury_conversion"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.direction} {self.source_amount} {self.source_currency} [{self.status}]"
+
+
 auditlog.register(AssetBalance)
 auditlog.register(PayoutTransaction)
 auditlog.register(RazorpayXPayout)
+auditlog.register(BinanceTreasuryConversion)
+auditlog.register(PlatformTreasury)
