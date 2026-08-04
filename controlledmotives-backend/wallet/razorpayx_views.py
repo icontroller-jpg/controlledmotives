@@ -48,6 +48,11 @@ from .models import AssetBalance, get_or_create_balance
 from .models import PayoutBankAccount, RazorpayXPayout, WithdrawalOTP
 from .throttles import WithdrawalThrottle
 
+import logging
+import traceback
+
+log = logging.getLogger(__name__)
+
 RAZORPAY_KEY_ID          = getattr(settings, "RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET      = getattr(settings, "RAZORPAY_KEY_SECRET", "")
 RAZORPAYX_ACCOUNT_NUMBER = getattr(settings, "RAZORPAYX_ACCOUNT_NUMBER", "")
@@ -130,11 +135,40 @@ def payout_bank_account_add(request):
     Creates a Razorpay Contact + Fund Account for the user, then stores a
     local record pointing at it. Response: serialised PayoutBankAccount.
     """
+    try:
+        return _payout_bank_account_add(request)
+    except Exception as e:
+        tb = traceback.format_exc()
+        log.error(f"[payout_bank_account_add] unhandled exception for user={request.user.id}: {e}\n{tb}")
+        error_body = {"error": "Something went wrong adding this account.", "error_type": "UNEXPECTED_ERROR"}
+        if settings.DEBUG:
+            error_body["exception"] = str(e)
+            error_body["traceback"] = tb
+        return Response(error_body, status=500)
+
+
+def _payout_bank_account_add(request):
     account_type = request.data.get("account_type")
     if account_type not in (PayoutBankAccount.AccountType.BANK, PayoutBankAccount.AccountType.UPI):
         return Response({"error": "account_type must be 'bank' or 'upi'."}, status=400)
-    if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
-        return Response({"error": "Razorpay is not configured on the server."}, status=500)
+
+    # ── Explicit config check — this is almost certainly what's crashing.
+    # Without this check, a missing key means _razorpay_auth() returns
+    # (None, None), requests silently sends unauthenticated, Razorpay
+    # returns a 401 as HTML/plain-text (not JSON), and .json() on that
+    # response throws deep inside the try block below — that's a plausible
+    # source of an unhandled exception that never reaches your except. ──
+    missing = [name for name, val in (
+        ("RAZORPAY_KEY_ID", RAZORPAY_KEY_ID),
+        ("RAZORPAY_KEY_SECRET", RAZORPAY_KEY_SECRET),
+    ) if not val]
+    if missing:
+        log.error(f"[payout_bank_account_add] missing env vars: {missing}")
+        return Response({
+            "error": "Razorpay is not configured on the server.",
+            "error_type": "RAZORPAY_NOT_CONFIGURED",
+            "missing": missing if settings.DEBUG else None,
+        }, status=500)
 
     user = request.user
 
@@ -152,8 +186,18 @@ def payout_bank_account_add(request):
         )
         contact_resp.raise_for_status()
         contact = contact_resp.json()
+    except pyrequests.exceptions.HTTPError as e:
+        body = e.response.text if e.response is not None else str(e)
+        log.error(f"[payout_bank_account_add] Razorpay contact creation HTTP error: {body}")
+        return Response({"error": f"Razorpay rejected the contact request: {body}"}, status=400)
     except pyrequests.exceptions.RequestException as e:
+        log.error(f"[payout_bank_account_add] Razorpay contact creation network error: {e}")
         return Response({"error": f"Could not create Razorpay contact: {e}"}, status=502)
+    except ValueError as e:
+        # contact_resp.json() failed to parse — response wasn't JSON at all
+        raw = contact_resp.text if 'contact_resp' in dir() else "<no response>"
+        log.error(f"[payout_bank_account_add] Razorpay contact response not JSON: {raw}")
+        return Response({"error": "Razorpay returned an unexpected response.", "error_type": "RAZORPAY_BAD_RESPONSE"}, status=502)
 
     fa_payload = {"contact_id": contact["id"]}
     account_holder_name = ""
@@ -193,9 +237,11 @@ def payout_bank_account_add(request):
         try:
             description = e.response.json().get("error", {}).get("description", str(e))
         except Exception:
-            description = str(e)
+            description = e.response.text if e.response is not None else str(e)
+        log.error(f"[payout_bank_account_add] Razorpay fund_account HTTP error: {description}")
         return Response({"error": f"Razorpay: {description}"}, status=400)
     except pyrequests.exceptions.RequestException as e:
+        log.error(f"[payout_bank_account_add] Razorpay fund_account network error: {e}")
         return Response({"error": f"Could not create fund account: {e}"}, status=502)
 
     is_first = not PayoutBankAccount.objects.filter(user=user).exists()
@@ -212,7 +258,6 @@ def payout_bank_account_add(request):
         is_default=is_first,
     )
     return Response(_serialize_bank_account(record), status=201)
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 2. List bank accounts / UPI IDs
