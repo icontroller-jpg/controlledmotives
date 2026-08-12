@@ -235,10 +235,7 @@ export default function Gallery() {
 
         {!initialLoad && (
           <div className="gallery__meta">
-            <p className="gallery__count">
-              {totalCount.toLocaleString()} works in collection
-              {userUploads.length > 0 && ` · ${userUploads.length} uploaded`}
-            </p>
+
           </div>
         )}
 
