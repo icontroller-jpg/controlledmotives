@@ -6,7 +6,6 @@ from .models import (
     ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
     ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist, Deposit, FiatWallet
 )
-from rest_framework.permissions import IsAdminUser
 
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated, AllowAny
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -143,11 +142,6 @@ def _is_rate_limited(key, limit, period_seconds):
         return False
     return current > limit
 
-
-class AdminPostListView(generics.ListAPIView):
-    queryset = Post.objects.all().select_related('artist').order_by('-created_at')
-    serializer_class = PostSerializer
-    permission_classes = [IsAdminUser]
 
 
 # ──────────────────────────────────────────────
