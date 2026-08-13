@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import './AdminPage.css';
+import './Admin.css';
 
 // ── Access guard ─────────────────────────────────────────────────────────
 // Assumes the backend returns user_type: 'admin' for staff accounts (same
