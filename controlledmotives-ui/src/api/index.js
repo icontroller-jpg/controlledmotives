@@ -9,6 +9,32 @@ const getAuthHeaders = () => {
     : { 'Content-Type': 'application/json' };
 };
 
+// ── Session expiry ────────────────────────────────────────────────────────
+// Called whenever a token refresh fails (refresh token missing/expired/
+// invalid). Clears stale auth state and redirects to /login. Guarded so
+// that if several requests 401 at once (e.g. a Promise.all of calls), we
+// only navigate once instead of thrashing window.location repeatedly.
+
+const redirectingToLogin = { current: false };
+
+const handleSessionExpired = () => {
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  localStorage.removeItem('user_type');
+
+  if (!redirectingToLogin.current) {
+    redirectingToLogin.current = true;
+    const returnTo = encodeURIComponent(
+      window.location.pathname + window.location.search
+    );
+    window.location.href = `/login?redirect=${returnTo}`;
+  }
+
+  // Never-resolving promise: callers awaiting api.xxx() won't run their
+  // .then()/catch()/render logic after we've already navigated away.
+  return new Promise(() => {});
+};
+
 // ── Token refresh ──────────────────────────────────────────────────────────
 
 let refreshPromise = null;
@@ -54,10 +80,7 @@ const get = async (path, auth = false, _retry = true) => {
       await doRefreshToken();
       return get(path, auth, false);
     } catch {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('user_type');
-      throw new Error('Session expired. Please log in again.');
+      return handleSessionExpired();
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
@@ -81,10 +104,7 @@ const post = async (path, body, auth = true, _retry = true) => {
       await doRefreshToken();
       return post(path, body, auth, false);
     } catch {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('user_type');
-      throw new Error('Session expired. Please log in again.');
+      return handleSessionExpired();
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
@@ -111,10 +131,7 @@ const patch = async (path, body, _retry = true) => {
       await doRefreshToken();
       return patch(path, body, false);
     } catch {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('user_type');
-      throw new Error('Session expired. Please log in again.');
+      return handleSessionExpired();
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
@@ -137,10 +154,7 @@ const del = async (path, _retry = true) => {
       await doRefreshToken();
       return del(path, false);
     } catch {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('user_type');
-      throw new Error('Session expired. Please log in again.');
+      return handleSessionExpired();
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
@@ -166,10 +180,7 @@ const uploadFile = async (path, formData, _retry = true) => {
       await doRefreshToken();
       return uploadFile(path, formData, false);
     } catch {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      localStorage.removeItem('user_type');
-      throw new Error('Session expired. Please log in again.');
+      return handleSessionExpired();
     }
   }
   if (!res.ok) throw new Error(`Upload error ${res.status}`);
@@ -220,6 +231,10 @@ export const login = async (username, password) => {
   }
 
   storeAuthResponse(data);
+
+  // A fresh login means any prior "redirecting to login" state is stale —
+  // clear the guard so a future session expiry can redirect again.
+  redirectingToLogin.current = false;
 
   try {
     const me = await fetch(`${BASE}/api/me/`, {
