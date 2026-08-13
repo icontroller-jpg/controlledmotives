@@ -4,12 +4,10 @@ import { api } from '../api';
 import './Admin.css';
 
 // ── Access guard ─────────────────────────────────────────────────────────
-// Assumes the backend returns user_type: 'admin' for staff accounts (same
-// field the rest of the app already reads via getUserType()). If your
-// backend uses a different flag (e.g. is_staff on /api/me/), swap the
-// check below — everything else in this file is unaffected.
+// Checks Django's real is_staff flag (the same one PostViewSet checks on
+// the backend), stored in localStorage by login()/getMyProfile in api.js.
 function isAdmin() {
-  return localStorage.getItem('user_type') === 'admin';
+  return localStorage.getItem('is_staff') === 'true';
 }
 
 const ART_TYPES = [
@@ -190,13 +188,13 @@ function CreateListingTab() {
 
 // ── Post Moderation tab ─────────────────────────────────────────────────
 //
-// Needs backend support:
-//   1. GET /api/admin/posts/          — all posts across all users
-//   2. PATCH /api/posts/<id>/         — must allow staff to edit posts they
-//      don't own (PostViewSet currently scopes partial_update to the
-//      requesting user), and the Post serializer must accept `is_listed`.
+// Uses the existing GET /api/posts/ and PATCH /api/posts/<id>/ endpoints.
+// No dedicated admin endpoint needed — PostViewSet.get_queryset() now
+// returns every post when request.user.is_staff is true, and update/
+// partial_update/destroy all allow staff to bypass the ownership check.
 //
-// See api.js: adminGetAllPosts / api.updatePost.
+// Still needs: Post model + serializer to have an `is_listed` boolean
+// field for the toggle below to actually persist.
 
 function ModerationTab() {
   const [posts, setPosts] = useState([]);
@@ -208,7 +206,7 @@ function ModerationTab() {
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
-    api.adminGetAllPosts()
+    api.getPosts()
       .then(data => {
         const items = Array.isArray(data) ? data : (data.results ?? []);
         setPosts(items);

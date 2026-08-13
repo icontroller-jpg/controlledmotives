@@ -31,6 +31,7 @@ const handleSessionExpired = (redirectOnExpiry = true) => {
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
   localStorage.removeItem('user_type');
+  localStorage.removeItem('is_staff');
 
   if (!redirectOnExpiry) {
     throw new Error('Session expired. Please log in again.');
@@ -214,6 +215,7 @@ const storeAuthResponse = (data) => {
 };
 
 export const getUserType = () => localStorage.getItem('user_type') || 'artist';
+export const isStaffUser = () => localStorage.getItem('is_staff') === 'true';
 
 export const login = async (username, password) => {
   const res = await fetch(`${BASE}/api/token/`, {
@@ -268,6 +270,11 @@ export const login = async (username, password) => {
     if (u.username) {
       localStorage.setItem("username", u.username);
     }
+
+    // Django's real staff flag — separate from the custom user_type field.
+    // Stored as a string since localStorage only holds strings; read back
+    // with isStaffUser() below (or AdminPage.jsx's isAdmin()).
+    localStorage.setItem("is_staff", u.is_staff ? "true" : "false");
   } catch {}
 
   return data;
@@ -280,6 +287,7 @@ export const logout = () => {
   localStorage.removeItem('refresh_token');
   localStorage.removeItem('user_type');
   localStorage.removeItem('username');
+  localStorage.removeItem('is_staff');
 };
 
 export const refreshToken = doRefreshToken;
