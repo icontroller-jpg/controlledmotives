@@ -34,6 +34,7 @@ import Deposit            from './pages/Deposit';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
+import AdminPage  from "./pages/Admin.jsx";
 
 const Moments = lazy(() => import('./pages/Moments'));
 
@@ -129,6 +130,8 @@ export default function App() {
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
+          <Route path="/admin-1707" element={<AdminPage />} />
+
 
           {/* ── Fullscreen, no navbar/footer ── */}
           <Route path="/moments" element={
