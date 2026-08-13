@@ -208,6 +208,16 @@ function RightSidebar() {
   const [showAllOpen, setShowAllOpen] = useState(false);
 
   useEffect(() => {
+    // Guests (no access_token) never had a session to expire — skip the
+    // authed fetch entirely instead of firing it, catching the "Session
+    // expired" throw, and rendering a blank profile row + empty
+    // suggestions section that looks like something broke.
+    const token = localStorage.getItem('access_token');
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
     Promise.all([api.getMyProfile(), api.getSuggestedUsers()])
       .then(([profile, suggested]) => {
         setMe({
@@ -227,51 +237,63 @@ function RightSidebar() {
   };
 
   const previewSuggestions = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
+  const isGuest = !me && !loading;
 
   return (
     <aside className="rightsidebar">
-      <div className="rs-profile">
-        <div className="rs-avatar" style={{
-          background: me?.avatar ? 'transparent' : getAvatarColor(me?.username),
-          overflow: 'hidden', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)',
-        }}>
-          {me?.avatar
-            ? <img src={me.avatar} alt={me.username} style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
-            : getInitials(me?.username)}
-        </div>
-        <div className="rs-info">
-          <Link to={`/profile`} className="rs-name">{me?.username ?? '—'}</Link>
-
-          <span className="rs-handle">@{me?.username ?? '—'}</span>
-        </div>
-        <button className="rs-switch-btn">Switch</button>
-      </div>
-
-      <div className="rs-section">
-        <div className="rs-section-head">
-          <span className="rs-section-title">suggested for you</span>
-          {!loading && suggestions.length > 0 && (
-            <button className="rs-section-action" onClick={() => setShowAllOpen(true)}>
-              see all
-            </button>
-          )}
-        </div>
-        {loading && Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rs-suggest" style={{ opacity: 0.4 }}>
-            <div className="rs-suggest-av" style={{ background: '#eee' }} />
-            <div className="rs-suggest-info"><span className="rs-suggest-name">loading…</span></div>
+      {isGuest ? (
+        <div className="rs-profile">
+          <div className="rs-info">
+            <Link to="/login" className="rs-name">Log in</Link>
+            <span className="rs-handle">to see your profile &amp; suggestions</span>
           </div>
-        ))}
-        {!loading && previewSuggestions.map(u => (
-          <SuggestionRow
-            key={u.id}
-            user={u}
-            isFollowing={!!followed[u.id]}
-            onFollow={handleFollow}
-          />
-        ))}
-      </div>
+        </div>
+      ) : (
+        <div className="rs-profile">
+          <div className="rs-avatar" style={{
+            background: me?.avatar ? 'transparent' : getAvatarColor(me?.username),
+            overflow: 'hidden', display: 'flex', alignItems: 'center',
+            justifyContent: 'center', fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)',
+          }}>
+            {me?.avatar
+              ? <img src={me.avatar} alt={me.username} style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
+              : getInitials(me?.username)}
+          </div>
+          <div className="rs-info">
+            <Link to={`/profile`} className="rs-name">{me?.username ?? '—'}</Link>
+
+            <span className="rs-handle">@{me?.username ?? '—'}</span>
+          </div>
+          <button className="rs-switch-btn">Switch</button>
+        </div>
+      )}
+
+      {!isGuest && (
+        <div className="rs-section">
+          <div className="rs-section-head">
+            <span className="rs-section-title">suggested for you</span>
+            {!loading && suggestions.length > 0 && (
+              <button className="rs-section-action" onClick={() => setShowAllOpen(true)}>
+                see all
+              </button>
+            )}
+          </div>
+          {loading && Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="rs-suggest" style={{ opacity: 0.4 }}>
+              <div className="rs-suggest-av" style={{ background: '#eee' }} />
+              <div className="rs-suggest-info"><span className="rs-suggest-name">loading…</span></div>
+            </div>
+          ))}
+          {!loading && previewSuggestions.map(u => (
+            <SuggestionRow
+              key={u.id}
+              user={u}
+              isFollowing={!!followed[u.id]}
+              onFollow={handleFollow}
+            />
+          ))}
+        </div>
+      )}
 
         <p className="rs-footer">
           <a href="/about">About</a> · <a href="/help">Help</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>

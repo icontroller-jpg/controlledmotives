@@ -268,15 +268,18 @@ export default function Notifications({ isOpen = true, onClose }) {
 
   const markAllRead = () =>
     api.markAllNotificationsRead()
-      .then(() => setItems(prev => prev.map(n => ({ ...n, read: true }))));
+      .then(() => setItems(prev => prev.map(n => ({ ...n, read: true }))))
+      .catch(() => {}); // session-expiry already redirects via the api layer; anything else just leaves items as-is
 
   const clearAll = () =>
     api.clearAllNotifications()
-      .then(() => setItems([]));
+      .then(() => setItems([]))
+      .catch(() => {});
 
   const deleteOne = (id) =>
     api.deleteNotification(id)
-      .then(() => setItems(prev => prev.filter(n => n.id !== id)));
+      .then(() => setItems(prev => prev.filter(n => n.id !== id)))
+      .catch(() => {});
 
   const openDetail = (notif) => {
     if (!notif.read) {

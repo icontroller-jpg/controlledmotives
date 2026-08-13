@@ -12,5 +12,13 @@ export function useNotificationCount(isLoggedIn) {
     staleTime: 30000,
     refetchInterval: 60000, // safe rate (NO 429 spam)
     refetchOnWindowFocus: false,
+    // Session-expired / auth failures aren't transient — retrying won't
+    // help, it just fires 3 extra requests (react-query's default) every
+    // time this hook mounts. Fail once and let the count sit at its last
+    // known value instead of hammering the API.
+    retry: (failureCount, error) => {
+      if (error?.message?.includes('Session expired')) return false;
+      return failureCount < 3;
+    },
   });
 }
