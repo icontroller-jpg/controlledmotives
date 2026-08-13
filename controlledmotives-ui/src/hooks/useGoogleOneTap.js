@@ -1,5 +1,6 @@
 // hooks/useGoogleOneTap.js
 import { useEffect } from "react";
+import { api } from "../api";
 
 const BASE = import.meta.env.VITE_API_URL || "https://controlledmotives-jpg.onrender.com";
 
@@ -72,6 +73,21 @@ export function useGoogleOneTap({ onSuccess, onError, onNotDisplayed }) {
         if (data.access) {
           localStorage.setItem("access_token", data.access);
           localStorage.setItem("refresh_token", data.refresh);
+
+          // google_auth returns user_type at the top level (not nested
+          // under `user` like /api/me/ does) — store it directly so it's
+          // available immediately, same as the password-login path.
+          if (data.user_type) {
+            localStorage.setItem("user_type", data.user_type);
+          }
+
+          // CHANGED — this hook previously stopped here, so a One Tap
+          // login never wrote user_type/username/is_staff to localStorage
+          // at all (unlike login()/handleOAuthCallback in api.js). That's
+          // what caused is_staff to stay null after signing in this way.
+          // syncUserFromMe hits /api/me/ with the fresh token and fills
+          // in the rest, is_staff included.
+          await api.syncUserFromMe(data.access);
         }
 
         onSuccess?.(data);

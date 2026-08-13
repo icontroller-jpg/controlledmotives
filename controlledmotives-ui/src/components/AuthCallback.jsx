@@ -12,6 +12,13 @@ export default function AuthCallback() {
     const refresh  = params.get("refresh");
     const userType = params.get("user_type");
     const isNew    = params.get("is_new") === "true";
+    // CHANGED — was never read at all, so this callback had no way to
+    // know a fresh signup needed to pick artist/collector/gallery. The
+    // .finally() below always navigated to "/", silently skipping
+    // /choose-type for every Google signup that came through the
+    // full-page-redirect path (as opposed to the One Tap popup, which
+    // already checked this correctly in Login.jsx).
+    const needsTypeSelection = params.get("needs_type_selection") === "true";
 
     if (!access) {
       navigate("/login", { replace: true });
@@ -42,12 +49,21 @@ export default function AuthCallback() {
         // trust what the server says
         const resolvedType = userType || u.user_type;
         if (resolvedType) localStorage.setItem('user_type', resolvedType);
+
+        // CHANGED — same gap as the other login paths (password login,
+        // One Tap): is_staff was never stored here, so an admin signing
+        // in via the full-page Google redirect never got console access
+        // until they happened to log in some other way.
+        localStorage.setItem('is_staff', u.is_staff ? 'true' : 'false');
       })
       .catch(() => {
         // Non-fatal — tokens are stored, navigation will proceed
       })
       .finally(() => {
-        navigate("/", { replace: true });
+        // CHANGED — route new users who haven't picked an account type
+        // yet to /choose-type instead of always going straight to "/".
+        // Mirrors what Login.jsx's One Tap onSuccess already does.
+        navigate(needsTypeSelection ? "/choose-type" : "/", { replace: true });
       });
 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
