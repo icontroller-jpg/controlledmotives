@@ -230,6 +230,7 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     # ── Saved artworks ─────────────────────────────────────────────────────
     path('api/saved-artworks/',                 saved_artworks,       name='saved-artworks'),
     path('api/artworks/<str:artwork_id>/save/', toggle_save_artwork,  name='toggle-save-artwork'),
+    path('api/admin/posts/', AdminPostListView.as_view()),
 
     # ── Profile edit ───────────────────────────────────────────────────────
     path('api/', include('profiles.profile_urls')),

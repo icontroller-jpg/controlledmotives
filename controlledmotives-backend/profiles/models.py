@@ -1553,6 +1553,7 @@ class Post(models.Model):
         choices=[('pending', 'Pending'), ('voucher_ready', 'Voucher Ready'), ('minted', 'Minted'), ('failed', 'Failed')],
         default='pending'
     )
+    is_listed = models.BooleanField(default=False)
 
     exhibition_title = models.CharField(max_length=255, blank=True, null=True)
     exhibition_type = models.CharField(

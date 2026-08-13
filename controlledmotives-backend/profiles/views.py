@@ -6,6 +6,8 @@ from .models import (
     ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
     ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist, Deposit, FiatWallet
 )
+from rest_framework.permissions import IsAdminUser
+
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated, AllowAny
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
@@ -140,6 +142,12 @@ def _is_rate_limited(key, limit, period_seconds):
         cache.add(key, 1, timeout=period_seconds)
         return False
     return current > limit
+
+
+class AdminPostListView(generics.ListAPIView):
+    queryset = Post.objects.all().select_related('artist').order_by('-created_at')
+    serializer_class = PostSerializer
+    permission_classes = [IsAdminUser]
 
 
 # ──────────────────────────────────────────────
@@ -775,17 +783,17 @@ def my_profile(request):
 def me(request):
     from .limits import can_post, get_monthly_post_count, is_first_month
 
-    user   = request.user
+    user = request.user
     artist = None
     if hasattr(user, "artist"):
         artist = {
-            "id":              user.artist.id,
-            "bio":             user.artist.bio,
-            "category":        user.artist.category,
+            "id": user.artist.id,
+            "bio": user.artist.bio,
+            "category": user.artist.category,
             "profile_picture": user.artist.profile_picture.url if user.artist.profile_picture else None,
         }
 
-    plan            = getattr(user, 'plan', 'free')
+    plan = getattr(user, 'plan', 'free')
     plan_expires_at = getattr(user, 'plan_expires_at', None)
     allowed, reason, limit, current = can_post(user) if user.is_authenticated else (False, 'unauthenticated', 0, 0)
 
@@ -793,33 +801,34 @@ def me(request):
     if getattr(user, 'user_type', None) == 'gallery':
         gallery = {
             "gallery_name": getattr(user, 'gallery_name', None),
-            "city":         getattr(user, 'city', None),
-            "website":      getattr(user, 'website', None),
-            "is_verified":  getattr(user, 'is_verified', False),
+            "city": getattr(user, 'city', None),
+            "website": getattr(user, 'website', None),
+            "is_verified": getattr(user, 'is_verified', False),
         }
 
     return Response({
         "user": {
-            "id":            user.id,
-            "username":      user.username,
-            "email":         user.email,
-            "user_type":     getattr(user, 'user_type', 'artist'),
-            "is_collector":  user.is_collector,
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "user_type": getattr(user, 'user_type', 'artist'),
+            "is_collector": user.is_collector,
+            "is_staff": getattr(user, 'is_staff', False),  # ← added — powers the admin-console guard on the frontend
             "wallet_address": getattr(user, 'wallet_address', None),
-            "gallery_name":  getattr(user, 'gallery_name', None),
-            "city":          getattr(user, 'city', None),
-            "website":       getattr(user, 'website', None),
-            "is_verified":   getattr(user, 'is_verified', False),
+            "gallery_name": getattr(user, 'gallery_name', None),
+            "city": getattr(user, 'city', None),
+            "website": getattr(user, 'website', None),
+            "is_verified": getattr(user, 'is_verified', False),
         },
-        "artist":  artist,
+        "artist": artist,
         "gallery": gallery,
         "plan": {
-            "name":           plan,
-            "posts_used":     current,
-            "posts_limit":    limit,
-            "can_post":       allowed,
-            "reason":         reason,
-            "expires_at":     plan_expires_at,
+            "name": plan,
+            "posts_used": current,
+            "posts_limit": limit,
+            "can_post": allowed,
+            "reason": reason,
+            "expires_at": plan_expires_at,
             "is_first_month": is_first_month(user) if user.is_authenticated else False,
         },
     })
@@ -1110,17 +1119,33 @@ def _usd_to_eth_price(usd_amount):
 
 
 class PostViewSet(viewsets.ModelViewSet):
-    serializer_class   = PostSerializer
+    serializer_class = PostSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
 
+    # CHANGED — this class previously had TWO get_queryset() methods.
+    # Python silently keeps only the last one, so the select_related/
+    # prefetch_related version below was dead code, and the surviving
+    # version filtered on `artist=self.request.user` — a field that
+    # doesn't exist on Post (it's `user` everywhere else in this class).
+    # That meant every non-staff GET /api/posts/ was throwing a 500
+    # FieldError. Merged into one method: staff see everything (with the
+    # same optimizations), everyone else sees their own posts.
     def get_queryset(self):
-        return Post.objects.all().order_by('-created_at') \
+        base = Post.objects.all().order_by('-created_at') \
             .select_related('user') \
             .prefetch_related('post_images', 'likes')
 
+        if self.request.user.is_authenticated and self.request.user.is_staff:
+            return base
+
+        if self.request.user.is_authenticated:
+            return base.filter(user=self.request.user)
+
+        return base  # anonymous read-only access, per IsAuthenticatedOrReadOnly
+
     def list(self, request, *args, **kwargs):
         username = request.query_params.get('username')
-        qs       = self.get_queryset()
+        qs = self.get_queryset()
         if username:
             qs = qs.filter(user__username=username)
         serializer = self.get_serializer(qs, many=True)
@@ -1272,23 +1297,25 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         post = self.get_object()
-        if post.user != request.user:
+        # CHANGED — staff can now edit posts they don't own. This is what
+        # lets the admin "post moderation" panel toggle is_listed (or
+        # anything else) on any user's post via PATCH /api/posts/<id>/.
+        if post.user != request.user and not request.user.is_staff:
             return Response({'error': 'Not your post.'}, status=403)
         return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
         post = self.get_object()
-        if post.user != request.user:
+        if post.user != request.user and not request.user.is_staff:
             return Response({'error': 'Not your post.'}, status=403)
         return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         post = self.get_object()
-        if post.user != request.user:
+        if post.user != request.user and not request.user.is_staff:
             return Response({'error': 'Not your post.'}, status=403)
         post.delete()
         return Response(status=204)
-
 
 @api_view(['POST'])
 def create_post(request):

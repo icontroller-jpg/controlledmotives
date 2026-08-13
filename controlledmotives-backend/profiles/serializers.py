@@ -719,6 +719,7 @@ class PostSerializer(serializers.ModelSerializer):
             'availability_status', 'availability_label',
             'exhibition_title', 'exhibition_type', 'curator', 'venue', 'city',
             'exhibition_start', 'exhibition_end', 'press_note', 'admission', 'artist_count',
+            'is_listed',
         ]
         read_only_fields = [
             'edition_sold', 'remaining_count', 'availability_status', 'availability_label',
