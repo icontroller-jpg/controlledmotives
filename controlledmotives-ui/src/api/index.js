@@ -11,16 +11,30 @@ const getAuthHeaders = () => {
 
 // ── Session expiry ────────────────────────────────────────────────────────
 // Called whenever a token refresh fails (refresh token missing/expired/
-// invalid). Clears stale auth state and redirects to /login. Guarded so
-// that if several requests 401 at once (e.g. a Promise.all of calls), we
-// only navigate once instead of thrashing window.location repeatedly.
+// invalid). Always clears stale auth state.
+//
+// redirectOnExpiry controls what happens next:
+//   true  → user just clicked something that needs auth (buy, delete,
+//           follow, upload, ...). Redirect to /login so they can sign
+//           back in and pick up where they left off.
+//   false → this was a background/read call that ran automatically
+//           (feed, profile, notifications, ...). Don't yank a browsing
+//           guest to the login page — just throw so the caller can
+//           fail quietly / show a logged-out state.
+//
+// The redirect path is also guarded so simultaneous 401s (e.g. a
+// Promise.all of several authed calls) only navigate once.
 
 const redirectingToLogin = { current: false };
 
-const handleSessionExpired = () => {
+const handleSessionExpired = (redirectOnExpiry = true) => {
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
   localStorage.removeItem('user_type');
+
+  if (!redirectOnExpiry) {
+    throw new Error('Session expired. Please log in again.');
+  }
 
   if (!redirectingToLogin.current) {
     redirectingToLogin.current = true;
@@ -64,8 +78,10 @@ const doRefreshToken = async () => {
 };
 
 // ── Core fetchers ──────────────────────────────────────────────────────────
+// Each takes a trailing `redirectOnExpiry` flag (default true, so nothing
+// breaks if a call site doesn't pass it) — see handleSessionExpired above.
 
-const get = async (path, auth = false, _retry = true) => {
+const get = async (path, auth = false, _retry = true, redirectOnExpiry = true) => {
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -78,16 +94,16 @@ const get = async (path, auth = false, _retry = true) => {
   if (res.status === 401 && auth && _retry) {
     try {
       await doRefreshToken();
-      return get(path, auth, false);
+      return get(path, auth, false, redirectOnExpiry);
     } catch {
-      return handleSessionExpired();
+      return handleSessionExpired(redirectOnExpiry);
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.json();
 };
 
-const post = async (path, body, auth = true, _retry = true) => {
+const post = async (path, body, auth = true, _retry = true, redirectOnExpiry = true) => {
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -102,9 +118,9 @@ const post = async (path, body, auth = true, _retry = true) => {
   if (res.status === 401 && auth && _retry) {
     try {
       await doRefreshToken();
-      return post(path, body, auth, false);
+      return post(path, body, auth, false, redirectOnExpiry);
     } catch {
-      return handleSessionExpired();
+      return handleSessionExpired(redirectOnExpiry);
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
@@ -114,7 +130,7 @@ const post = async (path, body, auth = true, _retry = true) => {
 // PATCH — partial update. Mirrors post()'s auth/refresh/retry behavior.
 // Used for things like updatePost, which hits DRF's partial_update via
 // PATCH /api/posts/<id>/ (PostViewSet already enforces ownership there).
-const patch = async (path, body, _retry = true) => {
+const patch = async (path, body, _retry = true, redirectOnExpiry = true) => {
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -129,16 +145,16 @@ const patch = async (path, body, _retry = true) => {
   if (res.status === 401 && _retry) {
     try {
       await doRefreshToken();
-      return patch(path, body, false);
+      return patch(path, body, false, redirectOnExpiry);
     } catch {
-      return handleSessionExpired();
+      return handleSessionExpired(redirectOnExpiry);
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.status === 204 ? null : res.json();
 };
 
-const del = async (path, _retry = true) => {
+const del = async (path, _retry = true, redirectOnExpiry = true) => {
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
@@ -152,16 +168,16 @@ const del = async (path, _retry = true) => {
   if (res.status === 401 && _retry) {
     try {
       await doRefreshToken();
-      return del(path, false);
+      return del(path, false, redirectOnExpiry);
     } catch {
-      return handleSessionExpired();
+      return handleSessionExpired(redirectOnExpiry);
     }
   }
   if (!res.ok) throw new Error(`API error ${res.status}`);
   return res.status === 204 ? null : res.json();
 };
 
-const uploadFile = async (path, formData, _retry = true) => {
+const uploadFile = async (path, formData, _retry = true, redirectOnExpiry = true) => {
   const token   = localStorage.getItem('access_token');
   const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
   let res;
@@ -178,9 +194,9 @@ const uploadFile = async (path, formData, _retry = true) => {
   if (res.status === 401 && _retry) {
     try {
       await doRefreshToken();
-      return uploadFile(path, formData, false);
+      return uploadFile(path, formData, false, redirectOnExpiry);
     } catch {
-      return handleSessionExpired();
+      return handleSessionExpired(redirectOnExpiry);
     }
   }
   if (!res.ok) throw new Error(`Upload error ${res.status}`);
@@ -269,6 +285,18 @@ export const logout = () => {
 export const refreshToken = doRefreshToken;
 
 // ── API object ─────────────────────────────────────────────────────────────
+//
+// Calls are split into two buckets:
+//
+//  • BACKGROUND / READ calls (redirectOnExpiry: false) — these run
+//    automatically on page load / mount (feed, profile, notifications,
+//    wallet balance, etc). A guest or a user with a stale token should
+//    just see an empty/guest state, not get bounced to /login.
+//
+//  • ACTION calls (redirectOnExpiry: true, the default) — these only run
+//    when the user clicks something that requires being logged in (buy,
+//    delete, follow, upload, subscribe, withdraw, ...). If their session
+//    is gone at that point, sending them to /login is the right call.
 
 export const api = {
   // ── Auth ──────────────────────────────────────────────────────────────
@@ -303,8 +331,10 @@ export const api = {
   },
 
   // ── Artworks ───────────────────────────────────────────────────────────
+  // reads
   getArtworks:   (params = '') => get(`/api/artworks/${params}`),
-  getArtwork:     (id)          => get(`/api/artworks/${id}/`, true),   // ← added auth:true so notAuthorized logic in EditPost can resolve `artist`
+  getArtwork:     (id)          => get(`/api/artworks/${id}/`, true, true, false),   // ← added auth:true so notAuthorized logic in EditPost can resolve `artist`
+  // actions
   uploadArtwork:  (formData)    => uploadFile('/api/artworks/', formData),
   updateArtwork:  (id, body)    => patch(`/api/artworks/${id}/`, body),
   deleteArtwork:  (id)          => del(`/api/artworks/${id}/`),
@@ -319,13 +349,16 @@ export const api = {
       },
       body: JSON.stringify({ wallet_address: walletAddress }),
     });
+    if (res.status === 401) return handleSessionExpired(true); // explicit action
     if (!res.ok) throw new Error('Failed to save wallet');
     return res.json();
   },
 
   // ── Artists ────────────────────────────────────────────────────────────
+  // reads
   getArtists:      ()     => get('/api/artists/'),
   getArtist:       (id)   => get(`/api/artists/${id}/`),
+  // action
   // CHANGED — /auth/complete-profile was removed from the backend
   // entirely (it referenced user.bio/twitter_handle/instagram_handle,
   // none of which exist on CustomUser). Replaced by set_account_type,
@@ -336,110 +369,131 @@ export const api = {
   completeProfile: (body) => post('/api/set-account-type/', body), // deprecated alias — prefer setAccountType
 
   // ── Art Galleries (ArtGallery model, not user galleries) ───────────────
+  // reads
   getArtGalleries: (params = '') => get(`/api/art-galleries/${params}`),
   getArtGallery:   (id)          => get(`/api/art-galleries/${id}/`),
+  // action
   uploadToGallery: (formData)    => uploadFile('/api/art-galleries/', formData),
 
   // ── Categories ─────────────────────────────────────────────────────────
-  getCategories: () => get('/api/categories/', true),
+  // read
+  getCategories: () => get('/api/categories/', true, true, false),
 
   // ── Profile / Users ────────────────────────────────────────────────────
-  getMyProfile:      ()         => get('/api/me/', true),
-  getSuggestedUsers: ()         => get('/api/suggested-users/', true),
+  // reads
+  getMyProfile:      ()         => get('/api/me/', true, true, false),
+  getSuggestedUsers: ()         => get('/api/suggested-users/', true, true, false),
+  getUserProfile:    (username) => get(`/api/users/${username}/`, true, true, false),
+  getUserArtworks:   (username) => get(`/api/users/${username}/artworks/`, true, true, false),
+  // action
   toggleFollow:      (userId)   => post(`/api/follow/${userId}/`, {}),
-  getUserProfile:    (username) => get(`/api/users/${username}/`, true),
-  getUserArtworks:   (username) => get(`/api/users/${username}/artworks/`, true),
 
   // ── Pexels ─────────────────────────────────────────────────────────────
   getPexelsVideos: (query, page = 1) =>
     get(`/api/pexels/videos/?query=${encodeURIComponent(query)}&per_page=10&page=${page}`),
 
   // ── Posts ──────────────────────────────────────────────────────────────
-  getPosts:     ()         => get('/api/posts/', true),
+  // reads
+  getPosts:     ()         => get('/api/posts/', true, true, false),
+  getUserPosts: (username) => get(`/api/users/${username}/posts/`, true, true, false),
+  getPost:      (id)       => get(`/api/posts/${id}/`, true, true, false),
+  // actions
   createPost:   (formData) => uploadFile('/api/posts/', formData),
-  getUserPosts: (username) => get(`/api/users/${username}/posts/`, true),
   deletePost:   (id)       => del(`/api/delete-post/${id}/`),
+  updatePost:   (id, body) => patch(`/api/posts/${id}/`, body),
 
   // ── Subscriptions ──────────────────────────────────────────────────────
+  // read
+  getMyPlan:  ()     => get('/api/my-plan/', true, true, false),
+  // actions
   subscribe:  (plan) => post('/api/subscribe/', { plan }),
   cancelPlan: ()     => post('/api/cancel-plan/', {}),
-  getMyPlan:  ()     => get('/api/my-plan/', true),
 
   // ── Search ─────────────────────────────────────────────────────────────
   search:      (query) => get(`/api/search/?q=${encodeURIComponent(query)}`),
-  searchUsers: (query) => get(`/api/users/search/?q=${encodeURIComponent(query)}`, true),
+  searchUsers: (query) => get(`/api/users/search/?q=${encodeURIComponent(query)}`, true, true, false),
 
   // ── Purchases ──────────────────────────────────────────────────────────
-
+  // actions — buying is exactly the kind of click that should prompt login
   createRazorpayOrder:   (data) => post('/api/razorpay/order/', data),
   verifyRazorpayPayment: (data) => post('/api/razorpay/verify/', data),
-  getPost:               (id)   => get(`/api/posts/${id}/`, true),
-  updatePost:            (id, body) => patch(`/api/posts/${id}/`, body),
+  buyArtwork: ({ artwork_id, asset }) => post('/api/art/buy/', { artwork_id, asset }),
 
   // ── Notifications ──────────────────────────────────────────────────────
-  getNotifications:         ()   => get('/api/notifications/', true),
-  getUnreadCount:           ()   => get('/api/notifications/unread-count/', true),
+  // reads — bell icon / feed, runs on load, should stay silent
+  getNotifications: () => get('/api/notifications/', true, true, false),
+  getUnreadCount:   () => get('/api/notifications/unread-count/', true, true, false),
+  // actions
   markAllNotificationsRead: ()   => post('/api/notifications/mark-all-read/', {}),
   clearAllNotifications:    ()   => del('/api/notifications/delete-all/'),
   deleteNotification:       (id) => del(`/api/notifications/${id}/delete/`),
   markNotificationRead:     (id) => post(`/api/notifications/${id}/`, { read: true }),
 
   // ── Stories ────────────────────────────────────────────────────────────
-  getStoryFeed:    ()         => get('/api/stories/feed/', true),
+  // read
+  getStoryFeed:    ()         => get('/api/stories/feed/', true, true, false),
+  // actions
   uploadStory:     (formData) => uploadFile('/api/stories/', formData),
   markStoryViewed: (id)       => post(`/api/stories/${id}/view/`, {}),
   deleteStory:     (id)       => del(`/api/stories/${id}/delete/`),
 
   // ── Saved ──────────────────────────────────────────────────────────────
-  getSavedPosts:  ()   => get('/api/saved-artworks/', true),
+  // read
+  getSavedPosts:  ()   => get('/api/saved-artworks/', true, true, false),
+  // action
   toggleSavePost: (id) => post(`/api/artworks/${id}/save/`, {}),
 
   // ── Wallet ─────────────────────────────────────────────────────────────
-  getTransactions:      ({ limit } = {}) => get('/api/wallet/history/?limit=' + (limit || 5), true),
-  getWallet:            ()               => get('/api/wallet/', true),
-  getOnChainBalance:    ()               => get('/api/wallet/balance/', true),
+  // reads
+  getTransactions:      ({ limit } = {}) => get('/api/wallet/history/?limit=' + (limit || 5), true, true, false),
+  getWallet:            ()               => get('/api/wallet/', true, true, false),
+  getOnChainBalance:    ()               => get('/api/wallet/balance/', true, true, false),
+  // actions — moving money should always be gated behind a real session
   sendInternal:         (body)           => post('/api/wallet/transfer/', body),
   estimateGas:          (body)           => post('/api/wallet/gas/estimate/', body),
   sendOnChain:          (body)           => post('/api/wallet/transfer/onchain/', body),
 
   // ── Payout — card (Stripe) ──────────────────────────────────────────────
+  // read
+  getPayoutCards:       ()               => get('/api/wallet/payout/cards/', true, true, false),
+  // actions
   getPayoutSetupIntent: ()               => post('/api/wallet/payout/setup-intent/', {}),
   attachPayoutCard:     (body)           => post('/api/wallet/payout/attach-card/', body),
-  getPayoutCards:       ()               => get('/api/wallet/payout/cards/', true),
   deletePayoutCard:     (id)             => del(`/api/wallet/payout/cards/${id}/`),
   requestPayout:        (body)           => post('/api/wallet/payout/withdraw/', body),
 
   // ── Payout — bank/UPI (RazorpayX) — added ───────────────────────────────
-  getPayoutBankAccounts:   ()            => get('/api/wallet/payout/bank-accounts/', true),
+  // read
+  getPayoutBankAccounts:   ()            => get('/api/wallet/payout/bank-accounts/', true, true, false),
+  // actions
   addPayoutBankAccount:    (body)        => post('/api/wallet/payout/bank-accounts/add/', body),
   deletePayoutBankAccount: (id)          => del(`/api/wallet/payout/bank-accounts/${id}/`),
   requestPayoutRazorpayX:  (body)        => post('/api/wallet/payout/razorpayx/withdraw/', body),
 
   requestWithdrawalOtp: ()               => post('/api/wallet/otp/request/', {}),
   createDeposit:        (body)           => post('/api/wallet/deposit/create/', body),
-  depositStatus:        (prepayId)       => get(`/api/wallet/deposit/status/?prepay_id=${prepayId}`, true),
-
-  buyArtwork: ({ artwork_id, asset }) => post('/api/art/buy/', { artwork_id, asset }),
+  depositStatus:        (prepayId)       => get(`/api/wallet/deposit/status/?prepay_id=${prepayId}`, true, true, false),
 
   getUrl: (url) => {
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
-    return get(path, true);
+    return get(path, true, true, false); // generic passthrough — treat as read
   },
 
   // ── Gallery roster & invites ───────────────────────────────────────────
 
-  // Public: get accepted artists on a gallery's roster
+  // Public: get accepted artists on a gallery's roster (read)
   // galleryId = the gallery's CustomUser.id (from user.id in profile response)
   getGalleryArtists: (galleryId) =>
     get(`/api/gallery-artists/${galleryId}/`, false),
 
+  // Artist: see pending invitations (read)
+  getGalleryInvitesPending: () =>
+    get('/api/gallery-invites/pending/', true, true, false),
+
+  // actions
   // Gallery owner: invite an artist by username
   sendGalleryInvite: (username) =>
     post('/api/gallery-invites/', { username }),
-
-  // Artist: see pending invitations
-  getGalleryInvitesPending: () =>
-    get('/api/gallery-invites/pending/', true),
 
   // Artist: accept an invite
   acceptGalleryInvite: (inviteId) =>
