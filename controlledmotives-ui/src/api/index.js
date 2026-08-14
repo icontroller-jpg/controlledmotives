@@ -469,16 +469,14 @@ export const api = {
   estimateGas:          (body)           => post('/api/wallet/gas/estimate/', body),
   sendOnChain:          (body)           => post('/api/wallet/transfer/onchain/', body),
 
-  // ── Payout — card (Stripe) ──────────────────────────────────────────────
-  // read
-  getPayoutCards:       ()               => get('/api/wallet/payout/cards/', true, true, false),
-  // actions
-  getPayoutSetupIntent: ()               => post('/api/wallet/payout/setup-intent/', {}),
-  attachPayoutCard:     (body)           => post('/api/wallet/payout/attach-card/', body),
-  deletePayoutCard:     (id)             => del(`/api/wallet/payout/cards/${id}/`),
-  requestPayout:        (body)           => post('/api/wallet/payout/withdraw/', body),
-
-  // ── Payout — bank/UPI (RazorpayX) — added ───────────────────────────────
+  // ── Payout — bank/UPI (RazorpayX) ───────────────────────────────────────
+  // NOTE: Stripe Connect card payouts (getPayoutCards, getPayoutSetupIntent,
+  // attachPayoutCard, deletePayoutCard, requestPayout) have been removed.
+  // Stripe Connect cannot onboard Indian (IN) connected accounts from this
+  // platform's country (AE) — see wallet/payout_views.py's
+  // payout_setup_intent for the backend-side explanation. RazorpayX
+  // bank/UPI payout is now the only cash-out rail.
+  //
   // read
   getPayoutBankAccounts:   ()            => get('/api/wallet/payout/bank-accounts/', true, true, false),
   // actions
