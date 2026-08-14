@@ -217,6 +217,33 @@ const storeAuthResponse = (data) => {
 export const getUserType = () => localStorage.getItem('user_type') || 'artist';
 export const isStaffUser = () => localStorage.getItem('is_staff') === 'true';
 
+// Fetches /api/me/ and syncs user_type/username/is_staff into localStorage.
+// Call this after ANY flow that obtains an access_token — password login,
+// OAuth redirect, Google One Tap, etc. Previously this logic only lived
+// inside login(), so any other sign-in path (like One Tap) that stored
+// its own tokens without calling login() never got user_type/is_staff
+// written to localStorage at all.
+export const syncUserFromMe = async (accessToken) => {
+  const token = accessToken || localStorage.getItem('access_token');
+  if (!token) return null;
+
+  try {
+    const me = await fetch(`${BASE}/api/me/`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }).then((r) => r.json());
+
+    const u = me.user ?? me;
+
+    if (u.user_type) localStorage.setItem('user_type', u.user_type);
+    if (u.username)  localStorage.setItem('username', u.username);
+    localStorage.setItem('is_staff', u.is_staff ? 'true' : 'false');
+
+    return u;
+  } catch {
+    return null;
+  }
+};
+
 export const login = async (username, password) => {
   const res = await fetch(`${BASE}/api/token/`, {
     method: "POST",
@@ -254,28 +281,7 @@ export const login = async (username, password) => {
   // clear the guard so a future session expiry can redirect again.
   redirectingToLogin.current = false;
 
-  try {
-    const me = await fetch(`${BASE}/api/me/`, {
-      headers: {
-        Authorization: `Bearer ${data.access}`,
-      },
-    }).then((r) => r.json());
-
-    const u = me.user ?? me;
-
-    if (u.user_type) {
-      localStorage.setItem("user_type", u.user_type);
-    }
-
-    if (u.username) {
-      localStorage.setItem("username", u.username);
-    }
-
-    // Django's real staff flag — separate from the custom user_type field.
-    // Stored as a string since localStorage only holds strings; read back
-    // with isStaffUser() below (or AdminPage.jsx's isAdmin()).
-    localStorage.setItem("is_staff", u.is_staff ? "true" : "false");
-  } catch {}
+  await syncUserFromMe(data.access);
 
   return data;
 };
@@ -312,6 +318,7 @@ export const api = {
   login,
   logout,
   refreshToken,
+  syncUserFromMe,
 
   register: async (body) => {
     const res = await fetch(`${BASE}/auth/register`, {
@@ -328,13 +335,14 @@ export const api = {
     return data;
   },
 
-  handleOAuthCallback: (params) => {
+  handleOAuthCallback: async (params) => {
     const data = {
       access:    params.get('access'),
       refresh:   params.get('refresh'),
       user_type: params.get('user_type'),
     };
     storeAuthResponse(data);
+    if (data.access) await syncUserFromMe(data.access);
     return data;
   },
 
