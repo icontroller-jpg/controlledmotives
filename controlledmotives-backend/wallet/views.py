@@ -4,45 +4,64 @@ wallet/views.py
 All custodial wallet API endpoints.
 
 Endpoints:
-    GET  /api/wallet/          — wallet address + internal balance
-    GET  /api/wallet/balance/  — live on-chain balance via RPC
-    POST /api/wallet/transfer/ — internal user-to-user transfer
-    POST /api/wallet/send/     — on-chain ETH send (signs server-side)
-    GET  /api/wallet/history/  — paginated transaction ledger
+    GET  /api/wallet/                  — wallet address + internal balance
+    GET  /api/wallet/balance/          — live on-chain balance via RPC
+    POST /api/wallet/transfer/         — internal user-to-user transfer
+    POST /api/wallet/send/             — on-chain ETH send (signs server-side)
+    GET  /api/wallet/history/          — paginated transaction ledger
+    POST /api/wallet/otp/request/      — request withdrawal OTP
+    GET  /api/wallet/swap/quote/       — get a swap quote
+    POST /api/wallet/swap/execute/     — execute a swap
+    POST /api/art/buy/                 — buy an artwork (internal ledger settlement)
 """
 
 import os
+from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction as db_transaction
+from django.db.models import Q
+from django.utils import timezone
 
-from .binance import get_quote
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from rest_framework import status
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.decorators import (
     api_view,
     permission_classes,
     throttle_classes,
 )
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
 from web3 import Web3
 
+from profiles.emails import send_otp_email, EmailSendError
+from profiles.models import Post
+
+from .binance import get_quote, get_market_price
+from .crypto import encrypt_key, decrypt_key
 from .models import (
+    AssetBalance,
+    ArtSale,
     BlockchainWallet,
+    PLATFORM_FEE_PERCENT,
     WalletBalance,
     WalletTransaction,
+    WithdrawalOTP,
+    credit_treasury,
+    get_or_create_balance,
+    get_treasury_user,
     transfer_internal,
 )
-from .models import AssetBalance, get_or_create_balance
-from .binance import get_quote, get_market_price
-
-from .crypto import encrypt_key, decrypt_key
 from .serializers import WalletTransactionSerializer
+from .throttles import WithdrawalThrottle, WithdrawalOTPThrottle
 
 User = get_user_model()
+
+
+class InsufficientFundsError(ValueError):
+    """Raised by settle_art_sale when the buyer cannot cover the price."""
 
 
 # --------------------------------------------------------------------------- #
@@ -162,8 +181,6 @@ def wallet_transfer(request):
 # --------------------------------------------------------------------------- #
 #  On-chain send                                                               #
 # --------------------------------------------------------------------------- #
-from .throttles import WithdrawalThrottle
-
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -351,6 +368,7 @@ def wallet_send_onchain(request):
         "status": tx_record.status,
     })
 
+
 # --------------------------------------------------------------------------- #
 #  Transaction history                                                         #
 # --------------------------------------------------------------------------- #
@@ -368,8 +386,6 @@ def wallet_history(request):
     Returns paginated transaction history for the current user
     (both sends and receives).
     """
-    from django.db.models import Q
-
     txs = WalletTransaction.objects.filter(
         Q(from_user=request.user) | Q(to_user=request.user)
     ).order_by("-created_at")
@@ -406,18 +422,20 @@ def _create_wallet_for_user(user) -> BlockchainWallet:
     return wallet
 
 
-
-# wallet/views.py
-
-from datetime import timedelta
-from django.utils import timezone
-from django.core.mail import send_mail
-
-from .models import WithdrawalOTP
+# --------------------------------------------------------------------------- #
+#  Withdrawal OTP request                                                      #
+# --------------------------------------------------------------------------- #
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@throttle_classes([WithdrawalOTPThrottle])
 def request_withdrawal_otp(request):
+    """
+    Issues a fresh withdrawal OTP and emails it via the bounded Resend
+    helper. send_otp_email raises EmailSendError on timeout/failure —
+    we surface that as a 502 rather than claiming success, since the
+    caller can't retry a code they never received.
+    """
 
     # Invalidate old OTPs
     WithdrawalOTP.objects.filter(
@@ -427,25 +445,29 @@ def request_withdrawal_otp(request):
 
     code = WithdrawalOTP.generate_code()
 
-    otp = WithdrawalOTP.objects.create(
+    WithdrawalOTP.objects.create(
         user=request.user,
         code=code,
         expires_at=timezone.now() + timedelta(minutes=10),
     )
 
-    send_mail(
-        subject="Your Withdrawal Verification Code",
-        message=f"Your Controlled Motives withdrawal code is: {code}",
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[request.user.email],
-        fail_silently=False,
-    )
+    try:
+        send_otp_email(request.user, code)
+    except EmailSendError:
+        return Response(
+            {"error": "Could not send verification code. Please try again."},
+            status=502,
+        )
 
     return Response({
         "success": True,
         "message": "Verification code sent.",
     })
 
+
+# --------------------------------------------------------------------------- #
+#  Swap quote                                                                  #
+# --------------------------------------------------------------------------- #
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
@@ -481,27 +503,6 @@ def get_swap_quote(request):
         )
 
 
-from decimal import Decimal
-
-from django.db import transaction as db_transaction
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-
-
-
-# --- new imports from marketplace_models.py ---------------
-from .models import (
-    ArtSale,
-    PLATFORM_FEE_PERCENT,
-    AssetBalance, get_or_create_balance,
-    credit_treasury,
-    get_treasury_user,
-)
-
-from profiles.models import Post
-
-
 # =========================================================================== #
 #  Internal settlement helper                                                  #
 # =========================================================================== #
@@ -523,7 +524,8 @@ def settle_art_sale(
         6. Mark the Post as sold.
 
     Returns the saved ArtSale instance.
-    Raises ValueError if buyer has insufficient funds.
+    Raises InsufficientFundsError if buyer has insufficient funds.
+    Raises ValueError for other invalid states (e.g. bad price).
     """
     seller = post.user
     gross_amount = Decimal(str(post.min_price_eth or post.price or "0"))
@@ -589,10 +591,6 @@ def settle_art_sale(
         post.save(update_fields=["is_for_sale", "mint_status", "buyer"])
 
     return sale
-
-
-class InsufficientFundsError(ValueError):
-    """Raised by settle_art_sale when the buyer cannot cover the price."""
 
 
 # =========================================================================== #
@@ -730,9 +728,6 @@ def execute_swap(request):
         return Response({"error": "Invalid amount"}, status=400)
 
     pair = f"{to_asset}{from_asset}"
-
-    # Reuse your existing get_market_price import
-    from .binance import get_market_price
 
     try:
         market_price = get_market_price(pair)
