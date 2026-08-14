@@ -1,5 +1,3 @@
-# wallet/throttles.py
-
 from rest_framework.throttling import UserRateThrottle
 
 
@@ -9,3 +7,7 @@ class OTPThrottle(UserRateThrottle):
 
 class WithdrawalThrottle(UserRateThrottle):
     scope = "withdrawal"
+
+
+class WithdrawalOTPThrottle(UserRateThrottle):
+    scope = "withdrawal_otp"

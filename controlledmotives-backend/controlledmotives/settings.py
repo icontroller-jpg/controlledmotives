@@ -83,6 +83,7 @@ REST_FRAMEWORK = {
     "user": "200/hour",
     "otp": "5/hour",
     "withdrawal": "7/hour",
+    "withdrawal_otp": "5/hour",
 
     "login_ip": "10/min",
     "login_identity": "5/min",
