@@ -298,9 +298,13 @@ PAYNOW_RESULT_URL = "https://api.controlledmotives.com/api/wallet/deposit/paynow
 PAYNOW_MERCHANT_LOGIN_EMAIL = os.environ.get('PAYNOW_MERCHANT_LOGIN_EMAIL')
 
 
-RAZORPAYX_ACCOUNT_NUMBER = os.environ.get("RAZORPAYX_ACCOUNT_NUMBER", "")
-RAZORPAYX_WEBHOOK_SECRET = os.environ.get("RAZORPAYX_WEBHOOK_SECRET", "")
-RAZORPAYX_MIN_PAYOUT_INR = os.environ.get("RAZORPAYX_MIN_PAYOUT_INR", "100")
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
+RAZORPAYX_ACCOUNT_NUMBER = os.environ.get('RAZORPAYX_ACCOUNT_NUMBER', '')
+RAZORPAYX_WEBHOOK_SECRET = os.environ.get('RAZORPAYX_WEBHOOK_SECRET', '')
+
+
+
 
 # settings.py
 import os
