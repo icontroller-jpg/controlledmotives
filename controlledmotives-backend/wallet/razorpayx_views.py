@@ -401,55 +401,227 @@ def razorpayx_withdraw(request):
     )
 
     # ── Trigger RazorpayX payout ──
+    payload = {
+        "account_number": RAZORPAYX_ACCOUNT_NUMBER,
+        "fund_account_id": bank_account.razorpay_fund_account_id,
+        "amount": amount_paise,
+        "currency": "INR",
+        "mode": mode,
+        "purpose": "payout",
+        "queue_if_low_balance": True,
+        "reference_id": str(payout_record.id),
+        "narration": "Controlled Motives payout",
+    }
+
     try:
+        log.info(
+            "[RazorpayX] Creating payout "
+            "user=%s payout_id=%s amount_paise=%s mode=%s fund_account=%s",
+            request.user.id,
+            payout_record.id,
+            amount_paise,
+            mode,
+            bank_account.razorpay_fund_account_id,
+        )
+
         resp = pyrequests.post(
             "https://api.razorpay.com/v1/payouts",
             auth=_razorpay_auth(),
-            headers={"X-Payout-Idempotency": idempotency_key},
-            json={
-                "account_number":       RAZORPAYX_ACCOUNT_NUMBER,
-                "fund_account_id":      bank_account.razorpay_fund_account_id,
-                "amount":               amount_paise,
-                "currency":             "INR",
-                "mode":                 mode,
-                "purpose":              "payout",
-                "queue_if_low_balance": True,
-                "reference_id":         str(payout_record.id),
-                "narration":            "Controlled Motives payout",
+            headers={
+                "Content-Type": "application/json",
+                "X-Payout-Idempotency": idempotency_key,
             },
+            json=payload,
             timeout=15,
         )
-        resp.raise_for_status()
-        rp_payout = resp.json()
-    except pyrequests.exceptions.RequestException as e:
-        # Refund the internal balance debit
+
+        # Always capture Razorpay's actual response
+        log.info(
+            "[RazorpayX] HTTP status=%s",
+            resp.status_code,
+        )
+
+        if not resp.ok:
+            # Do NOT hide Razorpay's error body
+            try:
+                razorpay_error = resp.json()
+            except ValueError:
+                razorpay_error = {
+                    "raw_response": resp.text
+                }
+
+            log.error(
+                "[RazorpayX] Payout rejected: %s",
+                razorpay_error,
+            )
+
+            # Refund the internal USD balance
+            _refund_balance(request.user, amount_usd)
+
+            payout_record.status = RazorpayXPayout.Status.FAILED
+
+            # Store useful error information instead of only
+            # "400 Client Error"
+            payout_record.failure_reason = str(razorpay_error)[:1000]
+
+            payout_record.save(
+                update_fields=[
+                    "status",
+                    "failure_reason",
+                    "updated_at",
+                ]
+            )
+
+            # Return Razorpay's actual error to the frontend
+            return Response(
+                {
+                    "success": False,
+                    "error": "Razorpay rejected the payout.",
+                    "razorpay_status": resp.status_code,
+                    "razorpay_error": razorpay_error,
+                    "payout_id": payout_record.id,
+                    "amount_usd": str(amount_usd),
+                    "amount_inr": str(amount_inr),
+                    "mode": mode,
+                },
+                status=502,
+            )
+
+        # Successful Razorpay response
+        try:
+            rp_payout = resp.json()
+        except ValueError:
+            log.error(
+                "[RazorpayX] Successful response was not valid JSON: %s",
+                resp.text,
+            )
+
+            _refund_balance(request.user, amount_usd)
+
+            payout_record.status = RazorpayXPayout.Status.FAILED
+            payout_record.failure_reason = (
+                "Razorpay returned a non-JSON successful response."
+            )
+            payout_record.save(
+                update_fields=[
+                    "status",
+                    "failure_reason",
+                    "updated_at",
+                ]
+            )
+
+            return Response(
+                {
+                    "success": False,
+                    "error": "Razorpay returned an unexpected response.",
+                    "razorpay_status": resp.status_code,
+                },
+                status=502,
+            )
+
+    except pyrequests.exceptions.Timeout:
+        log.error("[RazorpayX] Request timed out.")
+
         _refund_balance(request.user, amount_usd)
+
         payout_record.status = RazorpayXPayout.Status.FAILED
-        payout_record.failure_reason = str(e)
-        payout_record.save(update_fields=["status", "failure_reason", "updated_at"])
-        return Response({"error": f"Could not create payout: {e}"}, status=502)
+        payout_record.failure_reason = "Razorpay request timed out."
+        payout_record.save(
+            update_fields=[
+                "status",
+                "failure_reason",
+                "updated_at",
+            ]
+        )
+
+        return Response(
+            {
+                "success": False,
+                "error": "Razorpay request timed out. Your balance has been restored.",
+                "payout_id": payout_record.id,
+            },
+            status=504,
+        )
+
+    except pyrequests.exceptions.RequestException as e:
+        log.exception(
+            "[RazorpayX] Network/request error while creating payout."
+        )
+
+        _refund_balance(request.user, amount_usd)
+
+        payout_record.status = RazorpayXPayout.Status.FAILED
+        payout_record.failure_reason = str(e)[:1000]
+        payout_record.save(
+            update_fields=[
+                "status",
+                "failure_reason",
+                "updated_at",
+            ]
+        )
+
+        return Response(
+            {
+                "success": False,
+                "error": "Could not connect to Razorpay.",
+                "details": str(e),
+                "payout_id": payout_record.id,
+            },
+            status=502,
+        )
+
+    # ── Razorpay accepted the payout ──
 
     payout_record.razorpayx_payout_id = rp_payout.get("id", "")
+
     payout_record.status = {
         "processing": RazorpayXPayout.Status.PROCESSING,
-        "queued":     RazorpayXPayout.Status.PENDING,
-        "processed":  RazorpayXPayout.Status.PROCESSED,
-    }.get(rp_payout.get("status"), RazorpayXPayout.Status.PROCESSING)
-    payout_record.save(update_fields=["razorpayx_payout_id", "status", "updated_at"])
+        "queued": RazorpayXPayout.Status.PENDING,
+        "processed": RazorpayXPayout.Status.PROCESSED,
+    }.get(
+        rp_payout.get("status"),
+        RazorpayXPayout.Status.PROCESSING,
+    )
 
-    eta = "within minutes" if mode in (RazorpayXPayout.Mode.IMPS, RazorpayXPayout.Mode.UPI) else "same day, batched"
+    payout_record.save(
+        update_fields=[
+            "razorpayx_payout_id",
+            "status",
+            "updated_at",
+        ]
+    )
 
-    return Response({
-        "success":           True,
-        "payout_id":         payout_record.id,
-        "razorpayx_payout_id": payout_record.razorpayx_payout_id,
-        "amount_usd":        str(amount_usd),
-        "fee_usd":           "0.00",  # no platform fee applied by default — add one here if you want to charge for IMPS/UPI
-        "net_usd":           str(amount_usd),
-        "method":            "instant" if mode in (RazorpayXPayout.Mode.IMPS, RazorpayXPayout.Mode.UPI) else "standard",
-        "mode":              mode,
-        "eta":               eta,
-    })
+    eta = (
+        "within minutes"
+        if mode in (
+            RazorpayXPayout.Mode.IMPS,
+            RazorpayXPayout.Mode.UPI,
+        )
+        else "same day, batched"
+    )
+
+    return Response(
+        {
+            "success": True,
+            "payout_id": payout_record.id,
+            "razorpayx_payout_id": payout_record.razorpayx_payout_id,
+            "status": payout_record.status,
+            "amount_usd": str(amount_usd),
+            "amount_inr": str(amount_inr),
+            "fee_usd": "0.00",
+            "net_usd": str(amount_usd),
+            "method": (
+                "instant"
+                if mode in (
+                    RazorpayXPayout.Mode.IMPS,
+                    RazorpayXPayout.Mode.UPI,
+                )
+                else "standard"
+            ),
+            "mode": mode,
+            "eta": eta,
+        }
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
