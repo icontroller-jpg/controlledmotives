@@ -173,20 +173,6 @@ class FrontendAppView(View):
 
 @api_view(['POST'])
 def google_signup(request):
-    # PATCHED — previously defaulted user_type to 'artist' silently
-    # (`request.data.get('user_type', 'artist')`), same gap google_auth/
-    # google_callback had before this conversation's needs_type_selection
-    # fix. Brought in line with that pattern rather than left as a
-    # second, inconsistent way for a user to end up silently artist-typed
-    # with no route back to /choose-type.
-    #
-    # NOTE — unlike google_auth/google_callback, this view issues no JWT
-    # tokens at all; it just creates/returns a CustomUser. I don't know
-    # what's supposed to call this or how it's meant to authenticate
-    # afterward — nothing in the frontend I've seen references it. If
-    # it's genuinely unused, this patch is low-stakes; if something else
-    # does call it, that caller still needs its own way to get a session
-    # token, which this endpoint was never providing either way.
     email             = request.data.get('email')
     username          = request.data.get('username')
     google_id         = request.data.get('google_id')
@@ -202,9 +188,17 @@ def google_signup(request):
         'is_artist':         False,
         'user_type':         resolved_type,
         'is_collector':      (resolved_type == 'collector'),
+        'has_chosen_type':   was_explicit,
     })
 
-    needs_type_selection = created and not was_explicit
+    # CHANGED — needs_type_selection is now read from the persistent
+    # has_chosen_type field rather than computed from `created`. See
+    # models_note.py for why: `created and not was_explicit` meant any
+    # account that got created but then failed to complete /choose-type
+    # (e.g. a route 404, a network blip) was permanently stuck — every
+    # subsequent login found an existing row and silently treated it as
+    # already-typed. has_chosen_type persists the real state instead.
+    needs_type_selection = not user.has_chosen_type
 
     data = CustomUserSerializer(user).data
     data['created'] = created
@@ -269,12 +263,10 @@ def google_auth(request):
 
     user = CustomUser.objects.filter(email__iexact=email).first()
     created = False
-    needs_type_selection = False
 
     if not user:
         created = True
         resolved_type, was_explicit = _resolve_user_type(raw_user_type)
-        needs_type_selection = not was_explicit
 
         base_username = _sanitize_username(email.split("@")[0] if email else "")
         username, counter = base_username, 1
@@ -293,11 +285,20 @@ def google_auth(request):
             gallery_name="",
             previous_username="",
             is_collector=(resolved_type == 'collector'),
+            has_chosen_type=was_explicit,
         )
         try:
             send_welcome_email(user)
         except Exception as e:
             print(f"Welcome email error: {e}")
+
+    # CHANGED — needs_type_selection now reflects the account's actual,
+    # persistent state (has_chosen_type) rather than only being True at
+    # the exact moment of creation. A returning user who never finished
+    # picking a type keeps getting routed back to /choose-type on every
+    # login until they actually complete it — instead of being silently
+    # defaulted to 'artist' forever after the first attempt failed.
+    needs_type_selection = not user.has_chosen_type
 
     _ensure_wallet(user)
 
@@ -365,12 +366,10 @@ def google_callback(request):
 
     user    = CustomUser.objects.filter(email__iexact=email).first()
     created = False
-    needs_type_selection = False
 
     if not user:
         created = True
         resolved_type, was_explicit = _resolve_user_type(raw_user_type)
-        needs_type_selection = not was_explicit
 
         base_username = _sanitize_username(email.split("@")[0])
         username, counter = base_username, 1
@@ -390,11 +389,16 @@ def google_callback(request):
             gallery_name="",
             previous_username="",
             is_collector=(resolved_type == 'collector'),
+            has_chosen_type=was_explicit,
         )
         try:
             send_welcome_email(user)
         except Exception as e:
             print(f"Welcome email error: {e}")
+
+    # CHANGED — same fix as google_auth above: persistent has_chosen_type
+    # instead of created-only detection.
+    needs_type_selection = not user.has_chosen_type
 
     _ensure_wallet(user)
 
@@ -473,10 +477,15 @@ def set_account_type(request):
         # google_callback() — collector at signup means collector
         # immediately, not only after a first purchase.
         user.is_collector = True
-    user.save(update_fields=["user_type", "is_collector"])
+    # CHANGED — this is the one place has_chosen_type actually gets set
+    # to True. Once this save succeeds, needs_type_selection will be
+    # False on every future google_auth/google_callback/google_signup
+    # call for this user, permanently — closing the loop that was
+    # previously only ever opened, never closed, when the save failed.
+    user.has_chosen_type = True
+    user.save(update_fields=["user_type", "is_collector", "has_chosen_type"])
 
     return Response({"ok": True, "user_type": user.user_type})
-
 
 class ArtistLoginView(APIView):
     # NOTE: same missing-permission_classes issue LoginView had — this

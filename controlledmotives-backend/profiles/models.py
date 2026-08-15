@@ -24,6 +24,7 @@ class CustomUser(AbstractUser):
     wallet_address    = models.CharField(max_length=42, blank=True, null=True)
     is_collector      = models.BooleanField(default=False, blank=True, null=True)
     previous_username = models.CharField(max_length=150, blank=True)
+    has_chosen_type = models.BooleanField(default=False)
 
     # ── User type ─────────────────────────────────────────────────
     TYPE_COLLECTOR = 'collector'
