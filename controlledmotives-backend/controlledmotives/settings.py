@@ -318,3 +318,5 @@ STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY")
 
 BINANCE_PAY_API_KEY    = os.environ.get("BINANCE_PAY_API_KEY", "")
 BINANCE_PAY_SECRET_KEY = os.environ.get("BINANCE_PAY_SECRET_KEY", "")
+BINANCE_API_KEY    = os.environ.get('BINANCE_API_KEY', '')
+BINANCE_API_SECRET = os.environ.get('BINANCE_API_SECRET', '')
