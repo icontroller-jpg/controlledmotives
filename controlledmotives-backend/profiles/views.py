@@ -2013,7 +2013,9 @@ def search_users(request):
     if not q:
         return Response({'results': []})
     users = CustomUser.objects.filter(username__icontains=q).values(
-        'id', 'username', 'profile_image_url', 'user_type', 'gallery_name', 'city'
+        # NEW — is_verified added. GalleryUserCard in Search.jsx already
+        # reads user.is_verified correctly; it just never had data to read.
+        'id', 'username', 'profile_image_url', 'user_type', 'gallery_name', 'city', 'is_verified'
     )[:10]
     return Response({'results': list(users)})
 
