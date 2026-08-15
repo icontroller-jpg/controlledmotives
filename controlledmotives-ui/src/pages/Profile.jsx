@@ -19,6 +19,14 @@ const SavedIcon = () => (
   </svg>
 );
 
+const FollowingIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="9" cy="7" r="4" />
+    <path d="M2 21v-2a4 4 0 014-4h6a4 4 0 014 4v2" />
+    <path d="M17 11l2 2 4-4" />
+  </svg>
+);
+
 const WalletIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <rect x="2" y="7" width="20" height="14" rx="2"/>
@@ -42,6 +50,11 @@ const VerifiedBadge = () => (
     <polyline points="9 12 11 14 15 10" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
+
+function formatPrice(value) {
+  if (!value) return '$0';
+  return `$${parseFloat(value).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+}
 
 /* ── Gallery Profile Header ── */
 function GalleryHeader({ user, onUpload }) {
@@ -135,14 +148,96 @@ function CurrentExhibition({ exhibition }) {
   );
 }
 
+/* ── Collector Profile Header ──────────────────────────────────────────
+   Mirrors GalleryHeader's structure (badge row, then avatar + identity)
+   so collectors get the same "this account type looks different" signal
+   galleries already had, instead of falling through to the plain
+   artist/regular header below. Reuses gallery-badge for the pill chip —
+   generic enough to read fine for "Verified Collector" too — since
+   there's no dedicated collector-badge class in Profile.css yet.
+────────────────────────────────────────────────────────────────────── */
+function CollectorHeader({ user }) {
+  const name    = user.username || 'Collector';
+  const initial = name.charAt(0).toUpperCase();
+  const avatar  = user.profile_picture;
+
+  return (
+    <div className="gallery-header">
+      <div className="gallery-header__inner">
+
+        <div className="gallery-header__top">
+          <div className="gallery-badge">
+            <VerifiedBadge />
+            <span>Verified Collector</span>
+          </div>
+          <div className="gallery-header__actions">
+            <Link to="/profile/edit" className="ig-btn ig-btn--gallery-edit">Edit profile</Link>
+            <Link to="/wallet" className="ig-btn ig-btn--gallery-icon" aria-label="My wallet">
+              <WalletIcon />
+            </Link>
+          </div>
+        </div>
+
+        <div className="gallery-header__identity">
+          <div className="gallery-header__avatar">
+            {avatar
+              ? <img src={avatar} alt={name} className="gallery-header__avatar-img" />
+              : <span>{initial}</span>
+            }
+          </div>
+          <div className="gallery-header__identity-text">
+            <h1 className="gallery-header__name">{name}</h1>
+            <p className="gallery-header__meta">Collector</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+/* ── Collector Stats ──────────────────────────────────────────────────
+   Same visual pattern as GalleryStats — works owned instead of
+   exhibitions, plus a total-invested figure that has no gallery
+   equivalent, since it's specific to what makes a collector profile
+   meaningful (their collection's worth, not a post count).
+────────────────────────────────────────────────────────────────────── */
+function CollectorStats({ ownedCount, followersCount, followingCount, totalInvested }) {
+  return (
+    <div className="ig-profile__stats ig-profile__stats--gallery">
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{ownedCount}</span>
+        <span className="ig-profile__stat-label">works owned</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{followersCount ?? 0}</span>
+        <span className="ig-profile__stat-label">followers</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{followingCount ?? 0}</span>
+        <span className="ig-profile__stat-label">following</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{formatPrice(totalInvested)}</span>
+        <span className="ig-profile__stat-label">invested</span>
+      </div>
+    </div>
+  );
+}
+
 /* ── Main Profile Component ── */
 export default function Profile() {
-  const [user,       setUser]       = useState(null);
-  const [posts,      setPosts]      = useState([]);
-  const [savedItems, setSavedItems] = useState([]);
-  const [loading,    setLoading]    = useState(true);
-  const [tab,        setTab]        = useState('posts');
-  const navigate                    = useNavigate();
+  const [user,          setUser]          = useState(null);
+  const [posts,         setPosts]         = useState([]);
+  const [savedItems,    setSavedItems]    = useState([]);
+  // CHANGED — added for the collector branch. Holds { collection,
+  // following_artists } from /api/collector/:username/, the same
+  // endpoint CollectorProfile.jsx already uses for the public collector
+  // page. null until loaded (or until we know this isn't a collector).
+  const [collectorData, setCollectorData] = useState(null);
+  const [loading,       setLoading]       = useState(true);
+  const [tab,           setTab]           = useState('posts');
+  const navigate                          = useNavigate();
 
   useEffect(() => {
     const token = localStorage.getItem('access_token');
@@ -166,6 +261,13 @@ export default function Profile() {
         };
         setUser(userData);
 
+        const isCollectorAccount = userData.user_type === 'collector';
+
+        // CHANGED — default tab was always 'posts', which doesn't exist
+        // as a concept for collectors (they don't create posts). Point
+        // collectors at their Collection tab instead.
+        if (isCollectorAccount) setTab('collection');
+
         api.getUserProfile(username)
           .then((fullProfile) => {
             setUser(prev => ({
@@ -184,9 +286,26 @@ export default function Profile() {
           })
           .catch(() => setSavedItems([]));
 
-        const postsData = await api.getUserPosts(username);
-        const all = Array.isArray(postsData) ? postsData : (postsData?.results || []);
-        setPosts(all.filter(p => p.user?.username === username));
+        if (isCollectorAccount) {
+          // CHANGED — collectors don't author posts, so getUserPosts
+          // would just come back empty and isn't useful here. Instead,
+          // pull their owned collection + who they follow from the same
+          // collector endpoint the public /collector/:username page
+          // uses. api.getUrl() is the existing generic authed-GET
+          // passthrough already in api.js.
+          api.getUrl(`/api/collector/${username}/`)
+            .then((data) => {
+              setCollectorData({
+                collection:        data?.collection ?? [],
+                following_artists: data?.following_artists ?? [],
+              });
+            })
+            .catch(() => setCollectorData({ collection: [], following_artists: [] }));
+        } else {
+          const postsData = await api.getUserPosts(username);
+          const all = Array.isArray(postsData) ? postsData : (postsData?.results || []);
+          setPosts(all.filter(p => p.user?.username === username));
+        }
 
       } catch (err) {
         console.error('Profile load error:', err);
@@ -211,7 +330,14 @@ export default function Profile() {
 
   if (!user) return null;
 
-  const isGallery = user.user_type === 'gallery';
+  const isGallery   = user.user_type === 'gallery';
+  // CHANGED — the missing branch. Previously anyone who wasn't a
+  // gallery fell into the same "regular/artist" block below, which is
+  // exactly why collectors were seeing an artist-style layout (a Posts
+  // tab, an "add post" +, "Share photos" empty state, etc.) instead of
+  // anything reflecting what a collector account actually is.
+  const isCollector = user.user_type === 'collector';
+
   const name      = user.username || user.email || 'Artist';
   const avatar    = user.profile_picture;
   const bio       = user.bio;
@@ -227,8 +353,15 @@ export default function Profile() {
   // Fix: navigate to upload when + is clicked for gallery
   const handleUpload = () => navigate('/upload');
 
+  const ownedCollection = collectorData?.collection ?? [];
+  const followingArtists = collectorData?.following_artists ?? [];
+  const totalInvested = ownedCollection.reduce(
+    (sum, p) => sum + (parseFloat(p.price) || 0),
+    0
+  );
+
   return (
-    <div className={`ig-profile ${isGallery ? 'ig-profile--gallery' : ''}`}>
+    <div className={`ig-profile ${isGallery ? 'ig-profile--gallery' : ''} ${isCollector ? 'ig-profile--collector' : ''}`}>
 
       {/* ════════════════════════════════
           GALLERY PROFILE
@@ -263,6 +396,42 @@ export default function Profile() {
               onClick={() => setTab('saved')}
             >
               <SavedIcon /> Archive
+            </button>
+          </div>
+        </>
+      ) : isCollector ? (
+
+      /* ════════════════════════════════
+          COLLECTOR PROFILE
+      ════════════════════════════════ */
+        <>
+          <CollectorHeader user={user} />
+
+          <CollectorStats
+            ownedCount={ownedCollection.length}
+            followersCount={user.followers_count}
+            followingCount={user.following_count}
+            totalInvested={totalInvested}
+          />
+
+          <div className="ig-profile__tabs">
+            <button
+              className={`ig-profile__tab ${tab === 'collection' ? 'ig-profile__tab--active' : ''}`}
+              onClick={() => setTab('collection')}
+            >
+              <GridIcon /> Collection
+            </button>
+            <button
+              className={`ig-profile__tab ${tab === 'following' ? 'ig-profile__tab--active' : ''}`}
+              onClick={() => setTab('following')}
+            >
+              <FollowingIcon /> Following
+            </button>
+            <button
+              className={`ig-profile__tab ${tab === 'saved' ? 'ig-profile__tab--active' : ''}`}
+              onClick={() => setTab('saved')}
+            >
+              <SavedIcon /> Saved
             </button>
           </div>
         </>
@@ -330,7 +499,7 @@ export default function Profile() {
       )}
 
       {/* Gallery invitations for artist accounts */}
-      {!isGallery && (
+      {!isGallery && !isCollector && (
         <div style={{ padding: '0 0 4px' }}>
           <ArtistInvitations />
         </div>
@@ -340,7 +509,7 @@ export default function Profile() {
           SHARED GRID BODY
       ════════════════════════════════ */}
       <div className="ig-profile__body">
-        {tab === 'posts' && (
+        {tab === 'posts' && !isCollector && (
           posts.length > 0 ? (
             <div className="ig-profile__grid">
               {posts.map((post, i) => (
@@ -379,6 +548,67 @@ export default function Profile() {
               <button className="ig-btn ig-btn--link" onClick={() => navigate('/upload')}>
                 {isGallery ? 'Open an exhibition' : 'Share your first photo'}
               </button>
+            </div>
+          )
+        )}
+
+        {/* CHANGED — new tab body for collectors, showing what they've
+            actually acquired rather than the artist "Posts" grid. */}
+        {tab === 'collection' && isCollector && (
+          ownedCollection.length > 0 ? (
+            <div className="ig-profile__grid">
+              {ownedCollection.map((post, i) => (
+                <CollectorCard
+                  key={post.id}
+                  index={i}
+                  expandable={true}
+                  contentType="post"
+                  artwork={post}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="ig-profile__empty">
+              <div className="ig-profile__empty-icon"><GridIcon /></div>
+              <h3>No works acquired yet</h3>
+              <p>Pieces you buy will appear here as your collection.</p>
+              <button className="ig-btn ig-btn--link" onClick={() => navigate('/gallery')}>
+                Browse the gallery
+              </button>
+            </div>
+          )
+        )}
+
+        {/* CHANGED — collector's "who I follow" list, using the same
+            following_artists data CollectorProfile.jsx renders publicly. */}
+        {tab === 'following' && isCollector && (
+          followingArtists.length > 0 ? (
+            <div className="ig-profile__grid">
+              {followingArtists.map((artist, i) => {
+                const artistName =
+                  artist.user?.first_name ||
+                  artist.user?.username    ||
+                  artist.username          ||
+                  'Artist';
+                const artistUsername = artist.user?.username ?? artist.username;
+                return (
+                  <div
+                    key={artist.id ?? i}
+                    className="ig-profile__empty"
+                    style={{ cursor: artistUsername ? 'pointer' : 'default', padding: '1.5rem' }}
+                    onClick={() => artistUsername && navigate(`/profile/${artistUsername}`)}
+                  >
+                    <h3 style={{ marginBottom: 4 }}>{artistName}</h3>
+                    <p>{artist.category || 'Artist'}</p>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="ig-profile__empty">
+              <div className="ig-profile__empty-icon"><FollowingIcon /></div>
+              <h3>Not following anyone yet</h3>
+              <p>Artists you follow will show up here.</p>
             </div>
           )
         )}
