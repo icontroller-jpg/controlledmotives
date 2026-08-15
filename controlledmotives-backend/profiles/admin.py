@@ -36,6 +36,7 @@ class CustomUserAdmin(UserAdmin):
                 'wallet_address',
                 'stripe_customer_id',
                 'google_id',
+                'is_verified',
             )
         }),
     )
