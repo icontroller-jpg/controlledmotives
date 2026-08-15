@@ -71,10 +71,17 @@ function GalleryHeader({ user, onUpload }) {
 
         {/* Top row: verified badge + actions */}
         <div className="gallery-header__top">
-          <div className="gallery-badge">
-            <VerifiedBadge />
-            <span>Verified Gallery</span>
-          </div>
+          {/* CHANGED — was unconditional; now gated on the real
+              CustomUser.is_verified flag (manually set by admin), same
+              field that already exists on the model. An unbacked badge
+              here would be an unearned claim in the account owner's own
+              UI, not just the public view. */}
+          {user.is_verified ? (
+            <div className="gallery-badge">
+              <VerifiedBadge />
+              <span>Verified Gallery</span>
+            </div>
+          ) : <div />}
           <div className="gallery-header__actions">
             <Link to="/profile/edit" className="ig-btn ig-btn--gallery-edit">Edit profile</Link>
             <button
@@ -164,10 +171,13 @@ function CollectorHeader({ user }) {
       <div className="collector-header__inner">
 
         <div className="collector-header__top">
-          <div className="collector-badge">
-            <VerifiedBadge />
-            <span>Verified Collector</span>
-          </div>
+          {/* CHANGED — same real-field gate as GalleryHeader above. */}
+          {user.is_verified ? (
+            <div className="collector-badge">
+              <VerifiedBadge />
+              <span>Verified Collector</span>
+            </div>
+          ) : <div />}
           <div className="gallery-header__actions">
             <Link to="/profile/edit" className="ig-btn ig-btn--collector-edit">Edit profile</Link>
             <Link to="/wallet" className="ig-btn ig-btn--collector-icon" aria-label="My wallet">
@@ -231,10 +241,6 @@ export default function Profile() {
   const [user,          setUser]          = useState(null);
   const [posts,         setPosts]         = useState([]);
   const [savedItems,    setSavedItems]    = useState([]);
-  // CHANGED — added for the collector branch. Holds { collection,
-  // following_artists } from /api/collector/:username/, the same
-  // endpoint CollectorProfile.jsx already uses for the public collector
-  // page. null until loaded (or until we know this isn't a collector).
   const [collectorData, setCollectorData] = useState(null);
   const [loading,       setLoading]       = useState(true);
   const [tab,           setTab]           = useState('posts');
@@ -250,9 +256,12 @@ export default function Profile() {
 
         const profile  = await api.getMyProfile();
         const username = profile?.user?.username;
-        // Store username so ViewProfile can match it against localStorage user_type
         if (username) localStorage.setItem('username', username);
 
+        // is_verified: the `me` view sends this at both profile.user.is_verified
+        // and (for galleries) profile.gallery.is_verified — same underlying
+        // CustomUser field either way, so spreading user last here is safe;
+        // it isn't a case where the two sources could disagree.
         const userData = {
           ...(profile?.artist  || {}),
           ...(profile?.gallery || {}),
@@ -264,9 +273,6 @@ export default function Profile() {
 
         const isCollectorAccount = userData.user_type === 'collector';
 
-        // CHANGED — default tab was always 'posts', which doesn't exist
-        // as a concept for collectors (they don't create posts). Point
-        // collectors at their Collection tab instead.
         if (isCollectorAccount) setTab('collection');
 
         api.getUserProfile(username)
@@ -288,18 +294,21 @@ export default function Profile() {
           .catch(() => setSavedItems([]));
 
         if (isCollectorAccount) {
-          // CHANGED — collectors don't author posts, so getUserPosts
-          // would just come back empty and isn't useful here. Instead,
-          // pull their owned collection + who they follow from the same
-          // collector endpoint the public /collector/:username page
-          // uses. api.getUrl() is the existing generic authed-GET
-          // passthrough already in api.js.
           api.getUrl(`/api/collector/${username}/`)
             .then((data) => {
               setCollectorData({
                 collection:        data?.collection ?? [],
                 following_artists: data?.following_artists ?? [],
               });
+              // CHANGED — /api/collector/:username/ now also returns
+              // is_verified (backend fix), so pick it up here too. The
+              // `me` response above should already carry the same value,
+              // but this keeps CollectorHeader correct even if this call
+              // resolves after the initial setUser() and the two ever
+              // drift (e.g. an admin verifies mid-session).
+              if (typeof data?.is_verified === 'boolean') {
+                setUser(prev => ({ ...prev, is_verified: data.is_verified }));
+              }
             })
             .catch(() => setCollectorData({ collection: [], following_artists: [] }));
         } else {
@@ -332,11 +341,6 @@ export default function Profile() {
   if (!user) return null;
 
   const isGallery   = user.user_type === 'gallery';
-  // CHANGED — the missing branch. Previously anyone who wasn't a
-  // gallery fell into the same "regular/artist" block below, which is
-  // exactly why collectors were seeing an artist-style layout (a Posts
-  // tab, an "add post" +, "Share photos" empty state, etc.) instead of
-  // anything reflecting what a collector account actually is.
   const isCollector = user.user_type === 'collector';
 
   const name      = user.username || user.email || 'Artist';
@@ -351,7 +355,6 @@ export default function Profile() {
       }
     : null;
 
-  // Fix: navigate to upload when + is clicked for gallery
   const handleUpload = () => navigate('/upload');
 
   const ownedCollection = collectorData?.collection ?? [];
@@ -452,7 +455,24 @@ export default function Profile() {
 
             <div className="ig-profile__info">
               <div className="ig-profile__top-row">
-                <h1 className="ig-profile__username">{name}</h1>
+                <h1 className="ig-profile__username">
+                  {name}
+                  {/* NEW — artists had no verified indicator at all,
+                      even though is_verified is a CustomUser field, not
+                      a gallery/collector-only one. Inline next to the
+                      name rather than a separate badge row, since the
+                      artist header has no badge-row slot like the other
+                      two branches do. */}
+                  {user.is_verified && (
+                    <span
+                      className="ig-profile__verified-inline"
+                      title="Verified"
+                      style={{ display: 'inline-flex', marginLeft: 6, verticalAlign: 'middle', color: '#0095f6' }}
+                    >
+                      <VerifiedBadge />
+                    </span>
+                  )}
+                </h1>
                 <div className="ig-profile__actions">
                   <Link to="/profile/edit" className="ig-btn ig-btn--secondary">Edit profile</Link>
                   <Link to="/wallet"  className="ig-btn ig-btn--icon" aria-label="My wallet"><WalletIcon /></Link>
@@ -553,8 +573,6 @@ export default function Profile() {
           )
         )}
 
-        {/* CHANGED — new tab body for collectors, showing what they've
-            actually acquired rather than the artist "Posts" grid. */}
         {tab === 'collection' && isCollector && (
           ownedCollection.length > 0 ? (
             <div className="ig-profile__grid">
@@ -580,8 +598,6 @@ export default function Profile() {
           )
         )}
 
-        {/* CHANGED — collector's "who I follow" list, using the same
-            following_artists data CollectorProfile.jsx renders publicly. */}
         {tab === 'following' && isCollector && (
           followingArtists.length > 0 ? (
             <div className="ig-profile__grid">

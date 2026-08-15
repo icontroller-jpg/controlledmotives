@@ -31,8 +31,6 @@ const SavedIcon = () => (
   </svg>
 );
 
-// NEW — collector view uses a "Following" tab (who they follow) same as
-// the owner-facing CollectorProfile in Profile.jsx.
 const FollowingIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
@@ -54,8 +52,6 @@ const VerifiedBadge = () => (
   </svg>
 );
 
-// NEW — matches the formatting used for collector "invested" totals in
-// the owner-facing Profile.jsx CollectorStats.
 function formatPrice(value) {
   if (!value) return '$0';
   return `$${parseFloat(value).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -74,6 +70,11 @@ function GalleryViewHeader({ user, following, followLoading, onFollow, isLoggedI
   const city     = user.city     || user.gallery?.city     || '';
   const category = user.category || user.gallery?.category || '';
   const bio      = user.bio      || user.gallery?.bio      || user.artist?.bio || '';
+  // CHANGED — resolved the same way as everything else on this merged
+  // object: top-level first (user_profile_by_username nests it under
+  // `user.is_verified`, and galleryUser spreads `user` into the root),
+  // falling back to the nested gallery/artist shapes for safety.
+  const isVerified = user.is_verified ?? user.gallery?.is_verified ?? user.artist?.is_verified ?? false;
 
   return (
     <div className="gallery-header">
@@ -81,22 +82,19 @@ function GalleryViewHeader({ user, following, followLoading, onFollow, isLoggedI
 
         {/* Top row: badge + follow/share actions */}
         <div className="gallery-header__top">
-          <div className="gallery-badge">
-            {/* NOTE: unrelated to structured data, but worth flagging —
-                this badge renders unconditionally for every gallery-type
-                profile, with no `verified` field backing it anywhere in
-                the data this component receives. Whether or not it's
-                shown in the UI, buildGallerySchema below only sets
-                schema.org "memberOf" when a real verified flag is true —
-                it does NOT trust this badge, since encoding an unverified
-                claim into structured data is worse than showing it in the
-                UI (search engines and AI systems treat JSON-LD as fact,
-                not decoration). Worth adding a real `is_verified` field
-                on the gallery record if this claim should be load-bearing
-                anywhere, including here in the UI itself. */}
-            <VerifiedBadge />
-            <span>Verified Gallery</span>
-          </div>
+          {/* CHANGED — was unconditional with a comment explaining it was
+              deliberately NOT wired to a real field. It now is: gated on
+              is_verified, which user_profile_by_username actually
+              returns (`user.is_verified` in the API response). The
+              schema.org `verified` prop passed to buildGallerySchema
+              below now uses the same value, so the UI badge and the
+              structured data can no longer disagree with each other. */}
+          {isVerified ? (
+            <div className="gallery-badge">
+              <VerifiedBadge />
+              <span>Verified Gallery</span>
+            </div>
+          ) : <div />}
           <div className="gallery-header__actions">
             <button
               className="ig-btn ig-btn--secondary"
@@ -193,16 +191,20 @@ function CollectorViewHeader({ user, following, followLoading, onFollow }) {
   const name    = user.username || user.name || 'Collector';
   const initial = name.charAt(0).toUpperCase();
   const avatar  = user.profile_picture;
+  // CHANGED — gated on the real field, same as GalleryViewHeader.
+  const isVerified = !!user.is_verified;
 
   return (
     <div className="collector-header">
       <div className="collector-header__inner">
 
         <div className="collector-header__top">
-          <div className="collector-badge">
-            <VerifiedBadge />
-            <span>Verified Collector</span>
-          </div>
+          {isVerified ? (
+            <div className="collector-badge">
+              <VerifiedBadge />
+              <span>Verified Collector</span>
+            </div>
+          ) : <div />}
           <div className="gallery-header__actions">
             <button
               className="ig-btn ig-btn--collector-edit"
@@ -274,10 +276,6 @@ export default function ViewProfile() {
   const { username }                      = useParams();
   const [profile,       setProfile]       = useState(null);
   const [artworks,      setArtworks]      = useState([]);
-  // NEW — collector data (owned collection + who they follow), fetched
-  // the same way Profile.jsx pulls it for the owner's own page, via the
-  // shared /api/collector/:username/ endpoint. null until we know this
-  // is a collector and have loaded it.
   const [collectorData, setCollectorData] = useState(null);
   const [loading,       setLoading]       = useState(true);
   const [error,         setError]         = useState(false);
@@ -343,20 +341,21 @@ export default function ViewProfile() {
           : (worksData?.results || []);
         setArtworks(all.filter(p => p.user?.username === username));
 
-        // NEW — collectors don't author posts, so `artworks` above will
-        // just come back empty for them (harmless, but not useful).
-        // Pull their owned collection + who they follow from the same
-        // endpoint the owner-facing Profile.jsx and public
-        // CollectorProfile.jsx already use.
         if (detectedUserType === 'collector') {
           api.getUrl(`/api/collector/${username}/`)
             .then((data) => {
               setCollectorData({
                 collection:        data?.collection ?? [],
                 following_artists: data?.following_artists ?? [],
+                // NEW — /api/collector/:username/ now returns is_verified
+                // (backend fix). getUserProfile's own `user.is_verified`
+                // should already match, but this covers the case where
+                // this call resolves after the initial setProfile() and
+                // the two would otherwise briefly disagree.
+                is_verified:       data?.is_verified ?? false,
               });
             })
-            .catch(() => setCollectorData({ collection: [], following_artists: [] }));
+            .catch(() => setCollectorData({ collection: [], following_artists: [], is_verified: false }));
         }
 
       } catch (err) {
@@ -405,12 +404,8 @@ export default function ViewProfile() {
   /* ── Normalise data across different API shapes ── */
   const { user, artist, gallery, followers_count, following_count, artists_count } = profile;
 
-  // _detectedUserType is set during load — either from the API directly,
-  // or confirmed via the /api/galleries/ lookup when the API omits user_type.
   const userType    = profile._detectedUserType || profile.user_type || user?.user_type || 'artist';
   const isGallery   = userType === 'gallery';
-  // NEW — third branch alongside gallery/artist, same pattern used in
-  // the owner-facing Profile.jsx (isCollector = user.user_type === 'collector').
   const isCollector = userType === 'collector';
 
   // Flatten: prefer gallery/artist sub-objects, fall back to top-level / user
@@ -429,10 +424,11 @@ export default function ViewProfile() {
   );
   const medium   = artist?.medium   || user?.medium   || profile.medium;
   const location = gallery?.city    || artist?.location || user?.city || profile.city;
+  // NEW — user_profile_by_username returns this at `user.is_verified`
+  // for every account type (artist, gallery, collector alike), so this
+  // one resolution covers all three branches below.
+  const isVerified = user?.is_verified ?? profile.is_verified ?? false;
 
-  // Merge everything for GalleryViewHeader — spread profile first (top-level
-  // fields like gallery_name / city / category when API doesn't nest them),
-  // then nested objects override, with our derived values winning at the end.
   const galleryUser = {
     ...profile,
     ...(gallery  || {}),
@@ -441,18 +437,20 @@ export default function ViewProfile() {
     bio,
     category,
     followers_count,
+    is_verified: isVerified,
   };
 
-  // NEW — same merge shape for the collector header, since ViewProfile's
-  // API response nests things a little differently than the owner-facing
-  // Profile.jsx's getMyProfile() shape.
   const collectorUser = {
     ...profile,
     ...(user || {}),
     profile_picture: avatar,
+    // Prefer the dedicated collector endpoint's value once it's loaded
+    // (collectorData), since it's the source of truth for this account
+    // type; fall back to the getUserProfile value in the meantime so the
+    // badge doesn't flash unverified before that second call resolves.
+    is_verified: collectorData?.is_verified ?? isVerified,
   };
 
-  // Current exhibition: most recent post if no dedicated field
   const currentExhibition = isGallery && artworks.length > 0
     ? {
         title: galleryUser.current_exhibition?.title
@@ -462,7 +460,6 @@ export default function ViewProfile() {
       }
     : null;
 
-  // NEW — collector collection data, mirrors Profile.jsx's derivation.
   const ownedCollection  = collectorData?.collection ?? [];
   const followingArtists = collectorData?.following_artists ?? [];
   const totalInvested = ownedCollection.reduce(
@@ -472,11 +469,6 @@ export default function ViewProfile() {
 
   const pageUrl = `https://controlledmotives.com/profile/${username}`;
 
-  // Person for artists (and collectors — collectors are people too, not
-  // a distinct schema.org type), ArtGallery for galleries — these are
-  // different real-world entity types and schema.org has distinct
-  // vocabulary for each; using Person for both would misrepresent
-  // galleries as people.
   const profileSchema = isGallery
     ? buildGallerySchema({
         name,
@@ -484,10 +476,11 @@ export default function ViewProfile() {
         imageUrl: avatar,
         city: location,
         pageUrl,
-        // Deliberately not wired to the "Verified Gallery" badge above —
-        // see the note in GalleryViewHeader. Flip this once there's a
-        // real verification field on the gallery record.
-        verified: false,
+        // CHANGED — was hardcoded `false` with a comment saying to flip
+        // it once a real field existed. It now does: same isVerified
+        // value the badge above renders from, so the JSON-LD and the
+        // visible UI can't disagree.
+        verified: isVerified,
       })
     : buildArtistSchema({
         name,
@@ -495,8 +488,6 @@ export default function ViewProfile() {
         imageUrl: avatar,
         username,
         pageUrl,
-        // No verified artist-owned social links available in this data
-        // shape — leave empty rather than guessing at a sameAs URL.
         sameAs: [],
       });
 
@@ -600,11 +591,7 @@ export default function ViewProfile() {
   }
 
   /* ═══════════════════════════════════════════
-      COLLECTOR LAYOUT (NEW)
-      Same gold theme as the owner-facing Profile.jsx CollectorHeader/
-      CollectorStats, but read-only: Follow/Share instead of Edit/Wallet,
-      and no "Saved" tab (that's a private, owner-only concept — a
-      visitor has no reason to see what someone else bookmarked).
+      COLLECTOR LAYOUT
   ═══════════════════════════════════════════ */
   if (isCollector) {
     return (
@@ -728,7 +715,21 @@ export default function ViewProfile() {
         <div className="ig-profile__info">
 
           <div className="ig-profile__top-row">
-            <h1 className="ig-profile__username">{name}</h1>
+            <h1 className="ig-profile__username">
+              {name}
+              {/* NEW — artists had no verified indicator in the visitor
+                  view either. Same inline treatment as the owner-facing
+                  Profile.jsx artist branch. */}
+              {isVerified && (
+                <span
+                  className="ig-profile__verified-inline"
+                  title="Verified"
+                  style={{ display: 'inline-flex', marginLeft: 6, verticalAlign: 'middle', color: '#0095f6' }}
+                >
+                  <VerifiedBadge />
+                </span>
+              )}
+            </h1>
 
             <div className="ig-profile__actions">
               <button
