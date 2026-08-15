@@ -31,6 +31,18 @@ const SavedIcon = () => (
   </svg>
 );
 
+// NEW — collector view uses a "Following" tab (who they follow) same as
+// the owner-facing CollectorProfile in Profile.jsx.
+const FollowingIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+    width="12" height="12">
+    <circle cx="9" cy="7" r="4" />
+    <path d="M2 21v-2a4 4 0 014-4h6a4 4 0 014 4v2" />
+    <path d="M17 11l2 2 4-4" />
+  </svg>
+);
+
 const VerifiedBadge = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path
@@ -41,6 +53,13 @@ const VerifiedBadge = () => (
       strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
+
+// NEW — matches the formatting used for collector "invested" totals in
+// the owner-facing Profile.jsx CollectorStats.
+function formatPrice(value) {
+  if (!value) return '$0';
+  return `$${parseFloat(value).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+}
 
 /* ── Gallery view header (read-only, visitor perspective) ── */
 function GalleryViewHeader({ user, following, followLoading, onFollow, isLoggedIn }) {
@@ -163,6 +182,91 @@ function CurrentExhibition({ exhibition }) {
   );
 }
 
+/* ── Collector view header (read-only, visitor perspective) ──────────
+   Mirrors GalleryViewHeader structurally (badge row, then avatar +
+   identity), but renders with the gold `.collector-header` / `.collector-
+   badge` classes from Profile.css instead of the gallery's dark theme —
+   same visual split the owner-facing Profile.jsx already established
+   between CollectorHeader and GalleryHeader. Actions are Follow/Share
+   (visitor), not Edit/Wallet (owner). ─────────────────────────────── */
+function CollectorViewHeader({ user, following, followLoading, onFollow }) {
+  const name    = user.username || user.name || 'Collector';
+  const initial = name.charAt(0).toUpperCase();
+  const avatar  = user.profile_picture;
+
+  return (
+    <div className="collector-header">
+      <div className="collector-header__inner">
+
+        <div className="collector-header__top">
+          <div className="collector-badge">
+            <VerifiedBadge />
+            <span>Verified Collector</span>
+          </div>
+          <div className="gallery-header__actions">
+            <button
+              className="ig-btn ig-btn--collector-edit"
+              onClick={onFollow}
+              disabled={followLoading}
+              style={
+                !following
+                  ? { background: '#0095f6', border: '1px solid #0095f6', color: '#fff' }
+                  : {}
+              }
+            >
+              {followLoading ? '…' : following ? 'Following' : 'Follow'}
+            </button>
+            <button
+              className="ig-btn ig-btn--collector-icon"
+              onClick={() => navigator.clipboard?.writeText(window.location.href)}
+            >
+              Share
+            </button>
+          </div>
+        </div>
+
+        <div className="collector-header__identity">
+          <div className="collector-header__avatar">
+            {avatar
+              ? <img src={avatar} alt={name} className="collector-header__avatar-img" />
+              : <span>{initial}</span>
+            }
+          </div>
+          <div className="gallery-header__identity-text">
+            <h1 className="collector-header__name">{name}</h1>
+            <p className="collector-header__meta">Collector</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
+
+/* ── Collector Stats (read-only view) ── */
+function CollectorViewStats({ ownedCount, followersCount, followingCount, totalInvested }) {
+  return (
+    <div className="ig-profile__stats">
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{ownedCount}</span>
+        <span className="ig-profile__stat-label">works owned</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{followersCount ?? 0}</span>
+        <span className="ig-profile__stat-label">followers</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{followingCount ?? 0}</span>
+        <span className="ig-profile__stat-label">following</span>
+      </div>
+      <div className="ig-profile__stat">
+        <span className="ig-profile__stat-value">{formatPrice(totalInvested)}</span>
+        <span className="ig-profile__stat-label">invested</span>
+      </div>
+    </div>
+  );
+}
+
 /* ═══════════════════════════════════════════
     Main ViewProfile Component
 ═══════════════════════════════════════════ */
@@ -170,6 +274,11 @@ export default function ViewProfile() {
   const { username }                      = useParams();
   const [profile,       setProfile]       = useState(null);
   const [artworks,      setArtworks]      = useState([]);
+  // NEW — collector data (owned collection + who they follow), fetched
+  // the same way Profile.jsx pulls it for the owner's own page, via the
+  // shared /api/collector/:username/ endpoint. null until we know this
+  // is a collector and have loaded it.
+  const [collectorData, setCollectorData] = useState(null);
   const [loading,       setLoading]       = useState(true);
   const [error,         setError]         = useState(false);
   const [tab,           setTab]           = useState('works');
@@ -234,6 +343,22 @@ export default function ViewProfile() {
           : (worksData?.results || []);
         setArtworks(all.filter(p => p.user?.username === username));
 
+        // NEW — collectors don't author posts, so `artworks` above will
+        // just come back empty for them (harmless, but not useful).
+        // Pull their owned collection + who they follow from the same
+        // endpoint the owner-facing Profile.jsx and public
+        // CollectorProfile.jsx already use.
+        if (detectedUserType === 'collector') {
+          api.getUrl(`/api/collector/${username}/`)
+            .then((data) => {
+              setCollectorData({
+                collection:        data?.collection ?? [],
+                following_artists: data?.following_artists ?? [],
+              });
+            })
+            .catch(() => setCollectorData({ collection: [], following_artists: [] }));
+        }
+
       } catch (err) {
         console.error('ViewProfile load error:', err);
         setError(true);
@@ -282,8 +407,11 @@ export default function ViewProfile() {
 
   // _detectedUserType is set during load — either from the API directly,
   // or confirmed via the /api/galleries/ lookup when the API omits user_type.
-  const userType  = profile._detectedUserType || profile.user_type || user?.user_type || 'artist';
-  const isGallery = userType === 'gallery';
+  const userType    = profile._detectedUserType || profile.user_type || user?.user_type || 'artist';
+  const isGallery   = userType === 'gallery';
+  // NEW — third branch alongside gallery/artist, same pattern used in
+  // the owner-facing Profile.jsx (isCollector = user.user_type === 'collector').
+  const isCollector = userType === 'collector';
 
   // Flatten: prefer gallery/artist sub-objects, fall back to top-level / user
   const name     = user?.username || profile.username || username || 'Artist';
@@ -315,6 +443,15 @@ export default function ViewProfile() {
     followers_count,
   };
 
+  // NEW — same merge shape for the collector header, since ViewProfile's
+  // API response nests things a little differently than the owner-facing
+  // Profile.jsx's getMyProfile() shape.
+  const collectorUser = {
+    ...profile,
+    ...(user || {}),
+    profile_picture: avatar,
+  };
+
   // Current exhibition: most recent post if no dedicated field
   const currentExhibition = isGallery && artworks.length > 0
     ? {
@@ -325,11 +462,21 @@ export default function ViewProfile() {
       }
     : null;
 
+  // NEW — collector collection data, mirrors Profile.jsx's derivation.
+  const ownedCollection  = collectorData?.collection ?? [];
+  const followingArtists = collectorData?.following_artists ?? [];
+  const totalInvested = ownedCollection.reduce(
+    (sum, p) => sum + (parseFloat(p.price) || 0),
+    0
+  );
+
   const pageUrl = `https://controlledmotives.com/profile/${username}`;
 
-  // Person for artists, ArtGallery for galleries — these are different
-  // real-world entity types and schema.org has distinct vocabulary for
-  // each; using Person for both would misrepresent galleries as people.
+  // Person for artists (and collectors — collectors are people too, not
+  // a distinct schema.org type), ArtGallery for galleries — these are
+  // different real-world entity types and schema.org has distinct
+  // vocabulary for each; using Person for both would misrepresent
+  // galleries as people.
   const profileSchema = isGallery
     ? buildGallerySchema({
         name,
@@ -446,6 +593,108 @@ export default function ViewProfile() {
               isOwner={false}
               galleryId={user?.id || profile?.user?.id}
             />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ═══════════════════════════════════════════
+      COLLECTOR LAYOUT (NEW)
+      Same gold theme as the owner-facing Profile.jsx CollectorHeader/
+      CollectorStats, but read-only: Follow/Share instead of Edit/Wallet,
+      and no "Saved" tab (that's a private, owner-only concept — a
+      visitor has no reason to see what someone else bookmarked).
+  ═══════════════════════════════════════════ */
+  if (isCollector) {
+    return (
+      <div className="ig-profile ig-profile--collector page-enter">
+
+        <SchemaMarkup data={profileSchema} />
+        <SchemaMarkup data={breadcrumbSchema} />
+
+        <CollectorViewHeader
+          user={collectorUser}
+          following={following}
+          followLoading={followLoading}
+          onFollow={handleFollow}
+        />
+
+        <CollectorViewStats
+          ownedCount={ownedCollection.length}
+          followersCount={followers_count}
+          followingCount={following_count}
+          totalInvested={totalInvested}
+        />
+
+        <div className="ig-profile__tabs">
+          <button
+            className={`ig-profile__tab ${tab === 'works' ? 'ig-profile__tab--active' : ''}`}
+            onClick={() => setTab('works')}
+          >
+            <GridIcon /> Collection {ownedCollection.length > 0 && `(${ownedCollection.length})`}
+          </button>
+          <button
+            className={`ig-profile__tab ${tab === 'following' ? 'ig-profile__tab--active' : ''}`}
+            onClick={() => setTab('following')}
+          >
+            <FollowingIcon /> Following
+          </button>
+        </div>
+
+        <div className="ig-profile__body">
+          {tab === 'works' && (
+            ownedCollection.length > 0 ? (
+              <div className="ig-profile__grid">
+                {ownedCollection.map((post, i) => (
+                  <CollectorCard
+                    key={post.id}
+                    index={i}
+                    expandable={true}
+                    contentType="post"
+                    artwork={post}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="ig-profile__empty">
+                <div className="ig-profile__empty-icon"><GridIcon /></div>
+                <h3>No works acquired yet</h3>
+                <p>Pieces this collector buys will appear here.</p>
+              </div>
+            )
+          )}
+
+          {tab === 'following' && (
+            followingArtists.length > 0 ? (
+              <div className="ig-profile__grid">
+                {followingArtists.map((artistItem, i) => {
+                  const artistName =
+                    artistItem.user?.first_name ||
+                    artistItem.user?.username    ||
+                    artistItem.username          ||
+                    'Artist';
+                  const artistUsername = artistItem.user?.username ?? artistItem.username;
+                  return (
+                    <div
+                      key={artistItem.id ?? i}
+                      className="ig-profile__empty"
+                      style={{ cursor: artistUsername ? 'pointer' : 'default', padding: '1.5rem' }}
+                      onClick={() => artistUsername && navigate(`/profile/${artistUsername}`)}
+                    >
+                      <h3 style={{ marginBottom: 4 }}>{artistName}</h3>
+                      <p>{artistItem.category || 'Artist'}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="ig-profile__empty">
+                <div className="ig-profile__empty-icon"><FollowingIcon /></div>
+                <h3>Not following anyone yet</h3>
+                <p>Artists this collector follows will show up here.</p>
+              </div>
+            )
           )}
         </div>
       </div>
