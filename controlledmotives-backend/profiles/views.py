@@ -1316,9 +1316,9 @@ class PostViewSet(viewsets.ModelViewSet):
         post.refresh_from_db()
 
         if 'is_listed' in request.data:
-            # ── Listing: create the Artwork if one doesn't already exist ──
             if post.is_listed and not post.artwork:
-                if not post.image or post.price is None:
+                primary_image = post.post_images.order_by('order').first()
+                if not primary_image or post.price is None:
                     post.is_listed = False
                     post.save(update_fields=['is_listed'])
                     return Response(
@@ -1333,7 +1333,7 @@ class PostViewSet(viewsets.ModelViewSet):
                 artwork = Artwork.objects.create(
                     title=post.title,
                     description=post.content or '',
-                    image=post.image,
+                    image=primary_image.image,
                     artist=post.user,
                     price=post.price,
                     art_type=valid_art_type,
@@ -1343,17 +1343,12 @@ class PostViewSet(viewsets.ModelViewSet):
                 post.artwork = artwork
                 post.save(update_fields=['artwork'])
 
-            # ── Unlisting: remove the Artwork, unless it's already sold ──
             elif not post.is_listed and post.artwork:
                 artwork = post.artwork
                 if not artwork.is_sold:
                     post.artwork = None
                     post.save(update_fields=['artwork'])
                     artwork.delete()
-                # If already sold: leave it linked and visible. Deleting a
-                # sold Artwork would destroy the sale record (buyer,
-                # razorpay_payment_id, etc). Revisit this branch if you
-                # want sold-but-unlisted pieces hidden from Home instead.
 
         return response
 
