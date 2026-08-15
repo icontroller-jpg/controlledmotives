@@ -488,6 +488,19 @@ export const api = {
   createDeposit:        (body)           => post('/api/wallet/deposit/create/', body),
   depositStatus:        (prepayId)       => get(`/api/wallet/deposit/status/?prepay_id=${prepayId}`, true, true, false),
 
+  // ── Treasury (Binance) ───────────────────────────────────────────────
+  // Staff-only. Mirrors wallet/binance_treasury_views.py exactly — path
+  // names match the @api_view functions 1:1. Every action call here
+  // triggers a real Binance API call server-side.
+  // read
+  getTreasuryDashboard: () => get('/api/wallet/treasury/dashboard/', true, true, false),
+  // actions
+  getBinanceConvertQuote: (body) => post('/api/wallet/treasury/binance/convert/quote/', body),
+  confirmBinanceConvert:  (body) => post('/api/wallet/treasury/binance/convert/confirm/', body),
+  withdrawBinanceUsdt:    (body) => post('/api/wallet/treasury/binance/withdraw/', body),
+  // binance_check_status is a POST with no body — backend reads conversion_id from the URL
+  checkTreasuryStatus:    (conversionId) => post(`/api/wallet/treasury/binance/status/${conversionId}/`, {}),
+
   getUrl: (url) => {
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
     return get(path, true, true, false); // generic passthrough — treat as read
