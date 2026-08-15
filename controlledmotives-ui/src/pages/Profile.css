@@ -281,6 +281,7 @@
   margin: 30px 0;
 }
 
+
 /* ════════════════════════════════════════════
    COLLECTOR PROFILE  (new styles)
    Deliberately NOT a reuse of the gallery's dark theme — collectors get
@@ -313,6 +314,16 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 20px;
+}
+
+/* Wrapper around Edit profile + wallet icon, shared by gallery and
+   collector headers. Was referenced in JSX but had no rule at all,
+   so the two buttons defaulted to inline baseline alignment instead
+   of being vertically centered against each other. */
+.gallery-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Verified badge — gold instead of gallery's translucent white */
