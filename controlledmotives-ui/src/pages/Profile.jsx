@@ -149,12 +149,10 @@ function CurrentExhibition({ exhibition }) {
 }
 
 /* ── Collector Profile Header ──────────────────────────────────────────
-   Mirrors GalleryHeader's structure (badge row, then avatar + identity)
-   so collectors get the same "this account type looks different" signal
-   galleries already had, instead of falling through to the plain
-   artist/regular header below. Reuses gallery-badge for the pill chip —
-   generic enough to read fine for "Verified Collector" too — since
-   there's no dedicated collector-badge class in Profile.css yet.
+   Own visual identity (light + gold), not a gallery reuse — see
+   Profile.css's COLLECTOR PROFILE section. Structurally mirrors
+   GalleryHeader (badge row, then avatar + identity) so the two branches
+   stay easy to keep in sync, but every class here is collector-specific.
 ────────────────────────────────────────────────────────────────────── */
 function CollectorHeader({ user }) {
   const name    = user.username || 'Collector';
@@ -162,32 +160,32 @@ function CollectorHeader({ user }) {
   const avatar  = user.profile_picture;
 
   return (
-    <div className="gallery-header">
-      <div className="gallery-header__inner">
+    <div className="collector-header">
+      <div className="collector-header__inner">
 
-        <div className="gallery-header__top">
-          <div className="gallery-badge">
+        <div className="collector-header__top">
+          <div className="collector-badge">
             <VerifiedBadge />
             <span>Verified Collector</span>
           </div>
           <div className="gallery-header__actions">
-            <Link to="/profile/edit" className="ig-btn ig-btn--gallery-edit">Edit profile</Link>
-            <Link to="/wallet" className="ig-btn ig-btn--gallery-icon" aria-label="My wallet">
+            <Link to="/profile/edit" className="ig-btn ig-btn--collector-edit">Edit profile</Link>
+            <Link to="/wallet" className="ig-btn ig-btn--collector-icon" aria-label="My wallet">
               <WalletIcon />
             </Link>
           </div>
         </div>
 
-        <div className="gallery-header__identity">
-          <div className="gallery-header__avatar">
+        <div className="collector-header__identity">
+          <div className="collector-header__avatar">
             {avatar
-              ? <img src={avatar} alt={name} className="gallery-header__avatar-img" />
+              ? <img src={avatar} alt={name} className="collector-header__avatar-img" />
               : <span>{initial}</span>
             }
           </div>
           <div className="gallery-header__identity-text">
-            <h1 className="gallery-header__name">{name}</h1>
-            <p className="gallery-header__meta">Collector</p>
+            <h1 className="collector-header__name">{name}</h1>
+            <p className="collector-header__meta">Collector</p>
           </div>
         </div>
 
@@ -200,11 +198,14 @@ function CollectorHeader({ user }) {
    Same visual pattern as GalleryStats — works owned instead of
    exhibitions, plus a total-invested figure that has no gallery
    equivalent, since it's specific to what makes a collector profile
-   meaningful (their collection's worth, not a post count).
+   meaningful (their collection's worth, not a post count). Uses the
+   plain ig-profile__stats base — the .ig-profile--collector wrapper
+   class in Profile.css handles the max-width/padding treatment, so no
+   --gallery modifier class is needed here.
 ────────────────────────────────────────────────────────────────────── */
 function CollectorStats({ ownedCount, followersCount, followingCount, totalInvested }) {
   return (
-    <div className="ig-profile__stats ig-profile__stats--gallery">
+    <div className="ig-profile__stats">
       <div className="ig-profile__stat">
         <span className="ig-profile__stat-value">{ownedCount}</span>
         <span className="ig-profile__stat-label">works owned</span>
