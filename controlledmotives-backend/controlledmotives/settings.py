@@ -25,6 +25,7 @@ ALLOWED_HOSTS = [
     '127.0.0.1',
     'https://controlledmotives.com',
 'api.controlledmotives.com',
+'controlledmotives-frankfurt.onrender.com',
 ]
 
 MEDIA_URL = '/media/'
@@ -37,6 +38,7 @@ CSRF_TRUSTED_ORIGINS = [
     'https://controlledmotives-jpg.onrender.com',
     'https://controlledmotives.com',
     'https://api.controlledmotives.com',
+    'https://controlledmotives-frankfurt.onrender.com',
 ]
 
 SESSION_COOKIE_SAMESITE = 'None'
@@ -101,6 +103,7 @@ CORS_ALLOWED_ORIGINS = [
     'http://localhost:5173',
     'https://controlledmotives.com',
     'https://api.controlledmotives.com',
+    'https://controlledmotives-frankfurt.onrender.com',
 ]
 CORS_ALLOW_CREDENTIALS = True
 CORS_URLS_REGEX = r"^/.*$"
