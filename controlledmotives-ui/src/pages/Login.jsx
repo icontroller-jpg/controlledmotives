@@ -222,6 +222,13 @@ export default function Login() {
           <p className="login__footer">
             No account? <Link to="/signup">Join</Link>
           </p>
+
+          <p className="login__legal">
+            By continuing you agree to our{' '}
+            <Link to="/terms" target="_blank" rel="noopener noreferrer">Terms</Link>
+            {' '}and{' '}
+            <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>.
+          </p>
         </div>
       </div>
     </div>

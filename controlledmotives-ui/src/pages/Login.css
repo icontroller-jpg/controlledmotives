@@ -338,6 +338,30 @@
   border-color: #555350;
 }
 
+/* ── Legal links ─────────────────────────────────────────────── */
+.login__legal {
+  margin-top: 14px;
+  font-family: 'Inter', sans-serif;
+  font-size: 10px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+  line-height: 1.6;
+  color: #c2bfb8;
+}
+
+.login__legal a {
+  color: #8b877f;
+  text-decoration: none;
+  border-bottom: 0.5px solid #ccc8c0;
+  padding-bottom: 1px;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.login__legal a:hover {
+  color: #555350;
+  border-color: #555350;
+}
+
 /* ── Mobile ──────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .login {
