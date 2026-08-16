@@ -43,11 +43,8 @@ class CustomUser(AbstractUser):
         default=TYPE_ARTIST,   # keeps existing users unaffected
     )
 
-    # Gallery-specific fields (null for non-gallery users)
-    website = models.URLField(
-        blank=True,
-        null=True
-    )
+
+    website = models.URLField(blank=True, default="")
 
     gallery_name = models.CharField(
         max_length=255,
