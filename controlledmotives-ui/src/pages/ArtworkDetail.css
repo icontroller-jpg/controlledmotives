@@ -229,6 +229,12 @@
   color: var(--text-dark, #1a1a1a);
 }
 
+.artwork-detail__save:disabled {
+  opacity: 0.6;
+  cursor: default;
+  pointer-events: none;
+}
+
 .artwork-detail__buy {
   background: var(--text-dark, #1a1a1a);
   border: 1px solid var(--text-dark, #1a1a1a);
