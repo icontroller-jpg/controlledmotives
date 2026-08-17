@@ -703,7 +703,18 @@ export default function ViewProfile() {
         {/* Avatar */}
         <div className="ig-profile__avatar-wrap">
           {avatar ? (
-            <img src={avatar} alt={name} className="ig-profile__avatar" />
+            // CHANGED — added the same onLoad handler Profile.jsx's owner-view
+            // artist avatar already has. .ig-profile__avatar starts at
+            // opacity: 0 in Profile.css and only reaches opacity: 1 via the
+            // .is-loaded class toggled here; without this handler the image
+            // loads successfully over the network but stays permanently
+            // invisible ("blank, not broken").
+            <img
+              src={avatar}
+              alt={name}
+              className="ig-profile__avatar"
+              onLoad={e => e.target.classList.add('is-loaded')}
+            />
           ) : (
             <div className="ig-profile__avatar-placeholder">
               {name.charAt(0).toUpperCase()}
