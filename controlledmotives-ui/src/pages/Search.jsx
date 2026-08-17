@@ -15,7 +15,13 @@ function UserCard({ user, index }) {
   const navigate = useNavigate();
 
   const username    = user.username;
-  const avatar      = user.profile_image_url;
+  // FIXED — was reading `user.profile_image_url`, which doesn't exist
+  // anywhere in the API responses this app actually uses. Every other
+  // screen (Profile.jsx, ViewProfile.jsx) reads the avatar off
+  // `profile_picture` — this just brings Search in line with that, so
+  // search results show the same picture the user set on their profile
+  // instead of always falling back to the initial-letter placeholder.
+  const avatar      = user.profile_picture;
   const isCollector = user.is_collector;
 
   const handleClick = () => {
@@ -72,7 +78,8 @@ function GalleryUserCard({ user, index }) {
   const navigate = useNavigate();
 
   const username    = user.username;
-  const avatar      = user.profile_image_url;
+  // FIXED — same field-name mismatch as UserCard above.
+  const avatar      = user.profile_picture;
   const galleryName = user.gallery_name || username;
   const city        = user.city;
   const isVerified  = user.is_verified;
