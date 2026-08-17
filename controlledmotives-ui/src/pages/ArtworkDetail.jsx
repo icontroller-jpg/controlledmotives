@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { proxyImage } from '../components/ArtworkCard';
 // NOTE: path assumes StructuredData.jsx sits at src/StructuredData.jsx,
@@ -64,6 +64,13 @@ export default function ArtworkDetail() {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [saved,     setSaved]     = useState(false);
 
+  // Real aspect ratio of the current image, read from its natural
+  // dimensions once it loads. Falls back to the CSS default (4/5)
+  // until then, and resets on every artwork change so a tall portrait
+  // never briefly inherits the previous wide landscape's box.
+  const [imgRatio, setImgRatio] = useState(null);
+  const imgWrapRef = useRef(null);
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -71,6 +78,7 @@ export default function ArtworkDetail() {
     setSiblings([]);
     setNotFound(false);
     setImgLoaded(false);
+    setImgRatio(null);
     setSaved(false);
     setLoading(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -97,6 +105,18 @@ export default function ArtworkDetail() {
     return () => controller.abort();
 
   }, [id]);
+
+  const handleImgLoad = e => {
+    const { naturalWidth, naturalHeight } = e.target;
+    if (naturalWidth && naturalHeight) {
+      const ratio = naturalWidth / naturalHeight;
+      setImgRatio(ratio);
+      if (imgWrapRef.current) {
+        imgWrapRef.current.style.setProperty('--img-ratio', ratio);
+      }
+    }
+    setImgLoaded(true);
+  };
 
   // ── Loading ──
   if (loading) return (
@@ -165,13 +185,13 @@ export default function ArtworkDetail() {
       <div className="artwork-detail__top">
 
         <div className="artwork-detail__img-col">
-          <div className="artwork-detail__img-wrap">
+          <div className="artwork-detail__img-wrap" ref={imgWrapRef}>
             {!imgLoaded && <div className="artwork-detail__img-skeleton" />}
             <img
               className={`artwork-detail__img ${imgLoaded ? 'artwork-detail__img--loaded' : ''}`}
               src={proxyImage(image_url)}
               alt={title}
-              onLoad={() => setImgLoaded(true)}
+              onLoad={handleImgLoad}
             />
           </div>
         </div>

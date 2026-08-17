@@ -79,14 +79,15 @@
   border-radius: 2px;
   background: var(--off-white, #f5f4f0);
   overflow: hidden;
-  /* Reserve a stable box up front instead of collapsing to 0 height
-     until the <img> resolves its intrinsic size. Without this, any
-     reflow (resize, sticky recalculation, a click elsewhere on the
-     page) can momentarily shrink this wrapper — and everything
-     absolutely positioned inside it (skeleton, image) shrinks with
-     it, which reads as "the image gets smaller when I click". */
-  aspect-ratio: 4 / 5;
+  /* Reserve a stable box up front (via inline style --img-ratio, set
+     from JS once the image's real dimensions are known — see
+     ArtworkDetail.jsx) instead of collapsing to 0 height until the
+     <img> loads. A fixed guessed ratio doesn't work here because
+     artworks vary from tall portraits to wide landscapes; the box
+     must match each image's own ratio or it letterboxes badly. */
+  aspect-ratio: var(--img-ratio, 4 / 5);
   min-height: 320px;
+  max-height: 82vh;
 }
 
 .artwork-detail__img-skeleton {
@@ -107,7 +108,11 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  /* Once --img-ratio is set to the image's real ratio, the box and
+     the image share the same shape, so `cover` fills it edge-to-edge
+     with no cropping in practice (only sub-pixel rounding) and no
+     letterboxing. */
+  object-fit: cover;
   display: block;
   opacity: 0;
   transition: opacity 0.5s ease;
