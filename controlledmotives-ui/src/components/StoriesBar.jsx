@@ -26,10 +26,16 @@ export default function StoriesBar() {
   const [feed,        setFeed]        = useState([]);
   const [meId,        setMeId]        = useState(null);
   const [loading,     setLoading]     = useState(true);
-  const [viewingUser, setViewingUser] = useState(null);
   const [uploading,   setUploading]   = useState(false);
   const retryCount = useRef(0);
   const retryTimer = useRef(null);
+
+  // Index into `allEntries` (see below) of the story group currently
+  // open in the viewer, or null when the viewer is closed. Tracking an
+  // index — rather than a snapshot of the clicked entry — is what lets
+  // "finished last story" advance to whichever entry comes next in the
+  // bar, instead of only ever being able to close.
+  const [viewIndex, setViewIndex] = useState(null);
 
   const loadFeed = useCallback(() => {
     api.getStoryFeed()
@@ -60,16 +66,43 @@ export default function StoriesBar() {
   const myEntry      = feed.find(e => Number(e.user_id) === meId);
   const otherEntries = feed.filter(e => Number(e.user_id) !== meId);
 
-  // ─── Open a story group — pass isOwn so viewer knows whose stories these are ───
-  const handleStoryClick = (entry) => {
-    setViewingUser({
-      stories:  entry.stories,
-      username: entry.username,
-      isOwn:    Number(entry.user_id) === meId, // ← tells viewer if it's your story
-    });
-    const firstUnseen = entry.stories.find(s => !s.viewed_by_me);
-    if (firstUnseen) api.markStoryViewed(firstUnseen.id).catch(() => {});
+  // Same left-to-right order the bar renders in: your story bubble
+  // first (if you have one), then everyone else. Hopping after the
+  // last story just walks forward through this list.
+  const allEntries = myEntry ? [myEntry, ...otherEntries] : otherEntries;
+
+  const viewingEntry = viewIndex !== null ? allEntries[viewIndex] : null;
+
+  // ─── Open a story group at a specific position in the bar ────────────────
+  const openEntryAt = (idx) => {
+    if (idx < 0 || idx >= allEntries.length) { setViewIndex(null); return; }
+    setViewIndex(idx);
   };
+
+  const handleStoryClick = (entry) => {
+    const idx = allEntries.findIndex(e => Number(e.user_id) === Number(entry.user_id));
+    openEntryAt(idx === -1 ? 0 : idx);
+  };
+
+  // Mark the first-unseen story as viewed whenever the viewer lands on
+  // a new entry — whether that's from a click or from auto-advancing
+  // past the previous person's last story.
+  useEffect(() => {
+    if (!viewingEntry) return;
+    const firstUnseen = viewingEntry.stories.find(s => !s.viewed_by_me);
+    if (firstUnseen) api.markStoryViewed(firstUnseen.id).catch(() => {});
+  }, [viewIndex]); // eslint-disable-line
+
+  // ─── Called by StoryViewer once the current entry's last story ends ──────
+  // (auto-advance timer running out, or tapping/pressing right past it).
+  // Distinct from onClose, which is only the explicit "X" / Escape exit.
+  const handleEntryFinished = useCallback(() => {
+    setViewIndex(prev => {
+      if (prev === null) return null;
+      const next = prev + 1;
+      return next < allEntries.length ? next : null;
+    });
+  }, [allEntries.length]);
 
   const handleUploadComplete = useCallback((newStory) => {
     setUploading(false);
@@ -183,14 +216,19 @@ export default function StoriesBar() {
         </div>
       </div>
 
-      {viewingUser && (
+      {viewingEntry && (
         <StoryViewer
-          stories={viewingUser.stories}
-          username={viewingUser.username}
-          isOwn={viewingUser.isOwn}       // ← passed through to viewer
-          onClose={() => setViewingUser(null)}
-          onDelete={handleDelete}         // ← removes story from feed state
-          onViewed={handleViewed}         // ← updates views_count + viewed_by_me
+          // Remounts the viewer per person so all its internal timers,
+          // audio/video refs, and progress state start clean instead of
+          // needing to be manually reset for every hop.
+          key={viewingEntry.user_id}
+          stories={viewingEntry.stories}
+          username={viewingEntry.username}
+          isOwn={Number(viewingEntry.user_id) === meId}
+          onClose={() => setViewIndex(null)}
+          onFinished={handleEntryFinished}
+          onDelete={handleDelete}
+          onViewed={handleViewed}
         />
       )}
 

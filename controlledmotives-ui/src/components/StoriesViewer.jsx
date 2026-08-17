@@ -127,8 +127,15 @@ function ViewsPill({ count }) {
   );
 }
 
-// ─── Added isOwn and onViewed props ──────────────────────────────────────────
-export default function StoryViewer({ stories, username, isOwn, onClose, onDelete, onViewed }) {
+// ─── Added isOwn, onViewed, and onFinished props ─────────────────────────────
+// onFinished: called when the LAST story in `stories` ends naturally
+//   (auto-advance timer elapsing, or tapping/pressing past it). This is
+//   what lets the parent hop to the next person in the stories bar.
+// onClose: still the explicit exit — the "X" button and Escape — which
+//   should fully close the viewer rather than advancing to anyone else.
+//   Falls back to onClose if onFinished isn't provided, so this stays
+//   backward-compatible with any other caller that only passes onClose.
+export default function StoryViewer({ stories, username, isOwn, onClose, onFinished, onDelete, onViewed }) {
   const [index,        setIndex]        = useState(0);
   const [progress,     setProgress]     = useState(0);
   const [paused,       setPaused]       = useState(false);
@@ -146,6 +153,9 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onDelet
 
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
+  const onFinishedRef = useRef(onFinished);
+  useEffect(() => { onFinishedRef.current = onFinished; }, [onFinished]);
 
   const current = stories[index];
   const isVideo = current?.media_type === 'video';
@@ -168,7 +178,9 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onDelet
     setIndex(prev => {
       const next = prev + 1;
       if (next >= stories.length) {
-        setTimeout(() => onCloseRef.current(), 0);
+        // Last story in this person's set just ended — hand off to the
+        // parent to move to the next person, rather than closing.
+        setTimeout(() => (onFinishedRef.current || onCloseRef.current)(), 0);
         return prev;
       }
       return next;
@@ -312,7 +324,10 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onDelet
     const storyId = current.id;
 
     if (stories.length === 1) {
-      onCloseRef.current();
+      // Deleting your only story here counts as "finished" this entry,
+      // not an explicit close — so the bar can hop onward the same way
+      // it would once a normal last story ends.
+      setTimeout(() => (onFinishedRef.current || onCloseRef.current)(), 0);
     } else {
       const nextIndex = index < stories.length - 1 ? index : index - 1;
       setIndex(nextIndex);
