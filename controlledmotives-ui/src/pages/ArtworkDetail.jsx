@@ -13,7 +13,7 @@ import {
 import './ArtworkDetail.css';
 
 const RATIOS = [0.75, 1.0, 1.33, 0.85, 1.15, 0.65, 1.25, 0.9, 1.05, 0.7];
-const PROXY = import.meta.env.REACT_APP_API_URL || 'https://controlledmotives-jpg.onrender.com';
+const PROXY = import.meta.env.REACT_APP_API_URL || 'https://api.controlledmotives.com';
 
 function RecCard({ artwork, siblings, index }) {
   const [imgLoaded, setImgLoaded] = useState(false);

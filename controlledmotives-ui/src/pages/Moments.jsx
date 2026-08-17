@@ -150,7 +150,7 @@ export default function Moments() {
     while (attempt <= MAX_RETRIES) {
       try {
         const query = SEARCHES[searchIndex % SEARCHES.length];
-        const res = await fetch(`https://controlledmotives-jpg.onrender.com/api/pexels/videos/?query=${encodeURIComponent(query)}&per_page=10&page=${page}`);
+        const res = await fetch(`https://api.controlledmotives.com/api/pexels/videos/?query=${encodeURIComponent(query)}&per_page=10&page=${page}`);
         if (!res.ok) throw new Error(`API error ${res.status}`);
         const data = await res.json();
         setVideos(v => [...v, ...(data?.results?.videos || [])]);

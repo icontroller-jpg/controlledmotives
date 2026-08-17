@@ -1,4 +1,4 @@
-const PROXY = 'https://controlledmotives-jpg.onrender.com';
+const PROXY = 'https://api.controlledmotives.com';
 
 function authHeaders(extra = {}) {
   const token = localStorage.getItem('access_token');

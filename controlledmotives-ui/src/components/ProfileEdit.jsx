@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './ProfileEdit.css';
 
-const PROXY = 'https://controlledmotives-jpg.onrender.com';
+const PROXY = 'https://api.controlledmotives.com';
 
 const ARTIST_TYPES = [
   'Painting', 'Digital Art', 'Sculpture', 'Photography',

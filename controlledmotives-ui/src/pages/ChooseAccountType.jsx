@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getDefaultRouteForUserType } from '../utils/authRouting';
 import './Signup.css'; // reuses the type-card styles from Signup step 1
 
-const BASE = import.meta.env.VITE_API_URL || 'https://controlledmotives-jpg.onrender.com';
+const BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
 
 const ACCOUNT_TYPES = [
   { id: 'collector', label: 'Collector', icon: '◎' },

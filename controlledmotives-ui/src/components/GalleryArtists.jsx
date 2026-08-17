@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 
-const PROXY = 'https://controlledmotives-jpg.onrender.com';
+const PROXY = 'https://api.controlledmotives.com';
 
 async function getToken() {
   const refresh = localStorage.getItem('refresh_token');

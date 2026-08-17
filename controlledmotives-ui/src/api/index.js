@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || 'https://controlledmotives-jpg.onrender.com';
+const BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
 
 // ── Auth token ─────────────────────────────────────────────────────────────
 

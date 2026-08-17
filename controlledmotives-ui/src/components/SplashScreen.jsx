@@ -5,7 +5,7 @@ export default function SplashScreen({ onDone }) {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    fetch('https://controlledmotives-jpg.onrender.com/api/home/').catch(() => {});
+    fetch('https://api.controlledmotives.com/api/home/').catch(() => {});
     const fadeTimer = setTimeout(() => setFading(true), 3000);
     const doneTimer = setTimeout(() => onDone(), 3700);
     return () => { clearTimeout(fadeTimer); clearTimeout(doneTimer); };

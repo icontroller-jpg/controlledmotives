@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 const RATIOS = [0.75, 1.0, 1.33, 0.85, 1.15, 0.65, 1.25, 0.9, 1.05, 0.7];
-const BASE = import.meta.env.REACT_APP_API_URL || 'https://controlledmotives-jpg.onrender.com';
+const BASE = import.meta.env.REACT_APP_API_URL || 'https://api.controlledmotives.com';
 
 export function proxyImage(url) {
   if (!url) return null;

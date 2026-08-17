@@ -9,7 +9,7 @@ import './Gallery.css';
 
 const CATEGORIES = ['All', 'Paintings', 'Photography', 'Abstract', 'Digital', 'Drawing', 'Fashion', 'Sculpture'];
 const PAGE_SIZE  = 24;
-const PROXY      = 'https://controlledmotives-jpg.onrender.com';
+const PROXY      = 'https://api.controlledmotives.com';
 // Crawlers only see whatever's rendered on the loaded page(s) before any
 // infinite-scroll interaction — cap the ItemList so the JSON-LD payload
 // doesn't grow unbounded as the user scrolls and `items` accumulates.

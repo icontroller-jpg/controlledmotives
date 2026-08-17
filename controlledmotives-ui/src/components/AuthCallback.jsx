@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 
-const BASE = import.meta.env.VITE_API_URL || 'https://controlledmotives-jpg.onrender.com';
+const BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
