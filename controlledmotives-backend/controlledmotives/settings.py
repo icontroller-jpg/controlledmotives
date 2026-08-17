@@ -21,11 +21,12 @@ FRONTEND_URL = os.environ.get(
 ALLOWED_HOSTS = [
     'controlledmotives-jpg.onrender.com',
     'controlledmotives-ui.onrender.com',
+    'controlledmotives-play-ui.onrender.com'
     'localhost',
     '127.0.0.1',
     'https://controlledmotives.com',
-'api.controlledmotives.com',
-'controlledmotives-frankfurt.onrender.com',
+    'api.controlledmotives.com',
+    'controlledmotives-frankfurt.onrender.com',
 ]
 
 MEDIA_URL = '/media/'
@@ -39,6 +40,7 @@ CSRF_TRUSTED_ORIGINS = [
     'https://controlledmotives.com',
     'https://api.controlledmotives.com',
     'https://controlledmotives-frankfurt.onrender.com',
+    'https://controlledmotives-play-ui.onrender.com'
 ]
 
 SESSION_COOKIE_SAMESITE = 'None'
@@ -104,6 +106,7 @@ CORS_ALLOWED_ORIGINS = [
     'https://controlledmotives.com',
     'https://api.controlledmotives.com',
     'https://controlledmotives-frankfurt.onrender.com',
+    'https://controlledmotives-play-ui.onrender.com',
 ]
 CORS_ALLOW_CREDENTIALS = True
 CORS_URLS_REGEX = r"^/.*$"
