@@ -257,7 +257,14 @@
 
 .artwork-detail__side-recs-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr) — not plain 1fr — so columns can actually shrink
+     below their content's natural width. Without the 0 floor, a
+     long nowrap artist name (e.g. "John Singleton Copley (American,
+     1738–1815)") forces its column wider than the viewport, and
+     since .artwork-detail sets overflow-x: hidden on mobile, that
+     excess gets silently clipped off the right edge instead of
+     scrolling — which is what was cutting images off. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -280,13 +287,14 @@
 
 .artwork-detail__bottom-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 20px;
 }
 
 /* ── Rec card ────────────────────────────────────────────────── */
 .rec-card {
   display: block;
+  min-width: 0;
   text-decoration: none;
   color: inherit;
   transition: opacity 0.2s;
@@ -377,7 +385,7 @@
 
 @media (max-width: 1100px) {
   .artwork-detail__bottom-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -397,7 +405,7 @@
   }
 
   .artwork-detail__side-recs-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .artwork-detail__bottom {
@@ -405,7 +413,7 @@
   }
 
   .artwork-detail__bottom-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -466,7 +474,7 @@
   }
 
   .artwork-detail__side-recs-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .artwork-detail__bottom {
@@ -474,7 +482,7 @@
   }
 
   .artwork-detail__bottom-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
 
@@ -490,7 +498,7 @@
 
 @media (max-width: 480px) {
   .artwork-detail__side-recs-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
