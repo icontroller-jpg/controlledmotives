@@ -330,7 +330,7 @@ export default function AboutPage() {
               a week, and then buys it because they still can't stop thinking
               about it."
             </p>
-            <cite>— M. Voss, Founder, Controlled Motives</cite>
+            <cite>— Walter Nyika, Founder, Controlled Motives</cite>
           </div>
         </section>
 
@@ -360,7 +360,7 @@ export default function AboutPage() {
 
         <section className="cm-cta">
           <h2>Request an invitation.</h2>
-          <button className="cm-btn">Request Access</button>
+          <a href="/login">Request Access</a>
         </section>
 
         <p className="rs-footer">
