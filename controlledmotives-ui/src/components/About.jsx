@@ -360,7 +360,7 @@ export default function AboutPage() {
 
         <section className="cm-cta">
           <h2>Request an invitation.</h2>
-          <a href="/login">Request Access</a>
+          <a className="cm-btn" href="/login">Request Access</a>
         </section>
 
         <p className="rs-footer">

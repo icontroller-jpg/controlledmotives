@@ -43,12 +43,17 @@ function UserCard({ user, index }) {
       style={{ animationDelay: `${index * 0.05}s` }}
       onClick={handleClick}
     >
-      <div className="sr-user__avatar">
-        {avatar
-          ? <img src={avatar} alt={username} />
-          : <span>{(username || '?').charAt(0).toUpperCase()}</span>
-        }
-      </div>
+    <div className="sr-user__avatar">
+      {avatar ? (
+        <img
+          src={avatar}
+          alt={username}
+          onLoad={e => e.target.classList.add('is-loaded')}
+        />
+      ) : (
+        <span>{(username || '?').charAt(0).toUpperCase()}</span>
+      )}
+    </div>
 
       <div className="sr-user__info">
         <p className="sr-user__name">{username}</p>
@@ -97,12 +102,17 @@ function GalleryUserCard({ user, index }) {
       style={{ animationDelay: `${index * 0.05}s` }}
       onClick={handleClick}
     >
-      <div className="sr-gallery-user__avatar">
-        {avatar
-          ? <img src={avatar} alt={galleryName} />
-          : <span>{(galleryName || '?').charAt(0).toUpperCase()}</span>
-        }
-      </div>
+    <div className="sr-gallery-user__avatar">
+      {avatar ? (
+        <img
+          src={avatar}
+          alt={galleryName}
+          onLoad={e => e.target.classList.add('is-loaded')}
+        />
+      ) : (
+        <span>{(galleryName || '?').charAt(0).toUpperCase()}</span>
+      )}
+    </div>
 
       <div className="sr-gallery-user__info">
         <div className="sr-gallery-user__name-row">

@@ -242,7 +242,7 @@ export default function HelpPage() {
             ))}
 
             <div className="cm-contact-strip">
-              Still stuck? Email <a href="mailto:support@controlledmotives.com">support@controlledmotives.com</a> — verified collectors typically hear back within one business day.
+              Still stuck? Email <a href="mailto:notifications@controlledmotives.com">notifications@controlledmotives.com</a> — verified collectors typically hear back within one business day.
             </div>
           </div>
         </div>
