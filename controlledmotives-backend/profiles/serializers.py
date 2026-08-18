@@ -115,12 +115,15 @@ class CustomUserSerializer(serializers.ModelSerializer):
         }
 
     def get_profile_image_url(self, obj):
+        request = self.context.get('request')
         try:
             if hasattr(obj, 'artist') and obj.artist.profile_picture:
-                return get_file_url(
-                    obj.artist.profile_picture,
-                    self.context.get('request')
-                )
+                return get_file_url(obj.artist.profile_picture, request)
+        except Exception:
+            pass
+        try:
+            if hasattr(obj, 'profile') and obj.profile.profile_picture:
+                return get_file_url(obj.profile.profile_picture, request)
         except Exception:
             pass
         return None

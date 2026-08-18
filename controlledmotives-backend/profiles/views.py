@@ -2051,12 +2051,31 @@ def search_users(request):
     q = request.GET.get('q', '').strip()
     if not q:
         return Response({'results': []})
-    users = CustomUser.objects.filter(username__icontains=q).values(
-        # NEW — is_verified added. GalleryUserCard in Search.jsx already
-        # reads user.is_verified correctly; it just never had data to read.
-        'id', 'username', 'profile_image_url', 'user_type', 'gallery_name', 'city', 'is_verified'
-    )[:10]
-    return Response({'results': list(users)})
+
+    users = CustomUser.objects.filter(username__icontains=q).select_related('artist')[:10]
+
+    results = []
+    for u in users:
+        pic = None
+        try:
+            if u.artist and u.artist.profile_picture:
+                pic = get_file_url(u.artist.profile_picture, request)
+        except Artist.DoesNotExist:
+            pic = None
+        if not pic:
+            pic = u.profile_image_url  # Google OAuth fallback — already a full URL
+
+        results.append({
+            'id': u.id,
+            'username': u.username,
+            'profile_image_url': pic,
+            'user_type': u.user_type,
+            'gallery_name': u.gallery_name,
+            'city': u.city,
+            'is_verified': u.is_verified,
+        })
+
+    return Response({'results': results})
 
 
 @api_view(['POST'])
