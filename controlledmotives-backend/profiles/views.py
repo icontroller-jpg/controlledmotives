@@ -29,8 +29,9 @@ from .serializers import (
     EthereumTransactionSerializer, PostSerializer, AestheticMomentSerializer,
     CinematographyGallerySerializer, PhotographyContentSerializer, ArtGallerySerializer,
     ArtCategorySerializer, ConceptualMixedMediaSerializer, FashionArtSerializer,
-    VirtualInteractiveArtSerializer, ArtistSerializer, CustomUserSerializer
+    VirtualInteractiveArtSerializer, ArtistSerializer, CustomUserSerializer, get_file_url
 )
+
 from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework.response import Response
