@@ -876,9 +876,19 @@ export default function UploadPage() {
         const result = await api.createPost(buildFormData(it));
         outcomes.push({ ok: true, title: it.title, result });
       } catch (err) {
-        let message = err.message || 'Something went wrong.';
-        if (message.includes('403')) message = 'Post limit reached.';
-        outcomes.push({ ok: false, title: it.title, error: message });
+        const status = err.status ?? err.response?.status;
+        const rawMessage = err.message || '';
+        const isLimitError = status === 403 || rawMessage.includes('403');
+
+        // Post-limit failures send the user straight to /pricing instead of
+        // rendering a partial results screen — no point showing "N of M
+        // published" when the real blocker is the plan, not the piece.
+        if (isLimitError) {
+          window.location.href = '/pricing';
+          return;
+        }
+
+        outcomes.push({ ok: false, title: it.title, error: rawMessage || 'Something went wrong.' });
       }
       setSubmitProgress(p => ({ ...p, done: p.done + 1 }));
     }
