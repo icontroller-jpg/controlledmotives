@@ -21,7 +21,8 @@ function UserCard({ user, index }) {
   // `profile_picture` — this just brings Search in line with that, so
   // search results show the same picture the user set on their profile
   // instead of always falling back to the initial-letter placeholder.
-  const avatar      = user.profile_picture;
+  const avatar      = user.profile_image_url;{
+
   const isCollector = user.is_collector;
 
   const handleClick = () => {
