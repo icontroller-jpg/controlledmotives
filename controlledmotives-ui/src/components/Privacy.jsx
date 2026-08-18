@@ -185,10 +185,7 @@ export default function PrivacyPage() {
         <section className="cm-legal-hero">
           <div className="cm-eyebrow">Legal</div>
           <h1>Privacy Policy</h1>
-          <div className="effective">Effective date: [insert date]</div>
-          <div className="cm-draft-note">
-            <strong>Draft template — not yet legal-reviewed.</strong> Because Controlled Motives holds customer funds and collects identity-verification data, this draft should be reviewed by a licensed attorney familiar with financial-privacy and money-transmission law (e.g. GLBA, state privacy statutes) before publishing. Bracketed details, like the effective date and banking-partner name, need to be filled in.
-          </div>
+
         </section>
 
         <div className="cm-legal-body">
