@@ -1748,6 +1748,114 @@ PURCHASABLE_MODELS = {
     'artwork': Artwork,
 }
 
+# ── Razorpay: subscriptions ─────────────────────────────────────────────
+# Subscriptions don't have a DB row the way Post/Artwork do (CustomUser.plan
+# is just a CharField), so they skip _resolve_purchasable entirely. The
+# order->plan mapping lives in cache between order creation and
+# verification; the webhook's own `notes` payload is the durable fallback
+# if the browser tab closes before the client-side verify call fires.
+
+SUBSCRIPTION_PLAN_PRICES_USD = {
+    'starter_monthly': 9,
+    'starter_annual':  86,   # matches "$86/yr" on PricingPage, not 7*12
+    'pro_monthly':     24,
+    'pro_annual':      230,  # matches "$230/yr" on PricingPage
+}
+
+SUBSCRIPTION_DURATION_DAYS = {
+    'monthly': 30,
+    'annual':  365,
+}
+
+RAZORPAY_PENDING_SUB_PREFIX = 'razorpay:pending_sub:'
+RAZORPAY_PENDING_SUB_TTL    = 24 * 60 * 60  # order should be paid well within a day
+
+
+def _parse_plan_key(plan_key):
+    """'starter_monthly' -> ('starter', 'monthly'). (None, None) if malformed."""
+    parts = (plan_key or '').rsplit('_', 1)
+    if len(parts) != 2 or parts[1] not in SUBSCRIPTION_DURATION_DAYS:
+        return None, None
+    return parts[0], parts[1]
+
+
+def _create_subscription_razorpay_order(request, plan_key):
+    price_usd = SUBSCRIPTION_PLAN_PRICES_USD.get(plan_key)
+    plan_name, billing = _parse_plan_key(plan_key)
+
+    if price_usd is None or plan_name not in (CustomUser.PLAN_STARTER, CustomUser.PLAN_PRO):
+        return Response({'error': f'Unknown plan "{plan_key}".'}, status=400)
+
+    try:
+        price_inr = _usd_to_inr(price_usd)
+    except RuntimeError as e:
+        return Response({'error': str(e)}, status=502)
+
+    amount_paise = int(round(price_inr * 100))
+
+    try:
+        resp = requests.post(
+            'https://api.razorpay.com/v1/orders',
+            auth=_razorpay_auth(),
+            json={
+                'amount': amount_paise,
+                'currency': 'INR',
+                'receipt': f'sub_{request.user.id}_{plan_key}_{int(time.time())}',
+                'notes': {
+                    'content_type': 'subscription',
+                    'plan_key': plan_key,
+                    'user_id': str(request.user.id),
+                },
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        order = resp.json()
+    except requests.exceptions.HTTPError as e:
+        try:
+            description = e.response.json().get('error', {}).get('description', str(e))
+        except Exception:
+            description = str(e)
+        print(f"[create_subscription_order] Razorpay rejected order: {description}")
+        return Response({'error': f'Razorpay: {description}'}, status=400)
+    except requests.exceptions.RequestException as e:
+        print(f"[create_subscription_order] Razorpay network error: {e}")
+        return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
+
+    cache.set(
+        RAZORPAY_PENDING_SUB_PREFIX + order['id'],
+        {'user_id': request.user.id, 'plan_key': plan_key},
+        RAZORPAY_PENDING_SUB_TTL,
+    )
+
+    return Response({
+        'order_id':     order['id'],
+        'amount':       order['amount'],
+        'currency':     order['currency'],
+        'key':          RAZORPAY_KEY_ID,
+        'content_type': 'subscription',
+        'item_id':      plan_key,
+        'name':         'Controlled Motives',
+        'description':  f'{plan_name.capitalize()} plan — {billing} billing',
+    })
+
+
+def _apply_subscription_plan(user_id, plan_key, payment_id):
+    plan_name, billing = _parse_plan_key(plan_key)
+    if plan_name is None:
+        print(f"[_apply_subscription_plan] bad plan_key {plan_key!r}, skipping")
+        return
+    try:
+        user = CustomUser.objects.get(id=user_id)
+    except CustomUser.DoesNotExist:
+        print(f"[_apply_subscription_plan] user {user_id} not found")
+        return
+
+    user.plan = plan_name
+    user.plan_expires_at = timezone.now() + timedelta(days=SUBSCRIPTION_DURATION_DAYS[billing])
+    user.save(update_fields=['plan', 'plan_expires_at'])
+    print(f"[_apply_subscription_plan] {user.username} -> {plan_name} ({billing}), payment {payment_id}")
+
 
 def _razorpay_auth():
     return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
@@ -1839,7 +1947,8 @@ def _mark_sold(obj, model, payment_id):
 def create_razorpay_order(request):
     """
     Creates a Razorpay Order for either a Post or an Artwork's asking
-    price. Accepts content_type ('post' | 'artwork', default 'post') +
+    price, or (via content_type='subscription') a plan upgrade. Accepts
+    content_type ('post' | 'artwork' | 'subscription', default 'post') +
     item_id, but also still accepts the older post_id/artwork_id keys
     for backward compatibility with any caller that hasn't been updated.
     """
@@ -1853,6 +1962,9 @@ def create_razorpay_order(request):
             or request.data.get('post_id')
             or request.data.get('artwork_id')
         )
+
+        if content_type == 'subscription':
+            return _create_subscription_razorpay_order(request, item_id)
 
         obj, model = _resolve_purchasable(content_type, item_id)
         if model is None:
@@ -1960,7 +2072,26 @@ def verify_razorpay_payment(request):
             break
 
     if obj is None:
-        return Response({'error': 'No item matches this order.'}, status=404)
+        # No Post/Artwork carries this order id — check whether it's a
+        # pending subscription order instead (see _create_subscription_
+        # razorpay_order, which stashes {user_id, plan_key} in cache).
+        pending = cache.get(RAZORPAY_PENDING_SUB_PREFIX + order_id)
+        if pending is None:
+            return Response({'error': 'No item matches this order.'}, status=404)
+        if pending['user_id'] != request.user.id:
+            return Response({'error': 'This order does not belong to you.'}, status=403)
+
+        expected = hmac.new(
+            RAZORPAY_KEY_SECRET.encode(),
+            msg=f'{order_id}|{payment_id}'.encode(),
+            digestmod=hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return Response({'error': 'Signature verification failed.'}, status=400)
+
+        _apply_subscription_plan(pending['user_id'], pending['plan_key'], payment_id)
+        cache.delete(RAZORPAY_PENDING_SUB_PREFIX + order_id)
+        return Response({'ok': True, 'plan_key': pending['plan_key']})
 
     if obj.buyer_id != request.user.id:
         return Response({'error': 'This order does not belong to you.'}, status=403)
@@ -2004,6 +2135,14 @@ def razorpay_webhook(request):
 
     if not order_id:
         return Response({'ok': True, 'ignored': True})
+
+    if content_type == 'subscription':
+        plan_key = notes.get('plan_key')
+        user_id  = notes.get('user_id')
+        if event_type == 'payment.captured' and plan_key and user_id:
+            _apply_subscription_plan(int(user_id), plan_key, payment_id)
+            cache.delete(RAZORPAY_PENDING_SUB_PREFIX + order_id)
+        return Response({'ok': True})
 
     model = PURCHASABLE_MODELS.get(content_type, Post)
     obj = model.objects.filter(razorpay_order_id=order_id).first()
