@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
 import "./PricingPage.css";
 import api from "../api";
 
@@ -47,6 +46,28 @@ const ChevronIcon = () => (
     <path d="M3 5l5 5 5-5" />
   </svg>
 );
+
+// ── Razorpay Checkout.js loader ──────────────────────────────────────────
+// Duplicated from BuyArtwork.jsx (not exported there) to match the
+// existing pattern. Worth extracting to a shared module if a third
+// call site shows up.
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+let razorpayScriptPromise = null;
+
+function loadRazorpayScript() {
+  if (window.Razorpay) return Promise.resolve(true);
+  if (razorpayScriptPromise) return razorpayScriptPromise;
+
+  razorpayScriptPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SCRIPT_URL;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
+  return razorpayScriptPromise;
+}
 
 const plans = {
   free: {
@@ -186,8 +207,6 @@ export default function PricingPage() {
   const [loading,     setLoading]     = useState(false);
   const [currentPlan, setCurrentPlan] = useState(null);
   const [toast,       setToast]       = useState(null);
-  const [searchParams] = useSearchParams();
-  const navigate       = useNavigate();
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -204,57 +223,82 @@ export default function PricingPage() {
     }
   };
 
+  // Inline checkout never leaves this page, so there's no redirect-back
+  // (?success=/&cancelled=) to parse anymore — just load the current plan.
   useEffect(() => {
-    const success   = searchParams.get('success');
-    const cancelled = searchParams.get('cancelled');
-
-    // Clean URL immediately
-    if (success || cancelled) {
-      navigate('/pricing', { replace: true });
-    }
-
-    if (success) {
-      // First fetch — webhook may already have fired
-      fetchPlan().then(plan => {
-        if (plan && plan !== 'free') {
-          showToast(`✅ You're now on the ${plan} plan!`);
-        } else {
-          // Webhook can be a few seconds behind the redirect
-          showToast('⏳ Confirming your payment…', 'info');
-          setTimeout(async () => {
-            const retryPlan = await fetchPlan();
-            if (retryPlan && retryPlan !== 'free') {
-              showToast(`✅ You're now on the ${retryPlan} plan!`);
-            } else {
-              showToast('Payment received — plan activating shortly.', 'info');
-            }
-          }, 3500);
-        }
-      });
-    } else if (cancelled) {
-      showToast('Payment cancelled.', 'error');
-      fetchPlan();
-    } else {
-      fetchPlan();
-    }
+    fetchPlan();
   }, []);
 
   async function handleSubscribe(plan) {
+    if (plan.startsWith('free')) return;
+
+    setLoading(true);
+
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded) {
+      showToast('Could not load the payment widget. Check your connection and try again.', 'error');
+      setLoading(false);
+      return;
+    }
+
+    let order;
     try {
-      if (plan.startsWith('free')) return;
-      setLoading(true);
-      const response = await api.subscribe(plan);
-      if (response?.checkout_url) {
-        window.location.href = response.checkout_url;
-      } else {
-        showToast('No checkout URL returned.', 'error');
-      }
+      // content_type: 'subscription' — mirrors BuyArtwork's
+      // { content_type, item_id } contract. item_id is the plan key,
+      // e.g. "starter_monthly". Backend needs a matching branch to
+      // price this — not verified here.
+      order = await api.createRazorpayOrder({
+        content_type: 'subscription',
+        item_id: plan,
+      });
     } catch (err) {
       console.error(err);
-      showToast('Subscription failed. Please try again.', 'error');
-    } finally {
+      showToast(err.message || 'Subscription failed. Please try again.', 'error');
       setLoading(false);
+      return;
     }
+
+    const rzp = new window.Razorpay({
+      key:         order.key,
+      order_id:    order.order_id,
+      amount:      order.amount,
+      currency:    order.currency,
+      name:        order.name,
+      description: order.description,
+      theme: { color: '#3a7fff' },
+
+      handler: async (response) => {
+        showToast('⏳ Confirming your payment…', 'info');
+        try {
+          await api.verifyRazorpayPayment({
+            razorpay_order_id:   response.razorpay_order_id,
+            razorpay_payment_id: response.razorpay_payment_id,
+            razorpay_signature:  response.razorpay_signature,
+          });
+          const newPlan = await fetchPlan();
+          if (newPlan && newPlan !== 'free') {
+            showToast(`✅ You're now on the ${newPlan} plan!`);
+          } else {
+            showToast('Payment received — plan activating shortly.', 'info');
+          }
+        } catch (err) {
+          showToast(err.message || 'Payment verification failed. Contact support if you were charged.', 'error');
+        } finally {
+          setLoading(false);
+        }
+      },
+
+      modal: {
+        ondismiss: () => setLoading(false),
+      },
+    });
+
+    rzp.on('payment.failed', () => {
+      showToast('Payment failed. Please try again.', 'error');
+      setLoading(false);
+    });
+
+    rzp.open();
   }
 
   return (
