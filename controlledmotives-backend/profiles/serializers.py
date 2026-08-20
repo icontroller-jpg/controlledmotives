@@ -402,6 +402,7 @@ class ArtworkSerializer(serializers.ModelSerializer):
 
             'created_at',
             'updated_at',
+            'provenance_status',
         ]
 
         read_only_fields = [
