@@ -950,6 +950,103 @@ def artist_dashboard(request):
         return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+
+
+
+from django.http import FileResponse, Http404
+from rest_framework import status
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.response import Response
+
+from .provenance_models import ProvenanceEvent
+from .serializers_provenance import (
+    AssetProvenanceSerializer, ProvenanceEventSerializer, ArtistDeclarationInputSerializer,
+)
+from .services.provenance_service import ProvenanceService
+
+
+class ArtworkProvenanceMixin:
+    """Mixin for ArtworkViewSet. Assumes self.get_object() returns an Artwork."""
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance')
+    def provenance(self, request, pk=None):
+        artwork = self.get_object()
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        return Response({
+            'trust_summary': service.trust_summary(),
+            'detail': AssetProvenanceSerializer(record, context={'request': request}).data,
+        })
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/history')
+    def provenance_history(self, request, pk=None):
+        artwork = self.get_object()
+        events = ProvenanceEvent.objects.filter(artwork=artwork).order_by('created_at')
+        return Response(ProvenanceEventSerializer(events, many=True).data)
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/status')
+    def provenance_status_view(self, request, pk=None):
+        artwork = self.get_object()
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        return Response({
+            'processing_status': record.processing_status,
+            'processing_error': record.processing_error,
+            'processing_completed_at': record.processing_completed_at,
+        })
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/quality')
+    def provenance_quality(self, request, pk=None):
+        artwork = self.get_object()
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        return Response(record.quality_metadata or {})
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='declare-creation')
+    def declare_creation(self, request, pk=None):
+        artwork = self.get_object()
+        if artwork.artist_id != request.user.id and not request.user.is_staff:
+            return Response({'error': 'Not your artwork.'}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = ArtistDeclarationInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        service = ProvenanceService(artwork)
+        record = service.apply_artist_declaration(
+            creation_method=data['creation_method'],
+            ai_involvement=data.get('ai_involvement', ''),
+            ai_tools_declared=data.get('ai_tools_declared', ''),
+            declaration_payload=data,
+            actor=request.user,
+        )
+        return Response(AssetProvenanceSerializer(record, context={'request': request}).data)
+
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='original-asset')
+    def original_asset(self, request, pk=None):
+        """
+        Private access to the preserved original. Never exposed via a
+        predictable public media URL (spec item 12) -- this view checks
+        ownership/staff on every request instead of relying on storage
+        ACLs alone.
+        """
+        artwork = self.get_object()
+        if artwork.artist_id != request.user.id and not request.user.is_staff:
+            return Response({'error': 'Not authorized.'}, status=status.HTTP_403_FORBIDDEN)
+
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        if not record.original_image:
+            raise Http404("Original asset not yet processed.")
+
+        return FileResponse(
+            record.original_image.open('rb'),
+            as_attachment=True,
+            filename=record.original_image.name.split('/')[-1],
+        )
+
+
 # ──────────────────────────────────────────────
 # VIEWSETS — ARTISTS & ARTWORKS
 # ──────────────────────────────────────────────
@@ -969,7 +1066,7 @@ class ArtistViewSet(viewsets.ModelViewSet):
     permission_classes = [AllowAny]
 
 
-class ArtworkViewSet(viewsets.ModelViewSet):
+class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
     queryset           = Artwork.objects.all().order_by('-created_at')
     serializer_class   = ArtworkSerializer
     permission_classes = [AllowAny]
@@ -1250,6 +1347,9 @@ class PostViewSet(viewsets.ModelViewSet):
             curator=curator or None,
             venue=venue or None,
             city=city or None,
+            creation_method=creation_method or None,  # NEW
+            ai_involvement=ai_involvement or None,  # NEW
+            ai_tools_declared=ai_tools_declared or None,  # NEW
             exhibition_start=exhibition_start,
             exhibition_end=exhibition_end,
             press_note=press_note or None,
@@ -1326,6 +1426,13 @@ class PostViewSet(viewsets.ModelViewSet):
                         {'error': 'Post needs an image and a price before it can be listed as artwork.'},
                         status=400,
                     )
+                MAX_UPLOAD_BYTES = int(os.environ.get('MAX_ARTWORK_UPLOAD_BYTES', 25 * 1024 * 1024))  # 25MB default
+                for f in files:
+                    if f.size > MAX_UPLOAD_BYTES:
+                        return Response(
+                            {'error': f'"{f.name}" exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB upload limit.'},
+                            status=400,
+                        )
 
                 valid_art_type = (
                     post.art_type if post.art_type in dict(Artwork.ART_TYPE_CHOICES) else 'fine_arts'
@@ -1340,9 +1447,18 @@ class PostViewSet(viewsets.ModelViewSet):
                     art_type=valid_art_type,
                     is_for_sale=post.is_for_sale,
                     edition_total=post.edition_total,
+
+
                 )
                 post.artwork = artwork
                 post.save(update_fields=['artwork'])
+                if post.creation_method:
+                    ProvenanceService(artwork).apply_artist_declaration(
+                        creation_method=post.creation_method,
+                        ai_involvement=post.ai_involvement or '',
+                        ai_tools_declared=post.ai_tools_declared or '',
+                        actor=request.user,
+                    )
 
             elif not post.is_listed and post.artwork:
                 artwork = post.artwork
@@ -2760,3 +2876,97 @@ def detect_currency(request):
         'symbol':   CURRENCY_SYMBOLS.get(currency, currency),
         'rate':     rate,  # multiply a GBP price by this to convert
     })
+
+
+from django.http import FileResponse, Http404
+from rest_framework import status
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.response import Response
+
+from .provenance_models import ProvenanceEvent
+from .serializers_provenance import (
+    AssetProvenanceSerializer, ProvenanceEventSerializer, ArtistDeclarationInputSerializer,
+)
+from .services.provenance_service import ProvenanceService
+
+
+class ArtworkProvenanceMixin:
+    """Mixin for ArtworkViewSet. Assumes self.get_object() returns an Artwork."""
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance')
+    def provenance(self, request, pk=None):
+        artwork = self.get_object()
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        return Response({
+            'trust_summary': service.trust_summary(),
+            'detail': AssetProvenanceSerializer(record, context={'request': request}).data,
+        })
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/history')
+    def provenance_history(self, request, pk=None):
+        artwork = self.get_object()
+        events = ProvenanceEvent.objects.filter(artwork=artwork).order_by('created_at')
+        return Response(ProvenanceEventSerializer(events, many=True).data)
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/status')
+    def provenance_status_view(self, request, pk=None):
+        artwork = self.get_object()
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        return Response({
+            'processing_status': record.processing_status,
+            'processing_error': record.processing_error,
+            'processing_completed_at': record.processing_completed_at,
+        })
+
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/quality')
+    def provenance_quality(self, request, pk=None):
+        artwork = self.get_object()
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        return Response(record.quality_metadata or {})
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='declare-creation')
+    def declare_creation(self, request, pk=None):
+        artwork = self.get_object()
+        if artwork.artist_id != request.user.id and not request.user.is_staff:
+            return Response({'error': 'Not your artwork.'}, status=status.HTTP_403_FORBIDDEN)
+
+        serializer = ArtistDeclarationInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        service = ProvenanceService(artwork)
+        record = service.apply_artist_declaration(
+            creation_method=data['creation_method'],
+            ai_involvement=data.get('ai_involvement', ''),
+            ai_tools_declared=data.get('ai_tools_declared', ''),
+            declaration_payload=data,
+            actor=request.user,
+        )
+        return Response(AssetProvenanceSerializer(record, context={'request': request}).data)
+
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='original-asset')
+    def original_asset(self, request, pk=None):
+        """
+        Private access to the preserved original. Never exposed via a
+        predictable public media URL (spec item 12) -- this view checks
+        ownership/staff on every request instead of relying on storage
+        ACLs alone.
+        """
+        artwork = self.get_object()
+        if artwork.artist_id != request.user.id and not request.user.is_staff:
+            return Response({'error': 'Not authorized.'}, status=status.HTTP_403_FORBIDDEN)
+
+        service = ProvenanceService(artwork)
+        record = service.get_or_create_record()
+        if not record.original_image:
+            raise Http404("Original asset not yet processed.")
+
+        return FileResponse(
+            record.original_image.open('rb'),
+            as_attachment=True,
+            filename=record.original_image.name.split('/')[-1],
+        )

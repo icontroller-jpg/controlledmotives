@@ -9,7 +9,7 @@ from .models import (
     CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet
 )
 
-
+from .serializers_provenance import AssetProvenanceSerializer
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework import serializers
 from django.contrib.auth import authenticate
@@ -323,6 +323,7 @@ class ArtworkSerializer(serializers.ModelSerializer):
     availability_status = serializers.SerializerMethodField()
 
     availability_label = serializers.SerializerMethodField()
+    provenance_status = serializers.SerializerMethodField()
 
     class Meta:
 
@@ -438,6 +439,10 @@ class ArtworkSerializer(serializers.ModelSerializer):
             'first_name': obj.artist.first_name,
             'last_name': obj.artist.last_name,
         }
+
+    def get_provenance_status(self, obj):
+        record = getattr(obj, 'provenance', None)
+        return record.processing_status if record else 'pending'
 
     # ─────────────────────────────
     # FLOWER COUNT
@@ -865,5 +870,60 @@ class DepositSerializer(serializers.ModelSerializer):
         if not obj.expire_time:
             return None
         return int(obj.expire_time.timestamp() * 1000)
+
+
+
+from .provenance_models import AssetProvenance, ProvenanceEvent
+
+
+class ProvenanceEventSerializer(serializers.ModelSerializer):
+    actor_username = serializers.CharField(source='actor.username', default=None, read_only=True)
+
+    class Meta:
+        model = ProvenanceEvent
+        fields = [
+            'id', 'event_type', 'actor_username', 'actor_label',
+            'source_asset_hash', 'result_asset_hash', 'metadata',
+            'integrity_hash', 'created_at',
+        ]
+        read_only_fields = fields
+
+
+class AssetProvenanceSerializer(serializers.ModelSerializer):
+    original_image_available = serializers.SerializerMethodField()
+    enhanced_image_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AssetProvenance
+        fields = [
+            'creation_method', 'ai_involvement', 'ai_tools_declared',
+            'original_file_hash', 'original_width', 'original_height',
+            'original_file_size', 'original_file_type', 'original_uploaded_at',
+            'original_image_available',
+            'enhancement_method', 'enhancement_model', 'enhancement_model_version',
+            'enhancement_scale', 'enhancement_processed_at', 'enhanced_image_url',
+            'quality_metadata',
+            'provenance_status', 'provenance_metadata', 'provenance_created_at',
+            'processing_status', 'processing_error', 'processing_completed_at',
+        ]
+        read_only_fields = fields
+
+    def get_original_image_available(self, obj):
+        return bool(obj.original_image)
+
+    def get_enhanced_image_url(self, obj):
+        request = self.context.get('request')
+        if not obj.enhanced_image:
+            return None
+        url = obj.enhanced_image.url
+        return request.build_absolute_uri(url) if request else url
+
+
+class ArtistDeclarationInputSerializer(serializers.Serializer):
+    """Validates the artist-facing 'How was this artwork created?' form (spec item 9)."""
+    creation_method = serializers.ChoiceField(choices=AssetProvenance.CREATION_METHOD_CHOICES)
+    ai_involvement = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    ai_tools_declared = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    extent = serializers.CharField(required=False, allow_blank=True, max_length=100)
 
 

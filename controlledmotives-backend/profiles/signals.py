@@ -87,3 +87,49 @@ def create_or_save_user_profile(sender, instance, created, **kwargs):
 def create_artist_profile(sender, instance, created, **kwargs):
     if created:
         Artist.objects.get_or_create(user=instance)
+
+
+"""
+profiles/signals_provenance.py
+
+Single hook point: whenever an Artwork row is first created -- whether
+via ArtworkViewSet.create(), or via PostViewSet.partial_update()'s
+is_listed promotion path in views.py -- kick off the provenance
+pipeline. This is intentionally the ONLY place that starts the
+pipeline, so there's one code path to reason about instead of one per
+Artwork-creation call site (spec item 18: "smallest clean
+architectural change").
+
+INTEGRATION: import this module once, near app startup, e.g. by adding
+to the existing signals.py (which already defines _ensure_wallet):
+
+    from . import signals_provenance  # noqa
+
+or, if the project has an AppConfig.ready() hook, import it there
+instead. Either is fine -- what matters is that it's imported exactly
+once before any Artwork is created.
+"""
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+from .models import Artwork
+from .provenance_models import ProvenanceEvent
+from .services.pipeline import run_provenance_pipeline_async
+from .services.provenance_service import ProvenanceService
+
+
+@receiver(post_save, sender=Artwork)
+def ensure_provenance_pipeline(sender, instance, created, **kwargs):
+    if not created:
+        return
+    if not instance.image:
+        return  # nothing to process yet -- e.g. a fixture/test artwork with no file
+
+    service = ProvenanceService(instance)
+    service.get_or_create_record()
+    service.log_event(ProvenanceEvent.EVENT_UPLOADED, actor_label='system')
+    run_provenance_pipeline_async(instance.id)
+
+
+
+from . import signals_provenance
