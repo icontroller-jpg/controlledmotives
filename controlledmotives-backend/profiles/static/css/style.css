@@ -167,7 +167,6 @@ body:before {
 
 }
 .about {
-    background-image: url('path/to/your/image.jpg'); /* Replace with your image path */
     background-size: cover;
     background-position: center;
     width: 100%;
