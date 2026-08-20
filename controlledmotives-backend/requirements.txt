@@ -39,3 +39,4 @@ reportlab
 celery
 django-auditlog
 paynow
+numpy
