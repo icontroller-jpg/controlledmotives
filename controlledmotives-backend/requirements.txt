@@ -40,3 +40,4 @@ celery
 django-auditlog
 paynow
 numpy
+redis

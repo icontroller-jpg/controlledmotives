@@ -7,7 +7,46 @@ from .utils import send_login_email
 
 User = get_user_model()
 
+# --- Redis cache invalidation -------------------------------------------
+from django.db.models.signals import post_save, post_delete, m2m_changed
+from django.dispatch import receiver
 
+from .models import Artwork, Post, Artist, CustomUser, Follow
+from .cache_utils import invalidate_namespace
+
+
+@receiver([post_save, post_delete], sender=Artwork)
+def _invalidate_artwork_caches(sender, instance, **kwargs):
+    invalidate_namespace("artwork_list")
+    invalidate_namespace("artwork_detail")
+    invalidate_namespace("homepage")   # catalogue feed includes artworks
+    invalidate_namespace("search")     # artwork titles are searchable
+
+
+@receiver([post_save, post_delete], sender=Post)
+def _invalidate_post_caches(sender, instance, **kwargs):
+    invalidate_namespace("post_list")
+    invalidate_namespace("homepage")
+
+
+@receiver([post_save, post_delete], sender=Artist)
+def _invalidate_artist_caches(sender, instance, **kwargs):
+    invalidate_namespace("artist_profile")
+    invalidate_namespace("user_profile")
+    invalidate_namespace("search")
+
+
+@receiver([post_save], sender=CustomUser)
+def _invalidate_user_profile_cache(sender, instance, **kwargs):
+    invalidate_namespace("user_profile")
+    invalidate_namespace("search")
+
+
+@receiver([post_save, post_delete], sender=Follow)
+def _invalidate_follow_counts(sender, instance, **kwargs):
+    # follower/following counts live inside the cached user_profile payload
+    invalidate_namespace("user_profile")
+    
 # ── Wallet helper (safe to call multiple times) ────────────────────────────
 
 def _ensure_wallet(user):

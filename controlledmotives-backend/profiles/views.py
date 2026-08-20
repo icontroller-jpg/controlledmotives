@@ -6,7 +6,7 @@ from .models import (
     ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
     ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist, Deposit, FiatWallet
 )
-
+from .cache_utils import build_key, TTL, invalidate_namespace
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated, AllowAny
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
@@ -840,10 +840,15 @@ def me(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def artist_profile(request, artist_id):
+    cache_key = build_key("artist_profile", artist_id=artist_id)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return Response(cached, status=status.HTTP_200_OK)
     try:
-        artist      = Artist.objects.get(id=artist_id)
-        artist_data = ArtistSerializer(artist)
-        return Response(artist_data.data, status=status.HTTP_200_OK)
+        artist = Artist.objects.get(id=artist_id)
+        data = ArtistSerializer(artist).data
+        cache.set(cache_key, data, TTL["artist_profile"])
+        return Response(data, status=status.HTTP_200_OK)
     except Artist.DoesNotExist:
         return Response({"error": "Artist not found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -851,46 +856,55 @@ def artist_profile(request, artist_id):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def user_profile_by_username(request, username):
-    try:
-        user = CustomUser.objects.get(username=username)
-    except CustomUser.DoesNotExist:
-        return Response({'detail': 'Not found.'}, status=404)
+    cache_key = build_key("user_profile", username=username)
+    cached = cache.get(cache_key)
 
-    artist = Artist.objects.filter(user=user).first()
+    if cached is None:
+        try:
+            user = CustomUser.objects.get(username=username)
+        except CustomUser.DoesNotExist:
+            return Response({'detail': 'Not found.'}, status=404)
+
+        artist = Artist.objects.filter(user=user).first()
+        profile_picture_url = None
+        if artist and artist.profile_picture:
+            profile_picture_url = request.build_absolute_uri(artist.profile_picture.url)
+
+        cached = {
+            '_user_id': user.id,  # internal only — stripped before response
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'user_type': user.user_type,
+                'date_joined': user.date_joined,
+                'gallery_name': user.gallery_name or '',
+                'city': user.city or '',
+                'website': user.website or '',
+                'is_verified': user.is_verified,
+            },
+            'artist': {
+                'bio': artist.bio if artist else None,
+                'profile_picture': profile_picture_url,
+                'category': artist.category if artist else None,
+                'medium': artist.medium if artist else None,
+                'location': None,
+            },
+            'followers_count': Follow.objects.filter(following=user).count(),
+            'following_count': Follow.objects.filter(follower=user).count(),
+            'artists_count': GalleryArtist.objects.filter(
+                gallery=user, status='accepted'
+            ).count() if user.user_type == 'gallery' else 0,
+        }
+        cache.set(cache_key, cached, TTL["user_profile"])
+
     is_following = (
-        Follow.objects.filter(follower=request.user, following=user).exists()
+        Follow.objects.filter(follower=request.user, following_id=cached['_user_id']).exists()
         if request.user.is_authenticated else False
     )
 
-    profile_picture_url = None
-    if artist and artist.profile_picture:
-        profile_picture_url = request.build_absolute_uri(artist.profile_picture.url)
-
-    return Response({
-        'user': {
-            'id': user.id,
-            'username': user.username,
-            'user_type': user.user_type,
-            'date_joined': user.date_joined,
-            'gallery_name': user.gallery_name or '',
-            'city': user.city or '',
-            'website': user.website or '',
-            'is_verified': user.is_verified,
-        },
-        'artist': {
-            'bio': artist.bio if artist else None,
-            'profile_picture': profile_picture_url,
-            'category': artist.category if artist else None,
-            'medium': artist.medium if artist else None,
-            'location': None,
-        },
-        'is_following': is_following,
-        'followers_count': Follow.objects.filter(following=user).count(),
-        'following_count': Follow.objects.filter(follower=user).count(),
-        'artists_count': GalleryArtist.objects.filter(
-            gallery=user, status='accepted'
-        ).count() if user.user_type == 'gallery' else 0,
-    })
+    response_data = {k: v for k, v in cached.items() if k != '_user_id'}
+    response_data['is_following'] = is_following
+    return Response(response_data)
 
 
 @api_view(['GET'])
@@ -1075,6 +1089,32 @@ class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
     search_fields      = ['title', 'description', 'artist__username']
     ordering_fields    = ['created_at', 'price']
 
+    def list(self, request, *args, **kwargs):
+        # Only cache the plain, filterless GET — filters/search/ordering/
+        # pagination are too combinatorial to cache usefully and risk
+        # serving stale filtered results if not cached carefully.
+        if request.query_params:
+            return super().list(request, *args, **kwargs)
+
+        cache_key = build_key("artwork_list")
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response(cached)
+
+        response = super().list(request, *args, **kwargs)
+        cache.set(cache_key, response.data, TTL["artwork_list"])
+        return response
+
+    def retrieve(self, request, *args, **kwargs):
+        cache_key = build_key("artwork_detail", pk=kwargs.get('pk'))
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response(cached)
+
+        response = super().retrieve(request, *args, **kwargs)
+        cache.set(cache_key, response.data, TTL["artwork_detail"])
+        return response
+
     def update(self, request, *args, **kwargs):
         artwork = self.get_object()
         if artwork.artist != request.user:
@@ -1093,7 +1133,6 @@ class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
             return Response({'error': 'Not your artwork.'}, status=403)
         artwork.delete()
         return Response(status=204)
-
 
 class ArtworkListAPIView(ListAPIView):
     queryset         = Artwork.objects.all()
@@ -1246,11 +1285,26 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         username = request.query_params.get('username')
+
+        if username:
+            is_privileged = request.user.is_authenticated and request.user.is_staff
+            if not is_privileged:
+                cache_key = build_key("post_list", username=username)
+                cached = cache.get(cache_key)
+                if cached is not None:
+                    return Response(cached)
+
+                qs = self.get_queryset().filter(user__username=username)
+                serializer = self.get_serializer(qs, many=True)
+                cache.set(cache_key, serializer.data, TTL["post_list"])
+                return Response(serializer.data)
+
         qs = self.get_queryset()
         if username:
             qs = qs.filter(user__username=username)
         serializer = self.get_serializer(qs, many=True)
         return Response(serializer.data)
+
 
     def create(self, request, *args, **kwargs):
         allowed, reason, limit, current = can_post(request.user)
@@ -1509,23 +1563,25 @@ def user_artworks_by_username(request, username):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def user_posts_by_username(request, username):
-    user = CustomUser.objects.filter(username=username).first()
+    cache_key = build_key("post_list", by_username=username)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return Response(cached)
 
+    user = CustomUser.objects.filter(username=username).first()
     if not user:
         user = CustomUser.objects.filter(previous_username=username).first()
         if user:
-            return Response(
-                {'redirect': f'/profile/{user.username}'},
-                status=301
-            )
+            return Response({'redirect': f'/profile/{user.username}'}, status=301)
         return Response({'detail': 'Not found.'}, status=404)
 
     posts = Post.objects.filter(
         user=user, is_active=True
     ).order_by('-created_at').select_related('user').prefetch_related('post_images', 'likes')
 
-    return Response(PostSerializer(posts, many=True, context={'request': request}).data)
-
+    data = PostSerializer(posts, many=True, context={'request': request}).data
+    cache.set(cache_key, data, TTL["post_list"])
+    return Response(data)
 # ──────────────────────────────────────────────
 # FLOWERS / LIKES
 # ──────────────────────────────────────────────
@@ -2291,6 +2347,14 @@ def search(request):
     query = request.GET.get('q', '')
     if not query:
         return Response({'detail': 'Search query parameter is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    page = request.GET.get('page', 1)
+    page_size = request.GET.get('page_size', 10)
+    cache_key = build_key("search", q=query.lower(), page=page, page_size=page_size)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return Response(cached)
+
     artworks  = Artwork.objects.filter(Q(title__icontains=query))
     users     = CustomUser.objects.filter(username__icontains=query)
     paginator = CustomPagination()
@@ -2298,8 +2362,9 @@ def search(request):
         'artworks': [{'id': a.id, 'title': a.title} for a in paginator.paginate_queryset(artworks, request)],
         'users':    [{'id': u.id, 'username': u.username} for u in paginator.paginate_queryset(users, request)],
     }
-    return paginator.get_paginated_response(result)
-
+    response = paginator.get_paginated_response(result)
+    cache.set(cache_key, response.data, TTL["search"])
+    return response
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -2308,8 +2373,12 @@ def search_users(request):
     if not q:
         return Response({'results': []})
 
-    users = CustomUser.objects.filter(username__icontains=q).select_related('artist')[:10]
+    cache_key = build_key("search", users=q.lower())
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return Response(cached)
 
+    users = CustomUser.objects.filter(username__icontains=q).select_related('artist')[:10]
     results = []
     for u in users:
         pic = None
@@ -2319,8 +2388,7 @@ def search_users(request):
         except Artist.DoesNotExist:
             pic = None
         if not pic:
-            pic = u.profile_image_url  # Google OAuth fallback — already a full URL
-
+            pic = u.profile_image_url
         results.append({
             'id': u.id,
             'username': u.username,
@@ -2331,7 +2399,9 @@ def search_users(request):
             'is_verified': u.is_verified,
         })
 
-    return Response({'results': results})
+    payload = {'results': results}
+    cache.set(cache_key, payload, TTL["search"])
+    return Response(payload)
 
 
 @api_view(['POST'])
@@ -2471,21 +2541,40 @@ class CatalogueView(APIView):
 
     def get(self, request, artwork_id=None):
         if artwork_id:
+            cache_key = build_key("homepage", artwork_id=artwork_id)
+            cached = cache.get(cache_key)
+            if cached is not None:
+                if cached == {}:
+                    return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+                return Response(cached)
+
             items = load_catalogue()
             match = next((i for i in items if i.get("id") == artwork_id), None)
             if not match:
+                # Cache the miss too, briefly — a short TTL here still
+                # absorbs repeated hits on a bad/typo'd id without
+                # risking a real item staying "not found" for long.
+                cache.set(cache_key, {}, 30)
                 return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
             category = match.get("category")
             same     = [i for i in items if i.get("id") != artwork_id and i.get("category") == category]
             other    = [i for i in items if i.get("id") != artwork_id and i.get("category") != category]
-            return Response({**match, "recommendations": (same + other)[:20]})
+            payload  = {**match, "recommendations": (same + other)[:20]}
+            cache.set(cache_key, payload, TTL["homepage"])
+            return Response(payload)
 
         page     = int(request.GET.get("page", 1))
         per_page = min(int(request.GET.get("per_page", 24)), 100)
         category = request.GET.get("category", "All")
         q        = request.GET.get("q", "").strip().lower()
-        items    = load_catalogue()
 
+        cache_key = build_key("homepage", page=page, per_page=per_page, category=category, q=q)
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response(cached)
+
+        items = load_catalogue()
         if q:
             items = [i for i in items if q in (i.get("title") or "").lower() or q in (i.get("artist") or "").lower()]
         elif category != "All":
@@ -2495,11 +2584,12 @@ class CatalogueView(APIView):
         total       = len(items)
         total_pages = max(1, -(-total // per_page))
         start       = (page - 1) * per_page
-        return Response({
+        payload = {
             "total": total, "page": page, "per_page": per_page,
             "total_pages": total_pages, "items": items[start: start + per_page],
-        })
-
+        }
+        cache.set(cache_key, payload, TTL["homepage"])
+        return Response(payload)
 
 class IngestView(APIView):
     permission_classes = [AllowAny]
