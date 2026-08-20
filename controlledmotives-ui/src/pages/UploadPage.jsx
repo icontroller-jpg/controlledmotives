@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { api } from '../api';
 import './UploadPage.css';
+import CreationDisclosure from './components/CreationDisclosure';
+import ProcessingStatusBadge from './components/ProcessingStatusBadge';
 
 /* ── Icons ────────────────────────────────────────────────────── */
 const IconImage = () => (
@@ -127,6 +129,15 @@ function makeEmptyItem() {
     // Editions
     isLimitedEdition: false,
     editionTotal: '',
+
+    // Artist creation disclosure — artists only (galleries submit
+    // exhibitions, not individual artworks, so this doesn't apply).
+    creationDisclosure: {
+      creation_method: '',
+      ai_involvement: '',
+      ai_tools_declared: '',
+    },
+
     // Gallery / exhibition
     exhibitionForm: {
       exhibition_title: '',
@@ -652,6 +663,15 @@ function ResultCard({ r, index, isGallery, onDeleted, onUpdated }) {
           onUpdated={onUpdated}
         />
       </div>
+
+      {/* Enhancement pipeline status — only renders once this Post has
+          been promoted to an Artwork (is_listed) and the response
+          carries an artwork_id. Unverified: whether PostSerializer
+          actually returns artwork_id on createPost's response. */}
+      {res.artwork_id && (
+        <ProcessingStatusBadge artworkId={res.artwork_id} api={api} />
+      )}
+
       <div className="up-success-meta">
         {rows.map(({ label, value }) => (
           <div key={label} className="up-success-row">
@@ -817,6 +837,19 @@ export default function UploadPage() {
       formData.append('blockchain_address', walletAddress);
     }
 
+    // Artist creation disclosure — lands on the Post row at upload time;
+    // gets copied onto the Artwork's provenance once the piece is
+    // listed/promoted (per backend_patches/views.patch.md, not yet seen).
+    if (!isGallery && it.creationDisclosure.creation_method) {
+      formData.append('creation_method', it.creationDisclosure.creation_method);
+      if (it.creationDisclosure.ai_involvement) {
+        formData.append('ai_involvement', it.creationDisclosure.ai_involvement);
+      }
+      if (it.creationDisclosure.ai_tools_declared) {
+        formData.append('ai_tools_declared', it.creationDisclosure.ai_tools_declared);
+      }
+    }
+
     if (isGallery) {
       const ef = it.exhibitionForm;
       if (ef.exhibition_title) formData.append('exhibition_title', ef.exhibition_title.trim());
@@ -850,6 +883,11 @@ export default function UploadPage() {
       if (!it.price)        { setActiveIdx(i); setError(`Piece ${i + 1}: please set a price.`); return; }
       if (!it.artType && !isGallery) {
         setActiveIdx(i); setError(`Piece ${i + 1}: please select an art type.`); return;
+      }
+      if (!isGallery && !it.creationDisclosure.creation_method) {
+        setActiveIdx(i);
+        setError(`Piece ${i + 1}: please tell us how this artwork was created.`);
+        return;
       }
       if (it.isLimitedEdition && (!it.editionTotal || Number(it.editionTotal) < 1)) {
         setActiveIdx(i); setError(`Piece ${i + 1}: enter a valid edition size.`); return;
@@ -1116,6 +1154,14 @@ export default function UploadPage() {
               placeholder="Auto-generated from your description…"
               rows={2} readOnly />
           </div>
+
+          {/* ── Creation disclosure — artists only ── */}
+          {!isGallery && (
+            <CreationDisclosure
+              value={item.creationDisclosure}
+              onChange={(creationDisclosure) => updateItem(activeIdx, { creationDisclosure })}
+            />
+          )}
 
           {/* ── Art Type + Price — artists only ── */}
           {!isGallery && (

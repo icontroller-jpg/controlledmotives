@@ -506,6 +506,17 @@ export const api = {
     return get(path, true, true, false); // generic passthrough — treat as read
   },
 
+  // ── Provenance / trust layer ───────────────────────────────────────────
+  // reads — public (AllowAny on the backend), so no auth header needed and
+  // nothing here should ever bounce a guest to /login
+  getArtworkProvenance:        (artworkId) => get(`/api/artworks/${artworkId}/provenance/`),
+  getArtworkProvenanceHistory: (artworkId) => get(`/api/artworks/${artworkId}/provenance/history/`),
+  getArtworkProvenanceStatus:  (artworkId) => get(`/api/artworks/${artworkId}/provenance/status/`),
+  getArtworkProvenanceQuality: (artworkId) => get(`/api/artworks/${artworkId}/provenance/quality/`),
+  // action — requires auth (owner/staff only on the backend)
+  declareArtworkCreation: (artworkId, payload) =>
+    post(`/api/artworks/${artworkId}/declare-creation/`, payload),
+
   // ── Gallery roster & invites ───────────────────────────────────────────
 
   // Public: get accepted artists on a gallery's roster (read)
