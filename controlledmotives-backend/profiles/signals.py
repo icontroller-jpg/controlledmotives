@@ -113,7 +113,6 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from .models import Artwork
-from .provenance_models import ProvenanceEvent
 from .services.pipeline import run_provenance_pipeline_async
 from .services.provenance_service import ProvenanceService
 
@@ -132,4 +131,3 @@ def ensure_provenance_pipeline(sender, instance, created, **kwargs):
 
 
 
-from . import signals_provenance

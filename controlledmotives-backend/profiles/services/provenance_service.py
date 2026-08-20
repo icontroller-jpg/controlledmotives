@@ -19,7 +19,7 @@ import hashlib
 import json
 import logging
 
-from ..provenance_models import AssetProvenance, ProvenanceEvent
+from ..models import AssetProvenance, ProvenanceEvent
 
 logger = logging.getLogger(__name__)
 

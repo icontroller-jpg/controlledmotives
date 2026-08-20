@@ -959,8 +959,8 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
-from .provenance_models import ProvenanceEvent
-from .serializers_provenance import (
+from .models import ProvenanceEvent
+from .serializers import (
     AssetProvenanceSerializer, ProvenanceEventSerializer, ArtistDeclarationInputSerializer,
 )
 from .services.provenance_service import ProvenanceService
@@ -2884,10 +2884,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
-from .provenance_models import ProvenanceEvent
-from .serializers_provenance import (
-    AssetProvenanceSerializer, ProvenanceEventSerializer, ArtistDeclarationInputSerializer,
-)
+
 from .services.provenance_service import ProvenanceService
 
 

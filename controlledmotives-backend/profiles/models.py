@@ -1103,7 +1103,6 @@ class ArtworkImage(models.Model):
         return f"{self.artwork.title} image #{self.order}{' (cover)' if self.is_cover else ''}"
 
 
-from .provenance_models import AssetProvenance, ProvenanceEvent
 
 class Edition(models.Model):
     """
@@ -1910,198 +1909,177 @@ class Deposit(models.Model):
     def make_reference():
         return f"DEP-{uuid.uuid4().hex[:12].upper()}"
 
+
+from django.conf import settings
+from django.db import models
+from django.core.exceptions import ValidationError
+
+from .models import Artwork
+
+class AssetProvenance(models.Model):
+    # -- Creation classification (spec item 2) ---------------------------
+    CREATION_ARTIST_CREATED = 'artist_created'
+    CREATION_AI_ASSISTED = 'artist_created_ai_assisted'
+    CREATION_AI_GENERATED = 'ai_generated'
+    CREATION_UNKNOWN = 'unknown'
+    CREATION_METHOD_CHOICES = [
+        (CREATION_ARTIST_CREATED, 'Created entirely by the artist'),
+        (CREATION_AI_ASSISTED, 'Created by the artist with AI assistance'),
+        (CREATION_AI_GENERATED, 'Generated primarily using AI'),
+        (CREATION_UNKNOWN, "Not specified / artist isn't sure"),
+    ]
+
+    # -- Platform enhancement (spec item 3) -------------------------------
+    ENHANCEMENT_NONE = 'none'
+    ENHANCEMENT_RESIZE = 'resize'
+    ENHANCEMENT_COMPRESSION = 'compression'
+    ENHANCEMENT_COLOR_CORRECTION = 'color_correction'
+    ENHANCEMENT_DENOISE = 'denoise'
+    ENHANCEMENT_SHARPEN = 'sharpen'
+    ENHANCEMENT_SUPER_RESOLUTION = 'super_resolution'
+    ENHANCEMENT_METHOD_CHOICES = [
+        (ENHANCEMENT_NONE, 'None'),
+        (ENHANCEMENT_RESIZE, 'Resize'),
+        (ENHANCEMENT_COMPRESSION, 'Compression'),
+        (ENHANCEMENT_COLOR_CORRECTION, 'Color correction'),
+        (ENHANCEMENT_DENOISE, 'Denoise'),
+        (ENHANCEMENT_SHARPEN, 'Sharpen'),
+        (ENHANCEMENT_SUPER_RESOLUTION, 'Super resolution'),
+    ]
+
+    # -- Provenance / trust status (spec items 8, 10) --------------------
+    PROVENANCE_UNVERIFIED = 'unverified'
+    PROVENANCE_ARTIST_DECLARED = 'artist_declared'
+    PROVENANCE_VERIFIED = 'verified'  # only ever set by a real C2PA backend
+    PROVENANCE_STATUS_CHOICES = [
+        (PROVENANCE_UNVERIFIED, 'Unverified'),
+        (PROVENANCE_ARTIST_DECLARED, 'Declared by artist'),
+        (PROVENANCE_VERIFIED, 'Verified'),
+    ]
+
+    # -- Async processing state (spec item 7) -----------------------------
+    PROCESSING_PENDING = 'pending'
+    PROCESSING_PROCESSING = 'processing'
+    PROCESSING_COMPLETED = 'completed'
+    PROCESSING_FAILED = 'failed'
+    PROCESSING_STATUS_CHOICES = [
+        (PROCESSING_PENDING, 'Pending'),
+        (PROCESSING_PROCESSING, 'Processing'),
+        (PROCESSING_COMPLETED, 'Completed'),
+        (PROCESSING_FAILED, 'Failed'),
+    ]
+
+    artwork = models.OneToOneField(Artwork, on_delete=models.CASCADE, related_name='provenance')
+
+    # Original preservation. Never overwritten after first set (enforced
+    # in services/pipeline.py, not here, so a Django admin edit isn't
+    # silently blocked -- but every normal code path goes through the
+    # pipeline / ProvenanceService only).
+    original_image = models.ImageField(upload_to='artworks/originals/', null=True, blank=True)
+    original_file_hash = models.CharField(max_length=64, blank=True, null=True, db_index=True)
+    original_width = models.PositiveIntegerField(null=True, blank=True)
+    original_height = models.PositiveIntegerField(null=True, blank=True)
+    original_file_size = models.PositiveBigIntegerField(null=True, blank=True)
+    original_file_type = models.CharField(max_length=20, blank=True, null=True)
+    original_uploaded_at = models.DateTimeField(null=True, blank=True)
+    original_uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+
+    # Creation classification + artist disclosure
+    creation_method = models.CharField(max_length=32, choices=CREATION_METHOD_CHOICES, default=CREATION_UNKNOWN)
+    ai_involvement = models.TextField(blank=True, default='')
+    ai_tools_declared = models.CharField(max_length=255, blank=True, default='')
+    artist_ai_declaration = models.JSONField(default=dict, blank=True)
+
+    # Platform enhancement -- tracks the single "current" display
+    # derivative. Every enhancement *attempt* (including failed ones) is
+    # additionally recorded as a ProvenanceEvent below, so history isn't
+    # lost even though this only holds the latest successful one.
+    enhancement_method = models.CharField(max_length=32, choices=ENHANCEMENT_METHOD_CHOICES,
+                                          default=ENHANCEMENT_NONE)
+    enhancement_model = models.CharField(max_length=100, blank=True, null=True)
+    enhancement_model_version = models.CharField(max_length=50, blank=True, null=True)
+    enhancement_scale = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    enhanced_image = models.ImageField(upload_to='artworks/enhanced/', null=True, blank=True)
+    enhancement_processed_at = models.DateTimeField(null=True, blank=True)
+    enhancement_source_asset_id = models.CharField(max_length=64, blank=True, null=True)
+    enhancement_result_asset_id = models.CharField(max_length=64, blank=True, null=True)
+
+    # Quality analysis snapshot (spec item 5) -- informational only,
+    # NEVER used anywhere as evidence of AI involvement.
+    quality_metadata = models.JSONField(default=dict, blank=True)
+
+    # Provenance / Content Credentials (spec item 8)
+    provenance_status = models.CharField(max_length=32, choices=PROVENANCE_STATUS_CHOICES,
+                                         default=PROVENANCE_UNVERIFIED)
+    provenance_metadata = models.JSONField(default=dict, blank=True)
+    provenance_created_at = models.DateTimeField(auto_now_add=True)
+
+    # Async pipeline state (spec item 7)
+    processing_status = models.CharField(max_length=16, choices=PROCESSING_STATUS_CHOICES,
+                                         default=PROCESSING_PENDING)
+    processing_error = models.TextField(blank=True, null=True)
+    processing_completed_at = models.DateTimeField(null=True, blank=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'Asset Provenance'
+        verbose_name_plural = 'Asset Provenance Records'
+
+    def __str__(self):
+        return f"Provenance for {self.artwork.title}"
+
+class ProvenanceEvent(models.Model):
     """
-    profiles/provenance_models.py
-
-    Artwork Provenance / AI Disclosure / Enhancement / Trust layer models.
-
-    Deliberately NOT merged into models.py's Artwork class -- these are a
-    lot of new columns for a concern (provenance/trust) that's orthogonal
-    to Artwork's existing sale/NFT/edition fields. Every Artwork gets an
-    AssetProvenance row lazily (ProvenanceService.get_or_create_record()),
-    so existing Artwork rows keep working unchanged with no backfill
-    required.
-
-    INTEGRATION: add this single line to the very end of models.py, after
-    the Artwork class is defined, so Django's app registry picks these
-    models up as part of the `profiles` app:
-
-        from .provenance_models import AssetProvenance, ProvenanceEvent  # noqa
-
-    Then:
-        python manage.py makemigrations profiles
-        python manage.py migrate
+    Append-only history (spec item 11). Rows are never updated or
+    deleted through normal application code -- see save()/delete()
+    below -- so the event log stays a faithful record.
     """
-    from django.conf import settings
-    from django.db import models
-    from django.core.exceptions import ValidationError
+    EVENT_UPLOADED = 'artwork_uploaded'
+    EVENT_ORIGINAL_PRESERVED = 'original_preserved'
+    EVENT_DECLARATION_SUBMITTED = 'artist_declaration_submitted'
+    EVENT_QUALITY_ANALYZED = 'quality_analysis_completed'
+    EVENT_DERIVATIVE_GENERATED = 'derivative_generated'
+    EVENT_IMAGE_ENHANCED = 'image_enhanced'
+    EVENT_METADATA_UPDATED = 'metadata_updated'
+    EVENT_ARTWORK_PUBLISHED = 'artwork_published'
 
-    from .models import Artwork
+    EVENT_CHOICES = [
+        (EVENT_UPLOADED, 'Artwork uploaded'),
+        (EVENT_ORIGINAL_PRESERVED, 'Original preserved'),
+        (EVENT_DECLARATION_SUBMITTED, 'Artist declaration submitted'),
+        (EVENT_QUALITY_ANALYZED, 'Quality analysis completed'),
+        (EVENT_DERIVATIVE_GENERATED, 'Derivative generated'),
+        (EVENT_IMAGE_ENHANCED, 'Image enhanced'),
+        (EVENT_METADATA_UPDATED, 'Metadata updated'),
+        (EVENT_ARTWORK_PUBLISHED, 'Artwork published'),
+    ]
 
-    class AssetProvenance(models.Model):
-        # -- Creation classification (spec item 2) ---------------------------
-        CREATION_ARTIST_CREATED = 'artist_created'
-        CREATION_AI_ASSISTED = 'artist_created_ai_assisted'
-        CREATION_AI_GENERATED = 'ai_generated'
-        CREATION_UNKNOWN = 'unknown'
-        CREATION_METHOD_CHOICES = [
-            (CREATION_ARTIST_CREATED, 'Created entirely by the artist'),
-            (CREATION_AI_ASSISTED, 'Created by the artist with AI assistance'),
-            (CREATION_AI_GENERATED, 'Generated primarily using AI'),
-            (CREATION_UNKNOWN, "Not specified / artist isn't sure"),
-        ]
+    artwork = models.ForeignKey(Artwork, on_delete=models.CASCADE, related_name='provenance_events')
+    event_type = models.CharField(max_length=64, choices=EVENT_CHOICES)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    actor_label = models.CharField(max_length=32, default='system')  # 'artist' | 'system' | 'staff'
+    source_asset_hash = models.CharField(max_length=64, blank=True, null=True)
+    result_asset_hash = models.CharField(max_length=64, blank=True, null=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    integrity_hash = models.CharField(max_length=64, blank=True, null=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
-        # -- Platform enhancement (spec item 3) -------------------------------
-        ENHANCEMENT_NONE = 'none'
-        ENHANCEMENT_RESIZE = 'resize'
-        ENHANCEMENT_COMPRESSION = 'compression'
-        ENHANCEMENT_COLOR_CORRECTION = 'color_correction'
-        ENHANCEMENT_DENOISE = 'denoise'
-        ENHANCEMENT_SHARPEN = 'sharpen'
-        ENHANCEMENT_SUPER_RESOLUTION = 'super_resolution'
-        ENHANCEMENT_METHOD_CHOICES = [
-            (ENHANCEMENT_NONE, 'None'),
-            (ENHANCEMENT_RESIZE, 'Resize'),
-            (ENHANCEMENT_COMPRESSION, 'Compression'),
-            (ENHANCEMENT_COLOR_CORRECTION, 'Color correction'),
-            (ENHANCEMENT_DENOISE, 'Denoise'),
-            (ENHANCEMENT_SHARPEN, 'Sharpen'),
-            (ENHANCEMENT_SUPER_RESOLUTION, 'Super resolution'),
-        ]
+    class Meta:
+        ordering = ['created_at']
+        verbose_name = 'Provenance Event'
 
-        # -- Provenance / trust status (spec items 8, 10) --------------------
-        PROVENANCE_UNVERIFIED = 'unverified'
-        PROVENANCE_ARTIST_DECLARED = 'artist_declared'
-        PROVENANCE_VERIFIED = 'verified'  # only ever set by a real C2PA backend
-        PROVENANCE_STATUS_CHOICES = [
-            (PROVENANCE_UNVERIFIED, 'Unverified'),
-            (PROVENANCE_ARTIST_DECLARED, 'Declared by artist'),
-            (PROVENANCE_VERIFIED, 'Verified'),
-        ]
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValidationError("ProvenanceEvent rows are append-only and cannot be edited.")
+        super().save(*args, **kwargs)
 
-        # -- Async processing state (spec item 7) -----------------------------
-        PROCESSING_PENDING = 'pending'
-        PROCESSING_PROCESSING = 'processing'
-        PROCESSING_COMPLETED = 'completed'
-        PROCESSING_FAILED = 'failed'
-        PROCESSING_STATUS_CHOICES = [
-            (PROCESSING_PENDING, 'Pending'),
-            (PROCESSING_PROCESSING, 'Processing'),
-            (PROCESSING_COMPLETED, 'Completed'),
-            (PROCESSING_FAILED, 'Failed'),
-        ]
+    def delete(self, *args, **kwargs):
+        raise ValidationError("ProvenanceEvent rows are append-only and cannot be deleted.")
 
-        artwork = models.OneToOneField(Artwork, on_delete=models.CASCADE, related_name='provenance')
-
-        # Original preservation. Never overwritten after first set (enforced
-        # in services/pipeline.py, not here, so a Django admin edit isn't
-        # silently blocked -- but every normal code path goes through the
-        # pipeline / ProvenanceService only).
-        original_image = models.ImageField(upload_to='artworks/originals/', null=True, blank=True)
-        original_file_hash = models.CharField(max_length=64, blank=True, null=True, db_index=True)
-        original_width = models.PositiveIntegerField(null=True, blank=True)
-        original_height = models.PositiveIntegerField(null=True, blank=True)
-        original_file_size = models.PositiveBigIntegerField(null=True, blank=True)
-        original_file_type = models.CharField(max_length=20, blank=True, null=True)
-        original_uploaded_at = models.DateTimeField(null=True, blank=True)
-        original_uploaded_by = models.ForeignKey(
-            settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
-        )
-
-        # Creation classification + artist disclosure
-        creation_method = models.CharField(max_length=32, choices=CREATION_METHOD_CHOICES, default=CREATION_UNKNOWN)
-        ai_involvement = models.TextField(blank=True, default='')
-        ai_tools_declared = models.CharField(max_length=255, blank=True, default='')
-        artist_ai_declaration = models.JSONField(default=dict, blank=True)
-
-        # Platform enhancement -- tracks the single "current" display
-        # derivative. Every enhancement *attempt* (including failed ones) is
-        # additionally recorded as a ProvenanceEvent below, so history isn't
-        # lost even though this only holds the latest successful one.
-        enhancement_method = models.CharField(max_length=32, choices=ENHANCEMENT_METHOD_CHOICES,
-                                              default=ENHANCEMENT_NONE)
-        enhancement_model = models.CharField(max_length=100, blank=True, null=True)
-        enhancement_model_version = models.CharField(max_length=50, blank=True, null=True)
-        enhancement_scale = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
-        enhanced_image = models.ImageField(upload_to='artworks/enhanced/', null=True, blank=True)
-        enhancement_processed_at = models.DateTimeField(null=True, blank=True)
-        enhancement_source_asset_id = models.CharField(max_length=64, blank=True, null=True)
-        enhancement_result_asset_id = models.CharField(max_length=64, blank=True, null=True)
-
-        # Quality analysis snapshot (spec item 5) -- informational only,
-        # NEVER used anywhere as evidence of AI involvement.
-        quality_metadata = models.JSONField(default=dict, blank=True)
-
-        # Provenance / Content Credentials (spec item 8)
-        provenance_status = models.CharField(max_length=32, choices=PROVENANCE_STATUS_CHOICES,
-                                             default=PROVENANCE_UNVERIFIED)
-        provenance_metadata = models.JSONField(default=dict, blank=True)
-        provenance_created_at = models.DateTimeField(auto_now_add=True)
-
-        # Async pipeline state (spec item 7)
-        processing_status = models.CharField(max_length=16, choices=PROCESSING_STATUS_CHOICES,
-                                             default=PROCESSING_PENDING)
-        processing_error = models.TextField(blank=True, null=True)
-        processing_completed_at = models.DateTimeField(null=True, blank=True)
-
-        updated_at = models.DateTimeField(auto_now=True)
-
-        class Meta:
-            verbose_name = 'Asset Provenance'
-            verbose_name_plural = 'Asset Provenance Records'
-
-        def __str__(self):
-            return f"Provenance for {self.artwork.title}"
-
-    class ProvenanceEvent(models.Model):
-        """
-        Append-only history (spec item 11). Rows are never updated or
-        deleted through normal application code -- see save()/delete()
-        below -- so the event log stays a faithful record.
-        """
-        EVENT_UPLOADED = 'artwork_uploaded'
-        EVENT_ORIGINAL_PRESERVED = 'original_preserved'
-        EVENT_DECLARATION_SUBMITTED = 'artist_declaration_submitted'
-        EVENT_QUALITY_ANALYZED = 'quality_analysis_completed'
-        EVENT_DERIVATIVE_GENERATED = 'derivative_generated'
-        EVENT_IMAGE_ENHANCED = 'image_enhanced'
-        EVENT_METADATA_UPDATED = 'metadata_updated'
-        EVENT_ARTWORK_PUBLISHED = 'artwork_published'
-
-        EVENT_CHOICES = [
-            (EVENT_UPLOADED, 'Artwork uploaded'),
-            (EVENT_ORIGINAL_PRESERVED, 'Original preserved'),
-            (EVENT_DECLARATION_SUBMITTED, 'Artist declaration submitted'),
-            (EVENT_QUALITY_ANALYZED, 'Quality analysis completed'),
-            (EVENT_DERIVATIVE_GENERATED, 'Derivative generated'),
-            (EVENT_IMAGE_ENHANCED, 'Image enhanced'),
-            (EVENT_METADATA_UPDATED, 'Metadata updated'),
-            (EVENT_ARTWORK_PUBLISHED, 'Artwork published'),
-        ]
-
-        artwork = models.ForeignKey(Artwork, on_delete=models.CASCADE, related_name='provenance_events')
-        event_type = models.CharField(max_length=64, choices=EVENT_CHOICES)
-        actor = models.ForeignKey(
-            settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
-        )
-        actor_label = models.CharField(max_length=32, default='system')  # 'artist' | 'system' | 'staff'
-        source_asset_hash = models.CharField(max_length=64, blank=True, null=True)
-        result_asset_hash = models.CharField(max_length=64, blank=True, null=True)
-        metadata = models.JSONField(default=dict, blank=True)
-        integrity_hash = models.CharField(max_length=64, blank=True, null=True, db_index=True)
-        created_at = models.DateTimeField(auto_now_add=True)
-
-        class Meta:
-            ordering = ['created_at']
-            verbose_name = 'Provenance Event'
-
-        def save(self, *args, **kwargs):
-            if self.pk is not None:
-                raise ValidationError("ProvenanceEvent rows are append-only and cannot be edited.")
-            super().save(*args, **kwargs)
-
-        def delete(self, *args, **kwargs):
-            raise ValidationError("ProvenanceEvent rows are append-only and cannot be deleted.")
-
-        def __str__(self):
-            return f"{self.artwork_id} - {self.event_type} - {self.created_at:%Y-%m-%d %H:%M}"
+    def __str__(self):
+        return f"{self.artwork_id} - {self.event_type} - {self.created_at:%Y-%m-%d %H:%M}"

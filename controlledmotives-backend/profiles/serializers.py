@@ -6,10 +6,9 @@ from .models import (
     UserSubscription, BlockchainWallet, EthereumTransaction, Post, Like,
     Feedback, CinematographyGallery, PhotographyContent, ArtGallery,
     ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet
+    CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet, ProvenanceEvent, AssetProvenance
 )
 
-from .serializers_provenance import AssetProvenanceSerializer
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework import serializers
 from django.contrib.auth import authenticate
@@ -873,7 +872,6 @@ class DepositSerializer(serializers.ModelSerializer):
 
 
 
-from .provenance_models import AssetProvenance, ProvenanceEvent
 
 
 class ProvenanceEventSerializer(serializers.ModelSerializer):

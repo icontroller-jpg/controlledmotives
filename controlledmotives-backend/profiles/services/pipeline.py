@@ -20,7 +20,7 @@ import threading
 from django.core.files.base import ContentFile
 from django.utils import timezone
 
-from ..provenance_models import AssetProvenance, ProvenanceEvent
+from ..models import AssetProvenance, ProvenanceEvent
 from .hashing import sha256_of_file, extract_image_metadata
 from .quality import analyze_quality
 from .enhancement import run_enhancement
