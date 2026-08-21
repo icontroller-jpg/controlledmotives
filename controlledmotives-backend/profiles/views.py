@@ -1483,13 +1483,6 @@ class PostViewSet(viewsets.ModelViewSet):
                         {'error': 'Post needs an image and a price before it can be listed as artwork.'},
                         status=400,
                     )
-                MAX_UPLOAD_BYTES = int(os.environ.get('MAX_ARTWORK_UPLOAD_BYTES', 25 * 1024 * 1024))  # 25MB default
-                for f in files:
-                    if f.size > MAX_UPLOAD_BYTES:
-                        return Response(
-                            {'error': f'"{f.name}" exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)}MB upload limit.'},
-                            status=400,
-                        )
 
                 valid_art_type = (
                     post.art_type if post.art_type in dict(Artwork.ART_TYPE_CHOICES) else 'fine_arts'
@@ -1504,11 +1497,16 @@ class PostViewSet(viewsets.ModelViewSet):
                     art_type=valid_art_type,
                     is_for_sale=post.is_for_sale,
                     edition_total=post.edition_total,
-
-
                 )
                 post.artwork = artwork
                 post.save(update_fields=['artwork'])
+
+                # Carry the artist's upload-time disclosure onto the
+                # Artwork's provenance record. The post_save signal on
+                # Artwork (see signals.py) already created the
+                # AssetProvenance row and kicked off the pipeline; this
+                # just fills in the creation_method fields the pipeline
+                # can't infer on its own.
                 if post.creation_method:
                     ProvenanceService(artwork).apply_artist_declaration(
                         creation_method=post.creation_method,
@@ -1525,7 +1523,7 @@ class PostViewSet(viewsets.ModelViewSet):
                     artwork.delete()
 
         return response
-
+    
     def destroy(self, request, *args, **kwargs):
         post = self.get_object()
         if post.user != request.user and not request.user.is_staff:

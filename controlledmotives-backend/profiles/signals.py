@@ -14,6 +14,11 @@ from django.dispatch import receiver
 from .models import Artwork, Post, Artist, CustomUser, Follow
 from .cache_utils import invalidate_namespace
 
+# --- Provenance / AI disclosure / enhancement pipeline -------------------
+from .models import ProvenanceEvent
+from .services.pipeline import run_provenance_pipeline_async
+from .services.provenance_service import ProvenanceService
+
 
 @receiver([post_save, post_delete], sender=Artwork)
 def _invalidate_artwork_caches(sender, instance, **kwargs):
@@ -46,7 +51,7 @@ def _invalidate_user_profile_cache(sender, instance, **kwargs):
 def _invalidate_follow_counts(sender, instance, **kwargs):
     # follower/following counts live inside the cached user_profile payload
     invalidate_namespace("user_profile")
-    
+
 # ── Wallet helper (safe to call multiple times) ────────────────────────────
 
 def _ensure_wallet(user):
@@ -128,33 +133,14 @@ def create_artist_profile(sender, instance, created, **kwargs):
         Artist.objects.get_or_create(user=instance)
 
 
-"""
-profiles/signals_provenance.py
-
-Single hook point: whenever an Artwork row is first created -- whether
-via ArtworkViewSet.create(), or via PostViewSet.partial_update()'s
-is_listed promotion path in views.py -- kick off the provenance
-pipeline. This is intentionally the ONLY place that starts the
-pipeline, so there's one code path to reason about instead of one per
-Artwork-creation call site (spec item 18: "smallest clean
-architectural change").
-
-INTEGRATION: import this module once, near app startup, e.g. by adding
-to the existing signals.py (which already defines _ensure_wallet):
-
-    from . import signals_provenance  # noqa
-
-or, if the project has an AppConfig.ready() hook, import it there
-instead. Either is fine -- what matters is that it's imported exactly
-once before any Artwork is created.
-"""
-from django.db.models.signals import post_save
-from django.dispatch import receiver
-
-from .models import Artwork
-from .services.pipeline import run_provenance_pipeline_async
-from .services.provenance_service import ProvenanceService
-
+# ── 7. Artwork Provenance / AI Disclosure / Enhancement pipeline ──────────
+#
+# Single hook point: whenever an Artwork row is first created -- whether
+# via ArtworkViewSet.create(), or via PostViewSet.partial_update()'s
+# is_listed promotion path in views.py -- kick off the provenance
+# pipeline. This is intentionally the ONLY place that starts the
+# pipeline, so there's one code path to reason about instead of one per
+# Artwork-creation call site.
 
 @receiver(post_save, sender=Artwork)
 def ensure_provenance_pipeline(sender, instance, created, **kwargs):
@@ -167,6 +153,3 @@ def ensure_provenance_pipeline(sender, instance, created, **kwargs):
     service.get_or_create_record()
     service.log_event(ProvenanceEvent.EVENT_UPLOADED, actor_label='system')
     run_provenance_pipeline_async(instance.id)
-
-
-
