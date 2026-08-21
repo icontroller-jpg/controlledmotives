@@ -1404,9 +1404,9 @@ class PostViewSet(viewsets.ModelViewSet):
             curator=curator or None,
             venue=venue or None,
             city=city or None,
-            creation_method=creation_method or None,  # NEW
-            ai_involvement=ai_involvement or None,  # NEW
-            ai_tools_declared=ai_tools_declared or None,  # NEW
+            creation_method=creation_method,  # not `creation_method or None`
+            ai_involvement=ai_involvement,  # not `ai_involvement or None`
+            ai_tools_declared=ai_tools_declared,
             exhibition_start=exhibition_start,
             exhibition_end=exhibition_end,
             press_note=press_note or None,
