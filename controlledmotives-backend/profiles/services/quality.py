@@ -14,7 +14,8 @@ import numpy as np
 def analyze_quality(file_obj):
     file_obj.seek(0)
     img = Image.open(file_obj).convert('L')  # grayscale for these metrics
-    arr = np.asarray(img, dtype=np.float32)
+    arr_u8 = np.asarray(img)          # uint8, mode-safe for PIL round-trips
+    arr = arr_u8.astype(np.float32)   # float32, for the numpy math below
     file_obj.seek(0)
 
     width, height = img.size
@@ -24,7 +25,7 @@ def analyze_quality(file_obj):
     # a heuristic for "would upscaling/sharpening help", not a forensic
     # signal -- never treat it as evidence of anything about how the
     # artwork was made.
-    edges = np.array(Image.fromarray(arr).filter(ImageFilter.FIND_EDGES), dtype=np.float32)
+    edges = np.array(Image.fromarray(arr_u8).filter(ImageFilter.FIND_EDGES), dtype=np.float32)
     sharpness_score = float(edges.var())
 
     # Exposure
@@ -32,7 +33,7 @@ def analyze_quality(file_obj):
     brightness_std = float(arr.std())
 
     # Noise proxy: high-frequency residual after a light blur.
-    blurred = np.array(Image.fromarray(arr).filter(ImageFilter.GaussianBlur(radius=2)), dtype=np.float32)
+    blurred = np.array(Image.fromarray(arr_u8).filter(ImageFilter.GaussianBlur(radius=2)), dtype=np.float32)
     noise_score = float(np.abs(arr - blurred).mean())
 
     resolution_px = width * height
