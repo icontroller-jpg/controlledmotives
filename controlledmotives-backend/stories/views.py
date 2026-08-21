@@ -1,17 +1,31 @@
 from collections import defaultdict
+import os
+
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.parsers import MultiPartParser, FormParser
 
+import requests as http_requests
+
 from .models import Story, StoryView
 from .serializers import StorySerializer, StoryUploadSerializer
 
+# Shared Redis cache helpers (same module used by the profiles app).
+from profiles.cache_utils import build_key, invalidate_namespace
+
 User = get_user_model()
+
+# Short TTL — stories expire on their own schedule and new ones can post
+# at any time, so this cache exists to absorb repeated feed
+# refreshes/polling within a small window, not to serve long-lived data.
+STORY_FEED_TTL = 30
+
 
 class StoryListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -29,16 +43,16 @@ class StoryListCreateView(generics.ListCreateAPIView):
         ).select_related('user')
 
     def create(self, request, *args, **kwargs):
-        print("DATA:", request.data)   # ← keep this temporarily to confirm
         serializer = StoryUploadSerializer(data=request.data)
         if not serializer.is_valid():
-            print("ERRORS:", serializer.errors)  # ← and this
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         story = serializer.save(user=request.user, is_active=True)
+        invalidate_namespace("story_feed")
         return Response(
             StorySerializer(story, context={'request': request}).data,
             status=status.HTTP_201_CREATED
         )
+
 
 class StoryDetailView(generics.RetrieveDestroyAPIView):
     serializer_class = StorySerializer
@@ -53,6 +67,7 @@ class StoryDetailView(generics.RetrieveDestroyAPIView):
             return Response({'error': 'Not your story'}, status=status.HTTP_403_FORBIDDEN)
         story.is_active = False
         story.save()
+        invalidate_namespace("story_feed")
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -80,6 +95,14 @@ class MyStoriesView(generics.ListAPIView):
 
 
 class StoryFeedView(generics.ListAPIView):
+    """
+    Split-cache pattern: the *shared* part of the feed (which stories
+    exist, who posted them, avatars, media) is identical for every
+    viewer and cached in Redis. The *per-viewer* part (viewed_by_me,
+    has_unseen, ordering by "me first") is computed fresh on every
+    request from a single batched query — never cached, since caching
+    it globally would leak one user's viewed state to everyone else.
+    """
     serializer_class = StorySerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -87,18 +110,49 @@ class StoryFeedView(generics.ListAPIView):
         return Story.objects.filter(
             is_active=True,
             expires_at__gt=timezone.now()
-        ).select_related('user').order_by('-created_at')
+            # FIX: added 'user__artist' — without this, reading
+            # user.artist.profile_picture below triggers one extra
+            # query per distinct user in the feed (classic N+1).
+        ).select_related('user', 'user__artist').order_by('-created_at')
 
-    def list(self, request, *args, **kwargs):
+    def _build_shared_feed(self, request):
         queryset = self.get_queryset()
 
-        # Group stories by user
         grouped = defaultdict(list)
         for story in queryset:
             grouped[story.user.id].append(story)
 
-        # Pre-fetch all viewed story IDs in one query
-        all_story_ids = [s.id for stories in grouped.values() for s in stories]
+        shared_feed = []
+        for user_id, stories in grouped.items():
+            user = stories[0].user
+            serialized = StorySerializer(
+                stories, many=True, context={'request': request}
+            ).data
+
+            avatar = None
+            if hasattr(user, 'artist') and user.artist.profile_picture:
+                avatar = user.artist.profile_picture.url
+
+            shared_feed.append({
+                'user_id': user_id,
+                'username': user.username,
+                'avatar': avatar,
+                'stories': list(serialized),
+            })
+
+        return shared_feed
+
+    def list(self, request, *args, **kwargs):
+        cache_key = build_key("story_feed")
+        shared_feed = cache.get(cache_key)
+
+        if shared_feed is None:
+            shared_feed = self._build_shared_feed(request)
+            cache.set(cache_key, shared_feed, STORY_FEED_TTL)
+
+        all_story_ids = [
+            s['id'] for group in shared_feed for s in group['stories']
+        ]
         viewed_ids = set(
             StoryView.objects.filter(
                 viewer=request.user,
@@ -107,37 +161,22 @@ class StoryFeedView(generics.ListAPIView):
         )
 
         feed = []
-        for user_id, stories in grouped.items():
-            user = stories[0].user
-
-            serialized = StorySerializer(
-                stories,
-                many=True,
-                context={'request': request}
-            ).data
-
-            # Override with pre-fetched viewed_ids (single DB hit)
-            for s in serialized:
+        for group in shared_feed:
+            stories_data = []
+            for s in group['stories']:
+                s = dict(s)
                 s['viewed_by_me'] = s['id'] in viewed_ids
-
-            # ── Avatar: pull from Artist profile if available ──
-            avatar = None
-            try:
-                if hasattr(user, 'artist') and user.artist.profile_picture:
-                    avatar = user.artist.profile_picture.url
-            except Exception:
-                pass
+                stories_data.append(s)
 
             feed.append({
-                'user_id':    user_id,
-                'username':   user.username,
-                'avatar':     avatar,           # ← only addition
-                'story_count': len(stories),
-                'has_unseen': any(s['id'] not in viewed_ids for s in serialized),
-                'stories':    list(serialized),
+                'user_id': group['user_id'],
+                'username': group['username'],
+                'avatar': group['avatar'],
+                'story_count': len(stories_data),
+                'has_unseen': any(not s['viewed_by_me'] for s in stories_data),
+                'stories': stories_data,
             })
 
-        # Own stories first, then unseen, then rest
         me_id = request.user.id
         feed.sort(key=lambda x: (
             x['user_id'] != me_id,
@@ -155,19 +194,17 @@ class StoryFeedView(generics.ListAPIView):
 @parser_classes([MultiPartParser, FormParser])
 def upload_story(request):
     """Upload a new story with optional music."""
-    print("REQUEST DATA:", request.data)
     serializer = StoryUploadSerializer(data=request.data)
 
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-    print("ERRORS:", serializer.errors)
 
     story = serializer.save(user=request.user)
+    invalidate_namespace("story_feed")
     return Response(
         StorySerializer(story, context={'request': request}).data,
         status=status.HTTP_201_CREATED
     )
-
 
 
 @api_view(['POST'])
@@ -193,19 +230,21 @@ def delete_story(request, story_id):
         return Response({'error': 'Not found'}, status=404)
 
     story.delete()
+    invalidate_namespace("story_feed")
     return Response(status=status.HTTP_204_NO_CONTENT)
 
-@api_view(['POST'])
-@permission_classes([])
-@parser_classes([MultiPartParser, FormParser])
-def test_story_upload(request):
-    print("DATA:", request.data)
-    print("FILES:", request.FILES)
-    return Response({"received": dict(request.data)})
 
+# REMOVED: test_story_upload
+#
+# This was a debug echo endpoint with permission_classes([]) — meaning
+# it was reachable by anyone, unauthenticated, and echoed back whatever
+# form data/files were POSTed to it. That's a real exposure surface in
+# production (arbitrary unauthenticated uploads processed and reflected
+# back) with no upside once upload_story is confirmed working. If you
+# still need a way to debug multipart parsing locally, gate it behind
+# `if settings.DEBUG:` in urls.py rather than shipping it as a live
+# public endpoint.
 
-
-import requests as http_requests  # pip install requests  (already in most Django projects)
 
 @api_view(['GET'])
 @permission_classes([])          # public — no login needed
@@ -234,6 +273,14 @@ def itunes_search(request):
     if not term:
         term = 'top hits'
 
+    # Cache iTunes results too — it's an external API call on every
+    # keystroke-driven search, and results for a given term/genre don't
+    # change minute to minute.
+    cache_key = build_key("story_media_search", source="itunes", term=term.lower())
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return Response(cached)
+
     params = {
         'term':     term,
         'media':    'music',
@@ -249,7 +296,9 @@ def itunes_search(request):
             timeout=8,
         )
         resp.raise_for_status()
-        return Response(resp.json())
+        data = resp.json()
+        cache.set(cache_key, data, 60 * 30)  # 30 min — track catalogs barely change
+        return Response(data)
     except Exception as e:
         return Response({'error': str(e)}, status=status.HTTP_502_BAD_GATEWAY)
 
@@ -261,12 +310,16 @@ def genius_search(request):
     Proxy for Genius search so the token stays server-side.
     Usage: GET /api/genius-search/?q=drake+god%27s+plan
     """
-    import os
     q     = request.query_params.get('q', '').strip()
     token = os.environ.get('GENIUS_TOKEN', '')
 
     if not q or not token:
         return Response({'url': None})
+
+    cache_key = build_key("story_media_search", source="genius", q=q.lower())
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return Response(cached)
 
     try:
         resp = http_requests.get(
@@ -278,6 +331,8 @@ def genius_search(request):
         resp.raise_for_status()
         data = resp.json()
         url  = data.get('response', {}).get('hits', [{}])[0].get('result', {}).get('url')
-        return Response({'url': url})
+        payload = {'url': url}
+        cache.set(cache_key, payload, 60 * 30)
+        return Response(payload)
     except Exception:
         return Response({'url': None})

@@ -1370,6 +1370,9 @@ class PostViewSet(viewsets.ModelViewSet):
         press_note = request.data.get('press_note', '').strip()
         admission = request.data.get('admission', '')
         artist_count = request.data.get('artist_count') or None
+        creation_method = request.data.get('creation_method', '').strip()
+        ai_involvement = request.data.get('ai_involvement', '').strip()
+        ai_tools_declared = request.data.get('ai_tools_declared', '').strip()
 
         # Validation
         if not title:
@@ -1582,6 +1585,8 @@ def user_posts_by_username(request, username):
     data = PostSerializer(posts, many=True, context={'request': request}).data
     cache.set(cache_key, data, TTL["post_list"])
     return Response(data)
+
+
 # ──────────────────────────────────────────────
 # FLOWERS / LIKES
 # ──────────────────────────────────────────────
