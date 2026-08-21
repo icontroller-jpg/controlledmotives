@@ -8,7 +8,7 @@ from .views import (
     upload_story,
     mark_viewed,
     delete_story,
-test_story_upload,
+
 itunes_search,
     genius_search,
 )
@@ -24,5 +24,4 @@ urlpatterns = [
     path('genius-search/', genius_search),
 
     path('<int:pk>/',               StoryDetailView.as_view(),     name='story-detail'),
-    path('test-upload/', test_story_upload),
 ]
