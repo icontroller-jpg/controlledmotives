@@ -8,6 +8,7 @@ import { useCurrency } from '../hooks/useCurrency';
 
 import './CollectorCard.css';
 import './Buyartwork.css';
+import ProcessingStatusBadge from './ProcessingStatusBadge';
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1189,6 +1190,12 @@ function Modal({
 
             </div>
 
+
+            {isOwner && !isExhibition && artwork.artwork_id && (
+              <div className="cc-modal__pipeline">
+                <ProcessingStatusBadge artworkId={artwork.artwork_id} api={api} />
+              </div>
+            )}
 
             {/* ──────────────────────────────────────────────────────────── */}
             {/* ACQUIRE SECTION                                               */}

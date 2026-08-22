@@ -513,9 +513,11 @@ export const api = {
   getArtworkProvenanceHistory: (artworkId) => get(`/api/artworks/${artworkId}/provenance/history/`),
   getArtworkProvenanceStatus:  (artworkId) => get(`/api/artworks/${artworkId}/provenance/status/`),
   getArtworkProvenanceQuality: (artworkId) => get(`/api/artworks/${artworkId}/provenance/quality/`),
-  // action — requires auth (owner/staff only on the backend)
+  // actions — require auth (owner/staff only on the backend)
   declareArtworkCreation: (artworkId, payload) =>
     post(`/api/artworks/${artworkId}/declare-creation/`, payload),
+  reprocessQuality: (artworkId) =>
+    post(`/api/artworks/${artworkId}/reprocess-quality/`, {}),
 
   // ── Gallery roster & invites ───────────────────────────────────────────
 

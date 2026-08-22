@@ -716,6 +716,37 @@
   letter-spacing: -0.01em;
 }
 
+cc-modal__pipeline {
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--light-grey);
+  margin-bottom: 4px;
+}
+
+.cc-modal__pipeline .psb-badge {
+  border-color: var(--light-grey);
+  background: rgba(0, 0, 0, 0.03);
+  color: var(--text-dark);
+}
+
+.cc-modal__pipeline .psb-quality-flag {
+  border-top-color: var(--light-grey);
+}
+
+.cc-modal__pipeline .psb-quality-note {
+  color: var(--text-muted);
+}
+
+.cc-modal__pipeline .psb-reprocess-btn {
+  border-color: var(--light-grey);
+  background: rgba(0, 0, 0, 0.03);
+  color: var(--text-dark);
+}
+
+.cc-modal__pipeline .psb-reprocess-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: var(--text-muted);
+}
+
 .cc-modal__price--sold {
   color: var(--text-muted);
   text-decoration: line-through;
