@@ -2118,32 +2118,56 @@ def _apply_subscription_plan(user_id, plan_key, payment_id):
 def _razorpay_auth():
     return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
 
+ETH_USD_CACHE_KEY = 'fx:eth_usd_rate'
+ETH_USD_CACHE_TTL = 5 * 60          # 5 min — crypto moves faster than fiat, so a much
+                                     # shorter TTL than the 6h used for _usd_to_inr's rate
+ETH_USD_STALE_KEY = ETH_USD_CACHE_KEY + ':stale'
 
-def _usd_to_inr(usd_amount):
-    rate = cache.get(USD_INR_CACHE_KEY)
 
-    if rate is None:
+def _usd_to_eth_price(usd_amount):
+    """
+    Converts a USD amount to ETH using CoinGecko's spot price.
+    Raises rather than silently falling back — minting a voucher with the
+    wrong unit (USD treated as ETH) is worse than failing the mint outright.
+
+    CHANGED — now caches the ETH/USD rate (same pattern as _usd_to_inr /
+    _get_rate elsewhere in this file). Previously every single mint call
+    hit CoinGecko's public API directly with no caching, so a handful of
+    uploads in quick succession (or repeated testing) reliably tripped
+    CoinGecko's rate limit (429), which surfaced to the artist as a
+    failed mint even though nothing was actually wrong with their price.
+    """
+    eth_usd = cache.get(ETH_USD_CACHE_KEY)
+
+    if eth_usd is None:
         try:
             resp = requests.get(
-                'https://api.frankfurter.dev/v1/latest',
-                params={'base': 'USD', 'symbols': 'INR'},
-                timeout=5,
+                'https://api.coingecko.com/api/v3/simple/price',
+                params={'ids': 'ethereum', 'vs_currencies': 'usd'},
+                timeout=8,
             )
             resp.raise_for_status()
-            rate = resp.json().get('rates', {}).get('INR')
-        except requests.exceptions.RequestException:
-            rate = None
-
-        if not rate:
-            rate = cache.get(USD_INR_CACHE_KEY + ':stale')
-            if not rate:
-                raise RuntimeError('USD/INR rate is temporarily unavailable. Please try again shortly.')
+            eth_usd = resp.json().get('ethereum', {}).get('usd')
+        except requests.exceptions.RequestException as e:
+            eth_usd = None
+            fetch_error = e
         else:
-            cache.set(USD_INR_CACHE_KEY, rate, USD_INR_CACHE_TTL)
-            cache.set(USD_INR_CACHE_KEY + ':stale', rate, None)
+            fetch_error = None
 
-    return usd_amount * rate
+        if not eth_usd:
+            # Rate limited or network error — fall back to the last
+            # known-good rate if we have one, rather than failing every
+            # mint outright during a transient CoinGecko outage/limit.
+            eth_usd = cache.get(ETH_USD_STALE_KEY)
+            if not eth_usd:
+                if fetch_error:
+                    raise RuntimeError(f'Could not reach the ETH price feed: {fetch_error}')
+                raise RuntimeError('ETH/USD rate unavailable from price feed.')
+        else:
+            cache.set(ETH_USD_CACHE_KEY, eth_usd, ETH_USD_CACHE_TTL)
+            cache.set(ETH_USD_STALE_KEY, eth_usd, None)  # no expiry — last-known-good
 
+    return usd_amount / eth_usd
 
 def _resolve_purchasable(content_type, item_id):
     """Returns (obj_or_None, model_or_None). model is None only for an
