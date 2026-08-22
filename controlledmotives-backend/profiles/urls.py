@@ -4,7 +4,7 @@ from django.contrib import admin
 from django.urls import path, include, re_path
 from rest_framework.routers import DefaultRouter
 from django.contrib.auth import views as auth_views
-from rest_framework_simplejwt.views import TokenRefreshView
+from .views import SafeTokenRefreshView
 from django.views.decorators.csrf import csrf_exempt
 from django.http import HttpResponse, JsonResponse
 import requests as req
@@ -175,8 +175,8 @@ urlpatterns = [
     path('api/auth/google/',        google_auth,                   name='google-auth'),
     path('api/google_auth/',        google_auth,                   name='google_auth'),
     path('api/google-signup/',      views.google_signup,           name='google-signup'),
-    path('api/token/', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),    path('api/token/refresh/',      TokenRefreshView.as_view(),    name='token_refresh'),
-    path('login/',                  LoginView.as_view(),           name='login'),
+    path('api/token/', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/refresh/', SafeTokenRefreshView.as_view(), name='token_refresh'),    path('login/',                  LoginView.as_view(),           name='login'),
     path('api/artist-login/',       ArtistLoginView.as_view(),     name='artist_login'),
     path('api/gallery-artists/<int:gallery_id>/', views.gallery_artists, name='gallery_artists'),
     path('api/gallery-invites/', views.gallery_invite, name='gallery_invite'),
