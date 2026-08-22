@@ -715,6 +715,16 @@ class PostSerializer(serializers.ModelSerializer):
     availability_status  = serializers.SerializerMethodField()
     availability_label   = serializers.SerializerMethodField()
 
+    # ── Artwork link ─────────────────────────
+    # CHANGED — added so the frontend's createPost response (and any
+    # other Post read) carries the id of the Artwork this post was
+    # promoted to. `post.artwork_id` is a plain FK column Django
+    # already maintains, so this reads it with no extra query — it's
+    # None until the post has been promoted (see PostViewSet.create()
+    # / partial_update()). ProcessingStatusBadge in the frontend keys
+    # off this field to know whether/what to poll.
+    artwork_id = serializers.SerializerMethodField()
+
     class Meta:
         model = Post
         fields = [
@@ -727,7 +737,7 @@ class PostSerializer(serializers.ModelSerializer):
             'availability_status', 'availability_label',
             'exhibition_title', 'exhibition_type', 'curator', 'venue', 'city',
             'exhibition_start', 'exhibition_end', 'press_note', 'admission', 'artist_count',
-            'is_listed',
+            'is_listed', 'artwork_id',
         ]
         read_only_fields = [
             'edition_sold', 'remaining_count', 'availability_status', 'availability_label',
@@ -751,6 +761,9 @@ class PostSerializer(serializers.ModelSerializer):
             return obj.likes.count()
         except Exception:
             return 0
+
+    def get_artwork_id(self, obj):
+        return obj.artwork_id
 
     # ── Editions — same logic as ArtworkSerializer ──────────────────────
 

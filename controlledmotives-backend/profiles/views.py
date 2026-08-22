@@ -1037,6 +1037,19 @@ class ArtworkProvenanceMixin:
         )
         return Response(AssetProvenanceSerializer(record, context={'request': request}).data)
 
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='reprocess-quality')
+    def reprocess_quality(self, request, pk=None):
+        artwork = self.get_object()
+        if artwork.artist_id != request.user.id and not request.user.is_staff:
+            return Response({'error': 'Not your artwork.'}, status=status.HTTP_403_FORBIDDEN)
+
+        from .services.pipeline import _run_pipeline_sync
+        _run_pipeline_sync(artwork.id)
+
+        artwork.refresh_from_db()
+        record = artwork.provenance
+        return Response(AssetProvenanceSerializer(record, context={'request': request}).data)
+
     @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='original-asset')
     def original_asset(self, request, pk=None):
         """
@@ -1257,7 +1270,6 @@ def _usd_to_eth_price(usd_amount):
         raise RuntimeError('ETH/USD rate unavailable from price feed.')
     return usd_amount / eth_usd
 
-
 class PostViewSet(viewsets.ModelViewSet):
     serializer_class = PostSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
@@ -1413,8 +1425,46 @@ class PostViewSet(viewsets.ModelViewSet):
             admission=admission or None,
             artist_count=int(artist_count) if artist_count else None,
         )
+
+        post_images = []
         for i, f in enumerate(files):
-            PostImage.objects.create(post=post, image=f, order=i)
+            post_images.append(PostImage.objects.create(post=post, image=f, order=i))
+
+        # ── Promote to Artwork immediately ──────────────────────────────
+        # CHANGED — this used to only happen in partial_update(), gated
+        # behind an explicit is_listed=true toggle sent later (e.g. from
+        # a moderation panel). Now every upload gets an Artwork (and its
+        # AssetProvenance row + pipeline run, via the existing post_save
+        # signal in signals.py) immediately, so the frontend's
+        # ProcessingStatusBadge / reprocess-quality flow can show up
+        # right after upload instead of only after a separate listing
+        # step. Uses the already-saved PostImage's file, not the raw
+        # request.FILES object, since that upload stream may already be
+        # consumed by the PostImage.objects.create() calls above.
+        primary_image = post_images[0]
+        valid_art_type = art_type if art_type in dict(Artwork.ART_TYPE_CHOICES) else 'fine_arts'
+
+        artwork = Artwork.objects.create(
+            title=title,
+            description=description,
+            image=primary_image.image,
+            artist=request.user,
+            price=price_value,
+            art_type=valid_art_type,
+            is_for_sale=is_for_sale,
+            edition_total=edition_total,
+        )
+        post.artwork = artwork
+        post.is_listed = True
+        post.save(update_fields=['artwork', 'is_listed'])
+
+        if creation_method:
+            ProvenanceService(artwork).apply_artist_declaration(
+                creation_method=creation_method,
+                ai_involvement=ai_involvement or '',
+                ai_tools_declared=ai_tools_declared or '',
+                actor=request.user,
+            )
 
         if is_nft and not is_gallery:
             try:
@@ -1473,6 +1523,13 @@ class PostViewSet(viewsets.ModelViewSet):
         response = super().partial_update(request, *args, **kwargs)
         post.refresh_from_db()
 
+        # NOTE — this promotion branch is now mostly a fallback. Since
+        # create() promotes every new post to an Artwork immediately,
+        # post.artwork will already be set by the time is_listed could
+        # be toggled here. This still matters for posts created before
+        # this change, or any edge case where an earlier artwork was
+        # deleted (see the elif branch below) and is_listed is toggled
+        # back on afterward.
         if 'is_listed' in request.data:
             if post.is_listed and not post.artwork:
                 primary_image = post.post_images.order_by('order').first()
@@ -1523,7 +1580,7 @@ class PostViewSet(viewsets.ModelViewSet):
                     artwork.delete()
 
         return response
-    
+
     def destroy(self, request, *args, **kwargs):
         post = self.get_object()
         if post.user != request.user and not request.user.is_staff:
