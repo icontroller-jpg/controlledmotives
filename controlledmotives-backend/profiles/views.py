@@ -86,6 +86,32 @@ from .throttles import (
 
 import json
 
+from rest_framework_simplejwt.views import TokenRefreshView
+from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
+from django.core.exceptions import ObjectDoesNotExist
+
+
+class SafeTokenRefreshView(TokenRefreshView):
+    """
+    Wraps the stock TokenRefreshView. If the refresh token encodes a
+    user id that no longer exists (deleted account, or a stale token
+    from a reset/reseeded DB), SimpleJWT's serializer raises an
+    uncaught CustomUser.DoesNotExist -- a 500, not a 401 -- which the
+    frontend's doRefreshToken() doesn't expect and which can also
+    surface to the browser as a bare CORS failure instead of a real
+    error, depending on middleware ordering. Translate it into the
+    same clean 401 as ordinary invalid/expired tokens.
+    """
+
+    def post(self, request, *args, **kwargs):
+        try:
+            return super().post(request, *args, **kwargs)
+        except (TokenError, InvalidToken, ObjectDoesNotExist):
+            return Response(
+                {'detail': 'Token is invalid or expired.', 'code': 'token_not_valid'},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
 User = get_user_model()
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
