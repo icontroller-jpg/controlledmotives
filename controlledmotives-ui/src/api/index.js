@@ -509,6 +509,7 @@ export const api = {
   // ── Provenance / trust layer ───────────────────────────────────────────
   // reads — public (AllowAny on the backend), so no auth header needed and
   // nothing here should ever bounce a guest to /login
+  getPostProvenanceStatus: (postId) => get(`/api/posts/${postId}/provenance/status/`),
   getArtworkProvenance:        (artworkId) => get(`/api/artworks/${artworkId}/provenance/`),
   getArtworkProvenanceHistory: (artworkId) => get(`/api/artworks/${artworkId}/provenance/history/`),
   getArtworkProvenanceStatus:  (artworkId) => get(`/api/artworks/${artworkId}/provenance/status/`),

@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { api } from '../api';
 import './UploadPage.css';
-import CreationDisclosure from './components/CreationDisclosure';
-import ProcessingStatusBadge from './components/ProcessingStatusBadge';
+import CreationDisclosure from '../components/CreationDisclosure';
+import ProcessingStatusBadge from '../components/ProcessingStatusBadge';
 
 /* ── Icons ────────────────────────────────────────────────────── */
 const IconImage = () => (
