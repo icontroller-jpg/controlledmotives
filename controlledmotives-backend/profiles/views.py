@@ -112,6 +112,7 @@ class SafeTokenRefreshView(TokenRefreshView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+
 User = get_user_model()
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
@@ -122,18 +123,18 @@ stripe.api_key = os.environ.get('STRIPE_SECRET_KEY', '')
 
 STRIPE_PRICES = {
     'starter_monthly': os.environ.get('STRIPE_STARTER_MONTHLY_PRICE_ID'),
-    'starter_annual':  os.environ.get('STRIPE_STARTER_ANNUAL_PRICE_ID'),
-    'pro_monthly':     os.environ.get('STRIPE_PRO_MONTHLY_PRICE_ID'),
-    'pro_annual':      os.environ.get('STRIPE_PRO_ANNUAL_PRICE_ID'),
+    'starter_annual': os.environ.get('STRIPE_STARTER_ANNUAL_PRICE_ID'),
+    'pro_monthly': os.environ.get('STRIPE_PRO_MONTHLY_PRICE_ID'),
+    'pro_annual': os.environ.get('STRIPE_PRO_ANNUAL_PRICE_ID'),
 }
 
 VALID_USER_TYPES = {'collector', 'artist', 'gallery'}
 
 
-
 class ThrottledTokenObtainPairView(TokenObtainPairView):
     serializer_class = EmailOrUsernameTokenObtainPairSerializer
     throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]
+
 
 def _resolve_user_type(raw_user_type):
     """
@@ -170,7 +171,6 @@ def _is_rate_limited(key, limit, period_seconds):
     return current > limit
 
 
-
 # ──────────────────────────────────────────────
 # SIMPLE VIEWS
 # ──────────────────────────────────────────────
@@ -200,22 +200,22 @@ class FrontendAppView(View):
 
 @api_view(['POST'])
 def google_signup(request):
-    email             = request.data.get('email')
-    username          = request.data.get('username')
-    google_id         = request.data.get('google_id')
+    email = request.data.get('email')
+    username = request.data.get('username')
+    google_id = request.data.get('google_id')
     profile_image_url = request.data.get('profile_image_url')
-    raw_user_type     = request.data.get('user_type')  # no default — None if absent
+    raw_user_type = request.data.get('user_type')  # no default — None if absent
 
     resolved_type, was_explicit = _resolve_user_type(raw_user_type)
 
     user, created = CustomUser.objects.get_or_create(email=email, defaults={
-        'username':          username,
-        'google_id':         google_id,
+        'username': username,
+        'google_id': google_id,
         'profile_image_url': profile_image_url,
-        'is_artist':         False,
-        'user_type':         resolved_type,
-        'is_collector':      (resolved_type == 'collector'),
-        'has_chosen_type':   was_explicit,
+        'is_artist': False,
+        'user_type': resolved_type,
+        'is_collector': (resolved_type == 'collector'),
+        'has_chosen_type': was_explicit,
     })
 
     # CHANGED — needs_type_selection is now read from the persistent
@@ -243,12 +243,12 @@ def _sanitize_username(base_username):
 @permission_classes([AllowAny])
 @throttle_classes([GoogleAuthIPThrottle])
 def google_auth(request):
-    token         = request.data.get("token")
-    code          = request.data.get("code")
+    token = request.data.get("token")
+    code = request.data.get("code")
     raw_user_type = request.data.get("user_type")  # no default — None if absent
-    redirect_uri  = "https://api.controlledmotives.com/auth/callback"
+    redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
-    client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
+    client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
 
     if not client_id:
@@ -260,17 +260,17 @@ def google_auth(request):
         elif code:
             if not client_secret:
                 return Response({"error": "GOOGLE_CLIENT_SECRET not set"}, status=500)
-            token_res    = pyrequests.post(
+            token_res = pyrequests.post(
                 "https://oauth2.googleapis.com/token",
                 data={
-                    "code":          code,
-                    "client_id":     client_id,
+                    "code": code,
+                    "client_id": client_id,
                     "client_secret": client_secret,
-                    "redirect_uri":  redirect_uri,
-                    "grant_type":    "authorization_code",
+                    "redirect_uri": redirect_uri,
+                    "grant_type": "authorization_code",
                 },
             )
-            token_json   = token_res.json()
+            token_json = token_res.json()
             id_token_str = token_json.get("id_token")
             if not id_token_str:
                 return Response({"error": token_json}, status=400)
@@ -283,7 +283,7 @@ def google_auth(request):
         return Response({"error": traceback.format_exc()}, status=500)
 
     email = idinfo.get("email")
-    name  = idinfo.get("name", "")
+    name = idinfo.get("name", "")
 
     if not email:
         return Response({"error": "No email in token"}, status=400)
@@ -331,17 +331,17 @@ def google_auth(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access":               str(refresh.access_token),
-        "refresh":              str(refresh),
-        "user_type":            user.user_type,
-        "created":              created,
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+        "user_type": user.user_type,
+        "created": created,
         "needs_type_selection": needs_type_selection,
     })
 
 
 @csrf_exempt
 def google_callback(request):
-    code  = request.GET.get("code")
+    code = request.GET.get("code")
     state = request.GET.get("state", "{}")
 
     if not code:
@@ -354,27 +354,27 @@ def google_callback(request):
         return JsonResponse({"error": "Too many requests. Please try again shortly."}, status=429)
 
     try:
-        state_data    = json.loads(state)
+        state_data = json.loads(state)
         raw_user_type = state_data.get("user_type")  # no default — None if absent
     except (json.JSONDecodeError, TypeError):
         raw_user_type = None
 
-    client_id     = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
+    client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
-    redirect_uri  = "https://api.controlledmotives.com/auth/callback"
+    redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
-    token_res    = pyrequests.post(
+    token_res = pyrequests.post(
         "https://oauth2.googleapis.com/token",
         data={
-            "code":          code,
-            "client_id":     client_id,
+            "code": code,
+            "client_id": client_id,
             "client_secret": client_secret,
-            "redirect_uri":  redirect_uri,
-            "grant_type":    "authorization_code",
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
         },
         timeout=15,
     )
-    token_json   = token_res.json()
+    token_json = token_res.json()
     id_token_str = token_json.get("id_token")
 
     if not id_token_str:
@@ -386,12 +386,12 @@ def google_callback(request):
         return JsonResponse({"error": str(e)}, status=400)
 
     email = idinfo.get("email")
-    name  = idinfo.get("name", "")
+    name = idinfo.get("name", "")
 
     if not email:
         return JsonResponse({"error": "No email in token"}, status=400)
 
-    user    = CustomUser.objects.filter(email__iexact=email).first()
+    user = CustomUser.objects.filter(email__iexact=email).first()
     created = False
 
     if not user:
@@ -463,15 +463,15 @@ class LoginView(APIView):
 
         refresh = RefreshToken.for_user(user)
         return Response({
-            "access":     str(refresh.access_token),
-            "refresh":    str(refresh),
-            "message":    "Login successful",
-            "user_type":  user.user_type,
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "message": "Login successful",
+            "user_type": user.user_type,
             "user": {
-                "id":           user.id,
-                "username":     user.username,
-                "email":        user.email,
-                "user_type":    user.user_type,
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "user_type": user.user_type,
                 "gallery_name": getattr(user, 'gallery_name', None),
             },
         })
@@ -514,6 +514,7 @@ def set_account_type(request):
 
     return Response({"ok": True, "user_type": user.user_type})
 
+
 class ArtistLoginView(APIView):
     # NOTE: same missing-permission_classes issue LoginView had — this
     # one inherits the global IsAuthenticated default too, so it
@@ -547,17 +548,18 @@ def gallery_artists(request, gallery_id):
         if ap and ap.profile_picture:
             pic = request.build_absolute_uri(ap.profile_picture.url)
         data.append({
-            'username':        r.artist.username,
-            'first_name':      r.artist.first_name,
-            'last_name':       r.artist.last_name,
+            'username': r.artist.username,
+            'first_name': r.artist.first_name,
+            'last_name': r.artist.last_name,
             'profile_picture': pic or r.artist.profile_image_url,
-            'bio':             ap.bio if ap else '',
-            'medium':          ap.medium if ap else '',
-            'category':        ap.category if ap else '',
-            'invited_at':      r.invited_at,
+            'bio': ap.bio if ap else '',
+            'medium': ap.medium if ap else '',
+            'category': ap.category if ap else '',
+            'invited_at': r.invited_at,
         })
 
     return Response(data)
+
 
 # ── POST /api/gallery-invites/
 #    Gallery sends an invite to an artist by username.
@@ -619,6 +621,7 @@ def gallery_invite(request):
 
     return Response({'ok': True, 'invite_id': invite.id, 'status': invite.status}, status=201)
 
+
 # ── GET  /api/gallery-invites/pending/
 #    Artist sees their pending invitations.
 
@@ -633,15 +636,16 @@ def gallery_invites_pending(request):
     data = []
     for inv in invites:
         data.append({
-            'id':           inv.id,
+            'id': inv.id,
             'gallery_name': inv.gallery.gallery_name or inv.gallery.username,
-            'username':     inv.gallery.username,
-            'city':         inv.gallery.city or '',
-            'invited_at':   inv.invited_at,
-            'status':       inv.status,
+            'username': inv.gallery.username,
+            'city': inv.gallery.city or '',
+            'invited_at': inv.invited_at,
+            'status': inv.status,
         })
 
     return Response(data)
+
 
 # ── POST /api/gallery-invites/<invite_id>/decline/
 
@@ -659,16 +663,16 @@ def gallery_invite_respond(request, invite_id, action):
     if invite.status != GalleryArtist.STATUS_PENDING:
         return Response({'error': f'Invite already {invite.status}.'}, status=400)
 
-    invite.status       = GalleryArtist.STATUS_ACCEPTED if action == 'accept' else GalleryArtist.STATUS_DECLINED
+    invite.status = GalleryArtist.STATUS_ACCEPTED if action == 'accept' else GalleryArtist.STATUS_DECLINED
     invite.responded_at = timezone.now()
     invite.save()
 
     try:
         Notification.objects.create(
-            user       = invite.gallery,
-            actor      = request.user,
-            notif_type = 'gallery_invite',
-            message    = (
+            user=invite.gallery,
+            actor=request.user,
+            notif_type='gallery_invite',
+            message=(
                 f"{request.user.username} accepted your invitation to join "
                 f"{invite.gallery.gallery_name or invite.gallery.username}."
                 if action == 'accept'
@@ -686,10 +690,12 @@ def gallery_invite_respond(request, invite_id, action):
 def gallery_invite_accept(request, invite_id):
     return gallery_invite_respond(request, invite_id, 'accept')
 
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def gallery_invite_decline(request, invite_id):
     return gallery_invite_respond(request, invite_id, 'decline')
+
 
 # ──────────────────────────────────────────────
 # REGISTER
@@ -700,13 +706,13 @@ def gallery_invite_decline(request, invite_id):
 @permission_classes([AllowAny])
 @throttle_classes([SignupIPThrottle])
 def register(request):
-    email        = request.data.get("email", "").strip().lower()
-    password     = request.data.get("password", "")
-    username     = request.data.get("username", "").strip()
-    user_type    = request.data.get("user_type", "artist")
+    email = request.data.get("email", "").strip().lower()
+    password = request.data.get("password", "")
+    username = request.data.get("username", "").strip()
+    user_type = request.data.get("user_type", "artist")
     gallery_name = request.data.get("gallery_name", "")
-    city         = request.data.get("city", "")
-    website      = request.data.get("website", "")
+    city = request.data.get("city", "")
+    website = request.data.get("website", "")
 
     if not email or not password or not username:
         return Response({"error": "Email, password, and username are required."}, status=400)
@@ -733,8 +739,8 @@ def register(request):
 
     if user_type == 'gallery':
         user.gallery_name = gallery_name or username
-        user.city         = city
-        user.website      = website
+        user.city = city
+        user.website = website
         user.save()
 
     _ensure_wallet(user)
@@ -746,8 +752,8 @@ def register(request):
 
     refresh = RefreshToken.for_user(user)
     return Response({
-        "access":    str(refresh.access_token),
-        "refresh":   str(refresh),
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
         "user_type": user.user_type,
     }, status=201)
 
@@ -758,23 +764,24 @@ def register(request):
 
 @api_view(['POST'])
 def artist_signup(request):
-    username        = request.data.get('username')
-    email           = request.data.get('email')
-    password        = request.data.get('password')
-    bio             = request.data.get('bio', '')
-    category        = request.data.get('category', 'upcoming')
+    username = request.data.get('username')
+    email = request.data.get('email')
+    password = request.data.get('password')
+    bio = request.data.get('bio', '')
+    category = request.data.get('category', 'upcoming')
     profile_picture = request.FILES.get('profile_picture')
     try:
-        user   = User.objects.create_user(
-            username  = username,
-            email     = email,
-            password  = password,
-            is_artist = True,
-            user_type = 'artist',
+        user = User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+            is_artist=True,
+            user_type='artist',
         )
-        artist      = Artist.objects.create(user=user, bio=bio, category=category, profile_picture=profile_picture)
+        artist = Artist.objects.create(user=user, bio=bio, category=category, profile_picture=profile_picture)
         artist_data = ArtistSerializer(artist)
-        return Response({'artist': artist_data.data, 'message': 'Account created successfully!'}, status=status.HTTP_201_CREATED)
+        return Response({'artist': artist_data.data, 'message': 'Account created successfully!'},
+                        status=status.HTTP_201_CREATED)
     except Exception as e:
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -801,7 +808,7 @@ class RegisterArtistView(APIView):
 @permission_classes([IsAuthenticated])
 def my_profile(request):
     try:
-        artist     = Artist.objects.get(user=request.user)
+        artist = Artist.objects.get(user=request.user)
         serializer = ArtistSerializer(artist)
         return Response({"user_id": request.user.id, "artist": serializer.data}, status=status.HTTP_200_OK)
     except Artist.DoesNotExist:
@@ -862,6 +869,7 @@ def me(request):
             "is_first_month": is_first_month(user) if user.is_authenticated else False,
         },
     })
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -957,21 +965,21 @@ def collector_profile(request, username):
     profile_picture = None
     if artist and artist.profile_picture:
         try:
-            url             = artist.profile_picture.url
+            url = artist.profile_picture.url
             profile_picture = request.build_absolute_uri(url) if not url.startswith('http') else url
         except Exception:
             profile_picture = None
 
     return Response({
-        'username':          user.username,
-        'first_name':        user.first_name,
-        'last_name':         user.last_name,
-        'is_collector':      True,
-        'profile_picture':   profile_picture,
-        'collection':        PostSerializer(owned, many=True, context={'request': request}).data,
-        'total_collected':   owned.count(),
-        'following_count':   Follow.objects.filter(follower=user).count(),
-        'followers_count':   Follow.objects.filter(following=user).count(),
+        'username': user.username,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
+        'is_collector': True,
+        'profile_picture': profile_picture,
+        'collection': PostSerializer(owned, many=True, context={'request': request}).data,
+        'total_collected': owned.count(),
+        'following_count': Follow.objects.filter(follower=user).count(),
+        'followers_count': Follow.objects.filter(following=user).count(),
         'following_artists': ArtistSerializer(following_artists, many=True, context={'request': request}).data,
     })
 
@@ -981,16 +989,13 @@ def collector_profile(request, username):
 def artist_dashboard(request):
     try:
         artworks = Artwork.objects.filter(artist=request.user)
-        data     = {
+        data = {
             'total_artworks': artworks.count(),
-            'artworks':       [{'id': a.id, 'title': a.title} for a in artworks],
+            'artworks': [{'id': a.id, 'title': a.title} for a in artworks],
         }
         return Response(data, status=status.HTTP_200_OK)
     except Exception as e:
         return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
-
-
 
 
 from django.http import FileResponse, Http404
@@ -1108,25 +1113,25 @@ class AllArtistsAPIView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request, *args, **kwargs):
-        artists    = Artist.objects.select_related('user').filter(user__is_artist=True)
+        artists = Artist.objects.select_related('user').filter(user__is_artist=True)
         serializer = ArtistSerializer(artists, many=True, context={'request': request})
         return Response(serializer.data)
 
 
 class ArtistViewSet(viewsets.ModelViewSet):
-    queryset           = Artist.objects.filter(user__is_artist=True).select_related('user').order_by('-created_at')
-    serializer_class   = ArtistSerializer
+    queryset = Artist.objects.filter(user__is_artist=True).select_related('user').order_by('-created_at')
+    serializer_class = ArtistSerializer
     permission_classes = [AllowAny]
 
 
 class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
-    queryset           = Artwork.objects.all().order_by('-created_at')
-    serializer_class   = ArtworkSerializer
+    queryset = Artwork.objects.all().order_by('-created_at')
+    serializer_class = ArtworkSerializer
     permission_classes = [AllowAny]
-    filter_backends    = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields   = ['art_type', 'is_for_sale', 'is_featured', 'is_trending', 'blockchain']
-    search_fields      = ['title', 'description', 'artist__username']
-    ordering_fields    = ['created_at', 'price']
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ['art_type', 'is_for_sale', 'is_featured', 'is_trending', 'blockchain']
+    search_fields = ['title', 'description', 'artist__username']
+    ordering_fields = ['created_at', 'price']
 
     def list(self, request, *args, **kwargs):
         # Only cache the plain, filterless GET — filters/search/ordering/
@@ -1173,18 +1178,19 @@ class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
         artwork.delete()
         return Response(status=204)
 
+
 class ArtworkListAPIView(ListAPIView):
-    queryset         = Artwork.objects.all()
+    queryset = Artwork.objects.all()
     serializer_class = ArtworkSerializer
 
 
 class BaseArtTypeViewSet(viewsets.ModelViewSet):
-    serializer_class   = ArtworkSerializer
+    serializer_class = ArtworkSerializer
     permission_classes = [AllowAny]
-    filter_backends    = [DjangoFilterBackend, SearchFilter, OrderingFilter]
-    filterset_fields   = ['is_for_sale', 'is_featured', 'is_trending', 'blockchain']
-    search_fields      = ['title', 'description', 'artist__username']
-    ordering_fields    = ['created_at', 'price']
+    filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
+    filterset_fields = ['is_for_sale', 'is_featured', 'is_trending', 'blockchain']
+    search_fields = ['title', 'description', 'artist__username']
+    ordering_fields = ['created_at', 'price']
 
     def get_queryset(self):
         return Artwork.objects.filter(art_type=self.art_type).order_by('-created_at')
@@ -1193,82 +1199,98 @@ class BaseArtTypeViewSet(viewsets.ModelViewSet):
 class PhotographyCinematicsViewSet(BaseArtTypeViewSet):
     art_type = 'photography_cinematics'
 
+
 class AbstractArtViewSet(BaseArtTypeViewSet):
     art_type = 'abstract_art'
+
 
 class ConceptualMixedMediaViewSet(BaseArtTypeViewSet):
     art_type = 'conceptual_mixed_media'
 
+
 class FashionWearableArtViewSet(BaseArtTypeViewSet):
     art_type = 'fashion_wearable_art'
+
 
 class FineArtsViewSet(BaseArtTypeViewSet):
     art_type = 'fine_arts'
 
 
 class ThriftStoreItemViewSet(viewsets.ModelViewSet):
-    queryset           = ThriftStoreItem.objects.all()
-    serializer_class   = ThriftStoreItemSerializer
+    queryset = ThriftStoreItem.objects.all()
+    serializer_class = ThriftStoreItemSerializer
     permission_classes = [IsAuthenticated]
+
 
 class PaintingViewSet(viewsets.ModelViewSet):
-    queryset           = Painting.objects.all()
-    serializer_class   = PaintingSerializer
+    queryset = Painting.objects.all()
+    serializer_class = PaintingSerializer
     permission_classes = [IsAuthenticated]
+
 
 class DrawingViewSet(viewsets.ModelViewSet):
-    queryset           = DrawingArtwork.objects.all()
-    serializer_class   = DrawingArtworkSerializer
+    queryset = DrawingArtwork.objects.all()
+    serializer_class = DrawingArtworkSerializer
     permission_classes = [IsAuthenticated]
+
 
 class ArtGalleryViewSet(viewsets.ModelViewSet):
-    queryset           = ArtGallery.objects.all()
-    serializer_class   = ArtGallerySerializer
+    queryset = ArtGallery.objects.all()
+    serializer_class = ArtGallerySerializer
     permission_classes = [AllowAny]
 
+
 class ArtCategoryViewSet(viewsets.ModelViewSet):
-    queryset           = ArtCategory.objects.all()
-    serializer_class   = ArtCategorySerializer
+    queryset = ArtCategory.objects.all()
+    serializer_class = ArtCategorySerializer
     permission_classes = [IsAuthenticated]
+
 
 class FashionArtViewSet(viewsets.ModelViewSet):
-    queryset           = FashionArt.objects.all()
-    serializer_class   = FashionArtSerializer
+    queryset = FashionArt.objects.all()
+    serializer_class = FashionArtSerializer
     permission_classes = [IsAuthenticated]
+
 
 class VirtualInteractiveArtViewSet(viewsets.ModelViewSet):
-    queryset           = VirtualInteractiveArt.objects.all()
-    serializer_class   = VirtualInteractiveArtSerializer
+    queryset = VirtualInteractiveArt.objects.all()
+    serializer_class = VirtualInteractiveArtSerializer
     permission_classes = [IsAuthenticated]
+
 
 class CinematographyGalleryViewSet(viewsets.ModelViewSet):
-    queryset           = CinematographyGallery.objects.all()
-    serializer_class   = CinematographyGallerySerializer
+    queryset = CinematographyGallery.objects.all()
+    serializer_class = CinematographyGallerySerializer
     permission_classes = [IsAuthenticated]
+
 
 class FineArtViewSet(viewsets.ModelViewSet):
-    queryset           = FineArt.objects.all()
-    serializer_class   = FineArtSerializer
+    queryset = FineArt.objects.all()
+    serializer_class = FineArtSerializer
     permission_classes = [IsAuthenticated]
+
 
 class EthereumTransactionViewSet(viewsets.ModelViewSet):
-    queryset           = EthereumTransaction.objects.all()
-    serializer_class   = EthereumTransactionSerializer
+    queryset = EthereumTransaction.objects.all()
+    serializer_class = EthereumTransactionSerializer
     permission_classes = [IsAuthenticated]
+
 
 class AestheticMomentViewSet(viewsets.ModelViewSet):
-    queryset           = AestheticMoment.objects.all()
-    serializer_class   = AestheticMomentSerializer
+    queryset = AestheticMoment.objects.all()
+    serializer_class = AestheticMomentSerializer
     permission_classes = [IsAuthenticated]
+
 
 class PhotographyContentViewSet(viewsets.ModelViewSet):
-    queryset           = PhotographyContent.objects.all()
-    serializer_class   = PhotographyContentSerializer
+    queryset = PhotographyContent.objects.all()
+    serializer_class = PhotographyContentSerializer
     permission_classes = [IsAuthenticated]
 
+
 class SubscriptionPlanViewSet(viewsets.ModelViewSet):
-    queryset           = SubscriptionPlan.objects.all()
-    serializer_class   = SubscriptionPlanSerializer
+    queryset = SubscriptionPlan.objects.all()
+    serializer_class = SubscriptionPlanSerializer
     permission_classes = [IsAuthenticated]
 
 
@@ -1295,6 +1317,7 @@ def _usd_to_eth_price(usd_amount):
     if not eth_usd:
         raise RuntimeError('ETH/USD rate unavailable from price feed.')
     return usd_amount / eth_usd
+
 
 class PostViewSet(viewsets.ModelViewSet):
     serializer_class = PostSerializer
@@ -1342,7 +1365,6 @@ class PostViewSet(viewsets.ModelViewSet):
             qs = qs.filter(user__username=username)
         serializer = self.get_serializer(qs, many=True)
         return Response(serializer.data)
-
 
     def create(self, request, *args, **kwargs):
         allowed, reason, limit, current = can_post(request.user)
@@ -1542,7 +1564,7 @@ class PostViewSet(viewsets.ModelViewSet):
             'processing_error': record.processing_error,
             'processing_completed_at': record.processing_completed_at,
         })
-    
+
     def update(self, request, *args, **kwargs):
         post = self.get_object()
         # CHANGED — staff can now edit posts they don't own. This is what
@@ -1625,11 +1647,12 @@ class PostViewSet(viewsets.ModelViewSet):
         post.delete()
         return Response(status=204)
 
+
 @api_view(['POST'])
 def create_post(request):
     if 'title' not in request.data or 'content' not in request.data:
         return Response({"error": "Title and content are required"}, status=status.HTTP_400_BAD_REQUEST)
-    post      = Post.objects.create(title=request.data['title'], content=request.data['content'], user=request.user)
+    post = Post.objects.create(title=request.data['title'], content=request.data['content'], user=request.user)
     post_data = PostSerializer(post)
     return Response({"post": post_data.data}, status=status.HTTP_201_CREATED)
 
@@ -1688,7 +1711,7 @@ def user_posts_by_username(request, username):
 def toggle_flower(request, artwork_id):
     try:
         artwork = Artwork.objects.get(id=artwork_id)
-        user    = request.user
+        user = request.user
         if user in artwork.flowers.all():
             artwork.flowers.remove(user)
             flowered = False
@@ -1723,8 +1746,9 @@ def flower_post(request, post_id):
 @permission_classes([IsAuthenticated])
 def suggested_users(request):
     already_following = Follow.objects.filter(follower=request.user).values_list('following_id', flat=True)
-    suggestions       = User.objects.exclude(id__in=already_following).exclude(id=request.user.id).order_by('?')[:5]
-    data              = [{'id': u.id, 'username': u.username, 'profile_image_url': getattr(u, 'profile_image_url', None)} for u in suggestions]
+    suggestions = User.objects.exclude(id__in=already_following).exclude(id=request.user.id).order_by('?')[:5]
+    data = [{'id': u.id, 'username': u.username, 'profile_image_url': getattr(u, 'profile_image_url', None)} for u in
+            suggestions]
     return Response(data)
 
 
@@ -1750,7 +1774,7 @@ def toggle_follow(request, user_id):
 # ──────────────────────────────────────────────
 
 class NotificationViewSet(viewsets.ModelViewSet):
-    serializer_class   = NotificationSerializer
+    serializer_class = NotificationSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
@@ -1851,15 +1875,15 @@ def update_wallet(request):
 @permission_classes([IsAuthenticated])
 def send_eth_view(request):
     recipient = request.data.get('recipient_address')
-    amount    = request.data.get('amount')
+    amount = request.data.get('amount')
     if not recipient or not amount:
         return Response({'detail': 'Recipient address and amount are required.'}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        value    = w3.toWei(float(amount), 'ether')
-        nonce    = w3.eth.get_transaction_count(SENDER_ADDRESS)
-        tx       = {'nonce': nonce, 'to': recipient, 'value': value, 'gas': 21000, 'gasPrice': w3.toWei('50', 'gwei')}
-        signed   = w3.eth.account.sign_transaction(tx, private_key=SENDER_PRIVATE_KEY)
-        tx_hash  = w3.eth.send_raw_transaction(signed.rawTransaction)
+        value = w3.toWei(float(amount), 'ether')
+        nonce = w3.eth.get_transaction_count(SENDER_ADDRESS)
+        tx = {'nonce': nonce, 'to': recipient, 'value': value, 'gas': 21000, 'gasPrice': w3.toWei('50', 'gwei')}
+        signed = w3.eth.account.sign_transaction(tx, private_key=SENDER_PRIVATE_KEY)
+        tx_hash = w3.eth.send_raw_transaction(signed.rawTransaction)
         return Response({'detail': 'Transaction sent', 'tx_hash': tx_hash.hex()}, status=status.HTTP_200_OK)
     except Exception as e:
         return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -1880,19 +1904,19 @@ def create_subscription(request):
 
     user = request.user
     if not getattr(user, 'stripe_customer_id', None):
-        customer               = stripe.Customer.create(email=user.email, metadata={'user_id': user.id, 'username': user.username})
+        customer = stripe.Customer.create(email=user.email, metadata={'user_id': user.id, 'username': user.username})
         user.stripe_customer_id = customer.id
         user.save()
 
     try:
         session = stripe.checkout.Session.create(
-            customer             = user.stripe_customer_id,
-            payment_method_types = ['card'],
-            line_items           = [{'price': STRIPE_PRICES[plan], 'quantity': 1}],
-            mode                 = 'subscription',
-            success_url          = f"{settings.FRONTEND_URL}/pricing?success=true&plan={plan}",
-            cancel_url           = f"{settings.FRONTEND_URL}/pricing?cancelled=true",
-            metadata             = {'user_id': str(user.id), 'plan': plan},
+            customer=user.stripe_customer_id,
+            payment_method_types=['card'],
+            line_items=[{'price': STRIPE_PRICES[plan], 'quantity': 1}],
+            mode='subscription',
+            success_url=f"{settings.FRONTEND_URL}/pricing?success=true&plan={plan}",
+            cancel_url=f"{settings.FRONTEND_URL}/pricing?cancelled=true",
+            metadata={'user_id': str(user.id), 'plan': plan},
         )
         return Response({'checkout_url': session.url})
     except Exception as e:
@@ -1922,21 +1946,21 @@ def my_plan(request):
     from .limits import can_post, is_first_month
     allowed, reason, limit, current = can_post(request.user)
     return Response({
-        'name':           getattr(request.user, 'plan', 'free'),
-        'posts_used':     current,
-        'posts_limit':    limit,
-        'can_post':       allowed,
-        'reason':         reason,
-        'expires_at':     getattr(request.user, 'plan_expires_at', None),
+        'name': getattr(request.user, 'plan', 'free'),
+        'posts_used': current,
+        'posts_limit': limit,
+        'can_post': allowed,
+        'reason': reason,
+        'expires_at': getattr(request.user, 'plan_expires_at', None),
         'is_first_month': is_first_month(request.user),
     })
 
 
 @csrf_exempt
 def subscription_webhook(request):
-    payload    = request.body
+    payload = request.body
     sig_header = request.META.get('HTTP_STRIPE_SIGNATURE')
-    secret     = os.environ.get('STRIPE_WEBHOOK_SECRET')
+    secret = os.environ.get('STRIPE_WEBHOOK_SECRET')
 
     try:
         event = stripe.Webhook.construct_event(payload, sig_header, secret)
@@ -1948,20 +1972,20 @@ def subscription_webhook(request):
     print("STRIPE EVENT:", event['type'])
 
     if event['type'] == 'checkout.session.completed':
-        session   = event['data']['object']
-        user_id   = session.get('metadata', {}).get('user_id')
+        session = event['data']['object']
+        user_id = session.get('metadata', {}).get('user_id')
         plan_name = session.get('metadata', {}).get('plan')
         if user_id and plan_name:
             try:
-                user         = CustomUser.objects.get(id=user_id)
-                plan_obj     = SubscriptionPlan.objects.get(name=plan_name)
+                user = CustomUser.objects.get(id=user_id)
+                plan_obj = SubscriptionPlan.objects.get(name=plan_name)
                 subscription, _ = UserSubscription.objects.get_or_create(user=user)
-                subscription.plan                        = plan_obj
-                subscription.is_active                   = True
-                subscription.start_date                  = timezone.now()
-                subscription.end_date                    = timezone.now() + timedelta(days=plan_obj.duration_days)
-                subscription.stripe_checkout_session_id  = session.get('id')
-                subscription.stripe_subscription_id      = session.get('subscription')
+                subscription.plan = plan_obj
+                subscription.is_active = True
+                subscription.start_date = timezone.now()
+                subscription.end_date = timezone.now() + timedelta(days=plan_obj.duration_days)
+                subscription.stripe_checkout_session_id = session.get('id')
+                subscription.stripe_subscription_id = session.get('subscription')
                 subscription.save()
                 print(f"SUBSCRIPTION ACTIVATED: {user.username} -> {plan_obj.name}")
             except CustomUser.DoesNotExist:
@@ -1975,7 +1999,7 @@ def subscription_webhook(request):
         customer_id = event['data']['object'].get('customer')
         if customer_id:
             try:
-                user                = CustomUser.objects.get(stripe_customer_id=customer_id)
+                user = CustomUser.objects.get(stripe_customer_id=customer_id)
                 user.plan_expires_at = timezone.now() + timedelta(days=30)
                 user.save()
                 print(f"PLAN RENEWED: {user.username}")
@@ -1986,8 +2010,8 @@ def subscription_webhook(request):
         customer_id = event['data']['object'].get('customer')
         if customer_id:
             try:
-                user                = CustomUser.objects.get(stripe_customer_id=customer_id)
-                user.plan           = 'free'
+                user = CustomUser.objects.get(stripe_customer_id=customer_id)
+                user.plan = 'free'
                 user.plan_expires_at = None
                 user.save()
                 print(f"PLAN CANCELLED: {user.username}")
@@ -2001,8 +2025,8 @@ def subscription_webhook(request):
 # RAZORPAY
 # ──────────────────────────────────────────────
 
-RAZORPAY_KEY_ID         = os.environ.get('RAZORPAY_KEY_ID', '')
-RAZORPAY_KEY_SECRET     = os.environ.get('RAZORPAY_KEY_SECRET', '')
+RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
+RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
 RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
 
 RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 1000000000))  # ₹10,00,00,000 sanity ceiling
@@ -2010,10 +2034,46 @@ RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 100000
 USD_INR_CACHE_KEY = 'fx:usd_inr_rate'
 USD_INR_CACHE_TTL = 6 * 60 * 60
 
+
+def _usd_to_inr(usd_amount):
+    """
+    Converts a USD amount to INR using a live spot rate (frankfurter.dev),
+    cached under USD_INR_CACHE_KEY for USD_INR_CACHE_TTL seconds.
+
+    CHANGED — this function was called from both
+    _create_subscription_razorpay_order() and create_razorpay_order()
+    but was never actually defined anywhere in this file, which meant
+    every Razorpay order (item purchase or subscription) hit a
+    NameError and 500'd before ever reaching Razorpay. USD_INR_CACHE_KEY
+    / USD_INR_CACHE_TTL just above were already sitting there unused —
+    clearly meant for this — so this reuses them rather than adding new
+    constants. Mirrors _usd_to_eth_price()'s error-handling convention:
+    raises RuntimeError instead of silently defaulting to a guessed
+    rate, since callers price real payments off this and a silent
+    fallback would silently mis-price every order.
+    """
+    rate = cache.get(USD_INR_CACHE_KEY)
+    if rate is None:
+        try:
+            resp = requests.get(
+                'https://api.frankfurter.dev/v1/latest',
+                params={'base': 'USD', 'symbols': 'INR'},
+                timeout=8,
+            )
+            resp.raise_for_status()
+            rate = resp.json().get('rates', {}).get('INR')
+        except requests.exceptions.RequestException as e:
+            raise RuntimeError(f'Could not reach the USD/INR price feed: {e}')
+        if not rate:
+            raise RuntimeError('USD/INR rate unavailable from price feed.')
+        cache.set(USD_INR_CACHE_KEY, rate, USD_INR_CACHE_TTL)
+    return usd_amount * rate
+
+
 # Both models this flow can sell. 'post' is the default for backward
 # compatibility with the existing frontend, which sends post_id.
 PURCHASABLE_MODELS = {
-    'post':    Post,
+    'post': Post,
     'artwork': Artwork,
 }
 
@@ -2026,18 +2086,18 @@ PURCHASABLE_MODELS = {
 
 SUBSCRIPTION_PLAN_PRICES_USD = {
     'starter_monthly': 9,
-    'starter_annual':  86,   # matches "$86/yr" on PricingPage, not 7*12
-    'pro_monthly':     24,
-    'pro_annual':      230,  # matches "$230/yr" on PricingPage
+    'starter_annual': 86,  # matches "$86/yr" on PricingPage, not 7*12
+    'pro_monthly': 24,
+    'pro_annual': 230,  # matches "$230/yr" on PricingPage
 }
 
 SUBSCRIPTION_DURATION_DAYS = {
     'monthly': 30,
-    'annual':  365,
+    'annual': 365,
 }
 
 RAZORPAY_PENDING_SUB_PREFIX = 'razorpay:pending_sub:'
-RAZORPAY_PENDING_SUB_TTL    = 24 * 60 * 60  # order should be paid well within a day
+RAZORPAY_PENDING_SUB_TTL = 24 * 60 * 60  # order should be paid well within a day
 
 
 def _parse_plan_key(plan_key):
@@ -2098,14 +2158,14 @@ def _create_subscription_razorpay_order(request, plan_key):
     )
 
     return Response({
-        'order_id':     order['id'],
-        'amount':       order['amount'],
-        'currency':     order['currency'],
-        'key':          RAZORPAY_KEY_ID,
+        'order_id': order['id'],
+        'amount': order['amount'],
+        'currency': order['currency'],
+        'key': RAZORPAY_KEY_ID,
         'content_type': 'subscription',
-        'item_id':      plan_key,
-        'name':         'Controlled Motives',
-        'description':  f'{plan_name.capitalize()} plan — {billing} billing',
+        'item_id': plan_key,
+        'name': 'Controlled Motives',
+        'description': f'{plan_name.capitalize()} plan — {billing} billing',
     })
 
 
@@ -2128,6 +2188,8 @@ def _apply_subscription_plan(user_id, plan_key, payment_id):
 
 def _razorpay_auth():
     return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
+
+
 ETH_USD_CACHE_KEY = 'fx:eth_usd_rate'
 ETH_USD_CACHE_TTL = 5 * 60
 ETH_USD_STALE_KEY = ETH_USD_CACHE_KEY + ':stale'
@@ -2231,7 +2293,6 @@ def _usd_to_eth_price(usd_amount):
     return usd_amount / eth_usd
 
 
-
 def _resolve_purchasable(content_type, item_id):
     """Returns (obj_or_None, model_or_None). model is None only for an
     unrecognized content_type; obj is None when the id doesn't exist."""
@@ -2261,9 +2322,9 @@ def _mark_sold(obj, model, payment_id):
         from .emails import send_purchase_confirmation_email, send_collector_welcome_email
 
         obj.transaction_id = payment_id
-        obj.mint_date       = timezone.now()
-        obj.mint_status     = 'minted'
-        obj.is_for_sale      = False
+        obj.mint_date = timezone.now()
+        obj.mint_status = 'minted'
+        obj.is_for_sale = False
         obj.save(update_fields=['transaction_id', 'mint_date', 'mint_status', 'is_for_sale'])
 
         buyer = obj.buyer
@@ -2280,7 +2341,7 @@ def _mark_sold(obj, model, payment_id):
     else:
         # Artwork — mirrors the Post case without the mint/NFT-specific
         # fields, which don't apply here.
-        obj.is_sold     = True
+        obj.is_sold = True
         obj.is_for_sale = False
         if hasattr(obj, 'razorpay_payment_id'):
             obj.razorpay_payment_id = payment_id
@@ -2303,9 +2364,9 @@ def create_razorpay_order(request):
 
         content_type = request.data.get('content_type', 'post')
         item_id = (
-            request.data.get('item_id')
-            or request.data.get('post_id')
-            or request.data.get('artwork_id')
+                request.data.get('item_id')
+                or request.data.get('post_id')
+                or request.data.get('artwork_id')
         )
 
         if content_type == 'subscription':
@@ -2335,11 +2396,11 @@ def create_razorpay_order(request):
         if amount_paise > RAZORPAY_MAX_ORDER_PAISE:
             print(
                 f"[create_razorpay_order] amount {amount_paise} paise "
-                f"(₹{amount_paise/100:.2f}) exceeds configured cap {RAZORPAY_MAX_ORDER_PAISE}."
+                f"(₹{amount_paise / 100:.2f}) exceeds configured cap {RAZORPAY_MAX_ORDER_PAISE}."
             )
             return Response({
                 'error': (
-                    f'This item (₹{amount_paise/100:,.2f}) exceeds the current maximum order '
+                    f'This item (₹{amount_paise / 100:,.2f}) exceeds the current maximum order '
                     'amount for this Razorpay account.'
                 )
             }, status=400)
@@ -2382,16 +2443,16 @@ def create_razorpay_order(request):
         obj.save()
 
         return Response({
-            'order_id':     order['id'],
-            'amount':       order['amount'],
-            'currency':     order['currency'],
-            'key':          RAZORPAY_KEY_ID,
+            'order_id': order['id'],
+            'amount': order['amount'],
+            'currency': order['currency'],
+            'key': RAZORPAY_KEY_ID,
             'content_type': content_type,
-            'item_id':      obj.id,
-            'post_id':      obj.id if model is Post else None,     # back-compat for old callers
-            'artwork_id':   obj.id if model is Artwork else None,  # back-compat, mirrors post_id
-            'name':         'Controlled Motives',
-            'description':  getattr(obj, 'title', '') or '',
+            'item_id': obj.id,
+            'post_id': obj.id if model is Post else None,  # back-compat for old callers
+            'artwork_id': obj.id if model is Artwork else None,  # back-compat, mirrors post_id
+            'name': 'Controlled Motives',
+            'description': getattr(obj, 'title', '') or '',
         })
 
     except Exception as e:
@@ -2402,9 +2463,9 @@ def create_razorpay_order(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def verify_razorpay_payment(request):
-    order_id   = request.data.get('razorpay_order_id')
+    order_id = request.data.get('razorpay_order_id')
     payment_id = request.data.get('razorpay_payment_id')
-    signature  = request.data.get('razorpay_signature')
+    signature = request.data.get('razorpay_signature')
 
     if not (order_id and payment_id and signature):
         return Response({'error': 'Missing Razorpay verification fields.'}, status=400)
@@ -2470,12 +2531,12 @@ def razorpay_webhook(request):
     if not hmac.compare_digest(expected, signature):
         return Response({'error': 'Invalid webhook signature.'}, status=400)
 
-    event      = request.data
+    event = request.data
     event_type = event.get('event')
-    payload    = event.get('payload', {}).get('payment', {}).get('entity', {})
-    order_id   = payload.get('order_id')
+    payload = event.get('payload', {}).get('payment', {}).get('entity', {})
+    order_id = payload.get('order_id')
     payment_id = payload.get('id')
-    notes      = payload.get('notes', {}) or {}
+    notes = payload.get('notes', {}) or {}
     content_type = notes.get('content_type', 'post')
 
     if not order_id:
@@ -2483,7 +2544,7 @@ def razorpay_webhook(request):
 
     if content_type == 'subscription':
         plan_key = notes.get('plan_key')
-        user_id  = notes.get('user_id')
+        user_id = notes.get('user_id')
         if event_type == 'payment.captured' and plan_key and user_id:
             _apply_subscription_plan(int(user_id), plan_key, payment_id)
             cache.delete(RAZORPAY_PENDING_SUB_PREFIX + order_id)
@@ -2505,14 +2566,15 @@ def razorpay_webhook(request):
 
     return Response({'ok': True})
 
+
 # ──────────────────────────────────────────────
 # SEARCH / MISC
 # ──────────────────────────────────────────────
 
 class CustomPagination(PageNumberPagination):
-    page_size             = 10
+    page_size = 10
     page_size_query_param = 'page_size'
-    max_page_size         = 100
+    max_page_size = 100
 
 
 @api_view(['GET'])
@@ -2528,16 +2590,17 @@ def search(request):
     if cached is not None:
         return Response(cached)
 
-    artworks  = Artwork.objects.filter(Q(title__icontains=query))
-    users     = CustomUser.objects.filter(username__icontains=query)
+    artworks = Artwork.objects.filter(Q(title__icontains=query))
+    users = CustomUser.objects.filter(username__icontains=query)
     paginator = CustomPagination()
-    result    = {
+    result = {
         'artworks': [{'id': a.id, 'title': a.title} for a in paginator.paginate_queryset(artworks, request)],
-        'users':    [{'id': u.id, 'username': u.username} for u in paginator.paginate_queryset(users, request)],
+        'users': [{'id': u.id, 'username': u.username} for u in paginator.paginate_queryset(users, request)],
     }
     response = paginator.get_paginated_response(result)
     cache.set(cache_key, response.data, TTL["search"])
     return response
+
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -2584,11 +2647,12 @@ def buy_artwork(request, artwork_id):
         artwork = Artwork.objects.get(id=artwork_id)
         if artwork.is_sold:
             return Response({'detail': 'Artwork is already sold.'}, status=status.HTTP_400_BAD_REQUEST)
-        metamask_tx      = request.data.get('metamask_tx')
+        metamask_tx = request.data.get('metamask_tx')
         contract_address = request.data.get('contract_address')
         if not metamask_tx or not contract_address:
-            return Response({'detail': 'Metamask transaction or contract address missing.'}, status=status.HTTP_400_BAD_REQUEST)
-        artwork.buyer            = request.user
+            return Response({'detail': 'Metamask transaction or contract address missing.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        artwork.buyer = request.user
         artwork.contract_address = contract_address
         artwork.save()
         return Response({'detail': 'Purchase initiated.'}, status=status.HTTP_200_OK)
@@ -2600,12 +2664,13 @@ def buy_artwork(request, artwork_id):
 @permission_classes([IsAuthenticated])
 def process_payment(request, artwork_id, price):
     try:
-        response  = requests.get('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd')
+        response = requests.get('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd')
         eth_price = response.json().get('ethereum', {}).get('usd')
         if not eth_price:
             return Response({'detail': 'Could not fetch ETH price.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
         eth_amount = price / eth_price
-        return Response({'usd_price': price, 'eth_price': eth_price, 'eth_amount': eth_amount}, status=status.HTTP_200_OK)
+        return Response({'usd_price': price, 'eth_price': eth_price, 'eth_amount': eth_amount},
+                        status=status.HTTP_200_OK)
     except requests.exceptions.RequestException as e:
         return Response({'detail': f'Error: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -2615,7 +2680,7 @@ def process_payment(request, artwork_id, price):
 def submit_feedback(request):
     try:
         content = request.data.get('content')
-        rating  = request.data.get('rating', None)
+        rating = request.data.get('rating', None)
         if not content:
             return Response({'detail': 'Content is required.'}, status=status.HTTP_400_BAD_REQUEST)
         Feedback.objects.create(user=request.user, comment=content, rating=rating or 1)
@@ -2628,7 +2693,7 @@ def submit_feedback(request):
 @permission_classes([IsAuthenticated])
 def subscribe(request, plan_id):
     try:
-        plan     = ExhibitionPlan.objects.get(id=plan_id)
+        plan = ExhibitionPlan.objects.get(id=plan_id)
         end_date = timezone.now() + timedelta(days=plan.duration_days)
         UserSubscription.objects.create(user=request.user, plan=plan, end_date=end_date, is_active=True)
         return Response({'detail': 'Successfully subscribed.'}, status=status.HTTP_201_CREATED)
@@ -2653,14 +2718,15 @@ def pexels_videos(request):
     if not api_key:
         return Response({'error': 'Pexels API key not configured'}, status=500)
 
-    art_variants  = ["digital art", "abstract art", "painting", "aesthetic", "creative visuals", "design", "colorful art"]
+    art_variants = ["digital art", "abstract art", "painting", "aesthetic", "creative visuals", "design",
+                    "colorful art"]
     default_queries = ["nature", "fitness", "food", "travel"]
-    query_pool    = ["art"] + art_variants + default_queries
-    weights       = [5] + [3] * len(art_variants) + [1] * len(default_queries)
-    query         = choices(query_pool, weights=weights, k=1)[0]
+    query_pool = ["art"] + art_variants + default_queries
+    weights = [5] + [3] * len(art_variants) + [1] * len(default_queries)
+    query = choices(query_pool, weights=weights, k=1)[0]
 
     per_page = int(request.GET.get('per_page', 10))
-    page     = int(request.GET.get('page', 1))
+    page = int(request.GET.get('page', 1))
 
     try:
         res = requests.get(
@@ -2698,10 +2764,10 @@ def toggle_save_artwork(request, artwork_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def saved_artworks(request):
-    ids      = SavedArtwork.objects.filter(user=request.user).values_list('artwork_id', flat=True)
+    ids = SavedArtwork.objects.filter(user=request.user).values_list('artwork_id', flat=True)
     all_items = load_catalogue()
-    id_set   = set(ids)
-    items    = [i for i in all_items if str(i.get('id')) in id_set]
+    id_set = set(ids)
+    items = [i for i in all_items if str(i.get('id')) in id_set]
     return Response(items)
 
 
@@ -2731,16 +2797,16 @@ class CatalogueView(APIView):
                 return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
             category = match.get("category")
-            same     = [i for i in items if i.get("id") != artwork_id and i.get("category") == category]
-            other    = [i for i in items if i.get("id") != artwork_id and i.get("category") != category]
-            payload  = {**match, "recommendations": (same + other)[:20]}
+            same = [i for i in items if i.get("id") != artwork_id and i.get("category") == category]
+            other = [i for i in items if i.get("id") != artwork_id and i.get("category") != category]
+            payload = {**match, "recommendations": (same + other)[:20]}
             cache.set(cache_key, payload, TTL["homepage"])
             return Response(payload)
 
-        page     = int(request.GET.get("page", 1))
+        page = int(request.GET.get("page", 1))
         per_page = min(int(request.GET.get("per_page", 24)), 100)
         category = request.GET.get("category", "All")
-        q        = request.GET.get("q", "").strip().lower()
+        q = request.GET.get("q", "").strip().lower()
 
         cache_key = build_key("homepage", page=page, per_page=per_page, category=category, q=q)
         cached = cache.get(cache_key)
@@ -2752,17 +2818,18 @@ class CatalogueView(APIView):
             items = [i for i in items if q in (i.get("title") or "").lower() or q in (i.get("artist") or "").lower()]
         elif category != "All":
             cat_lower = category.lower()
-            items     = [i for i in items if cat_lower in (i.get("category") or "").lower()]
+            items = [i for i in items if cat_lower in (i.get("category") or "").lower()]
 
-        total       = len(items)
+        total = len(items)
         total_pages = max(1, -(-total // per_page))
-        start       = (page - 1) * per_page
+        start = (page - 1) * per_page
         payload = {
             "total": total, "page": page, "per_page": per_page,
             "total_pages": total_pages, "items": items[start: start + per_page],
         }
         cache.set(cache_key, payload, TTL["homepage"])
         return Response(payload)
+
 
 class IngestView(APIView):
     permission_classes = [AllowAny]
@@ -2780,8 +2847,8 @@ class IngestStatusView(APIView):
 
     def get(self, request):
         total = _JOB.get("total") or 700
-        done  = _JOB.get("done") or 0
-        pct   = round(done / total * 100, 1) if total else 0
+        done = _JOB.get("done") or 0
+        pct = round(done / total * 100, 1) if total else 0
         return Response({**_JOB, "pct": pct})
 
 
@@ -3045,7 +3112,6 @@ def forgot_password(request):
     )
 
 
-
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def reset_password(request):
@@ -3090,6 +3156,7 @@ CURRENCY_SYMBOLS = {
     'CAD': 'CA$', 'AUD': 'A$', 'ZAR': 'R', 'NGN': '₦', 'AED': 'د.إ',
 }
 
+
 def _get_client_ip(request):
     # Render/Heroku-style proxies set X-Forwarded-For
     xff = request.META.get('HTTP_X_FORWARDED_FOR')
@@ -3097,8 +3164,10 @@ def _get_client_ip(request):
         return xff.split(',')[0].strip()
     return request.META.get('REMOTE_ADDR')
 
+
 def _rate_cache_key(base, target):
     return f'fx:{base}:{target}'
+
 
 def _get_rate(base, target):
     if base == target:
@@ -3118,6 +3187,7 @@ def _get_rate(base, target):
         cache.set(key, rate, 6 * 60 * 60)  # 6h, same TTL as your INR cache
     return rate
 
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def detect_currency(request):
@@ -3134,10 +3204,10 @@ def detect_currency(request):
     rate = _get_rate('GBP', currency) or 1.0  # your prices are stored in GBP
 
     return Response({
-        'country':  country,
+        'country': country,
         'currency': currency,
-        'symbol':   CURRENCY_SYMBOLS.get(currency, currency),
-        'rate':     rate,  # multiply a GBP price by this to convert
+        'symbol': CURRENCY_SYMBOLS.get(currency, currency),
+        'rate': rate,  # multiply a GBP price by this to convert
     })
 
 
@@ -3146,7 +3216,6 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
-
 
 from .services.provenance_service import ProvenanceService
 
