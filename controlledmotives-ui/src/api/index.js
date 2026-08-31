@@ -348,6 +348,7 @@ export const api = {
 
   // ── Artworks ───────────────────────────────────────────────────────────
   // reads
+
   getArtworks:   (params = '') => get(`/api/artworks/${params}`),
   getArtwork:     (id)          => get(`/api/artworks/${id}/`, true, true, false),   // ← added auth:true so notAuthorized logic in EditPost can resolve `artist`
   // actions
@@ -505,6 +506,9 @@ export const api = {
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
     return get(path, true, true, false); // generic passthrough — treat as read
   },
+
+  getCurrencyDetect: () => get('/api/currency/detect/', false, true, false),
+
 
   // ── Provenance / trust layer ───────────────────────────────────────────
   // reads — public (AllowAny on the backend), so no auth header needed and
