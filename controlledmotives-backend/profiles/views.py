@@ -3192,24 +3192,28 @@ def _get_rate(base, target):
 @permission_classes([AllowAny])
 def detect_currency(request):
     ip = _get_client_ip(request)
-    country = 'GB'  # sensible default if lookup fails
+    country = 'GB'
 
     try:
-        geo = requests.get(f'https://ipapi.co/{ip}/json/', timeout=4).json()
-        country = geo.get('country_code') or country
-    except Exception:
-        pass  # keep default on any failure — never block the page on this
+        resp = requests.get(f'https://ipapi.co/{ip}/json/', timeout=4)
+        geo = resp.json()
+        detected = geo.get('country_code')
+        if not detected:
+            print(f"[detect_currency] no country_code for ip={ip}, response={geo}")
+        country = detected or country
+    except Exception as e:
+        print(f"[detect_currency] geolocation failed for ip={ip}: {e}")
 
     currency = COUNTRY_CURRENCY_MAP.get(country, 'USD')
-    rate = _get_rate('GBP', currency) or 1.0  # your prices are stored in GBP
+    rate = _get_rate('GBP', currency) or 1.0
 
     return Response({
         'country': country,
         'currency': currency,
         'symbol': CURRENCY_SYMBOLS.get(currency, currency),
-        'rate': rate,  # multiply a GBP price by this to convert
+        'rate': rate,
+        'debug_ip': ip,  # remove once confirmed
     })
-
 
 from django.http import FileResponse, Http404
 from rest_framework import status
