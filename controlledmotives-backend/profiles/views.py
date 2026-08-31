@@ -1532,6 +1532,17 @@ class PostViewSet(viewsets.ModelViewSet):
         serializer = PostSerializer(post, context={'request': request})
         return Response(serializer.data, status=201)
 
+    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/status')
+    def provenance_status(self, request, pk=None):
+        post = self.get_object()
+        service = ProvenanceService(post)
+        record = service.get_or_create_record()
+        return Response({
+            'processing_status': record.processing_status,
+            'processing_error': record.processing_error,
+            'processing_completed_at': record.processing_completed_at,
+        })
+    
     def update(self, request, *args, **kwargs):
         post = self.get_object()
         # CHANGED — staff can now edit posts they don't own. This is what
@@ -2117,57 +2128,109 @@ def _apply_subscription_plan(user_id, plan_key, payment_id):
 
 def _razorpay_auth():
     return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
-
 ETH_USD_CACHE_KEY = 'fx:eth_usd_rate'
-ETH_USD_CACHE_TTL = 5 * 60          # 5 min — crypto moves faster than fiat, so a much
-                                     # shorter TTL than the 6h used for _usd_to_inr's rate
+ETH_USD_CACHE_TTL = 5 * 60
 ETH_USD_STALE_KEY = ETH_USD_CACHE_KEY + ':stale'
+
+
+def _fetch_eth_usd_coingecko():
+    resp = requests.get(
+        'https://api.coingecko.com/api/v3/simple/price',
+        params={'ids': 'ethereum', 'vs_currencies': 'usd'},
+        timeout=8,
+    )
+    resp.raise_for_status()
+    return resp.json().get('ethereum', {}).get('usd')
+
+
+def _fetch_eth_usd_binance():
+    resp = requests.get(
+        'https://api.binance.com/api/v3/ticker/price',
+        params={'symbol': 'ETHUSDT'},
+        timeout=8,
+    )
+    resp.raise_for_status()
+    price = resp.json().get('price')
+    return float(price) if price else None
+
+
+def _fetch_eth_usd_coinbase():
+    resp = requests.get(
+        'https://api.coinbase.com/v2/prices/ETH-USD/spot',
+        timeout=8,
+    )
+    resp.raise_for_status()
+    amount = resp.json().get('data', {}).get('amount')
+    return float(amount) if amount else None
+
+
+def _fetch_eth_usd_kraken():
+    resp = requests.get(
+        'https://api.kraken.com/0/public/Ticker',
+        params={'pair': 'ETHUSD'},
+        timeout=8,
+    )
+    resp.raise_for_status()
+    result = resp.json().get('result', {})
+    pair_data = next(iter(result.values()), None)  # Kraken keys the pair name oddly (XETHZUSD) — take whatever's there
+    price = pair_data.get('c', [None])[0] if pair_data else None  # 'c' = last trade closed [price, lot volume]
+    return float(price) if price else None
+
+
+# Tried in order — first successful (non-None, no exception) result wins.
+# All four are public/keyless with much higher practical rate limits than
+# CoinGecko's anonymous tier, so a single provider having a bad moment
+# (rate limit, outage) no longer fails every mint.
+_ETH_USD_PROVIDERS = [
+    ('coingecko', _fetch_eth_usd_coingecko),
+    ('binance', _fetch_eth_usd_binance),
+    ('coinbase', _fetch_eth_usd_coinbase),
+    ('kraken', _fetch_eth_usd_kraken),
+]
 
 
 def _usd_to_eth_price(usd_amount):
     """
-    Converts a USD amount to ETH using CoinGecko's spot price.
-    Raises rather than silently falling back — minting a voucher with the
-    wrong unit (USD treated as ETH) is worse than failing the mint outright.
+    Converts a USD amount to ETH using a live spot price. Raises rather
+    than silently falling back to a guessed number — minting a voucher
+    with the wrong unit (USD treated as ETH) is worse than failing the
+    mint outright.
 
-    CHANGED — now caches the ETH/USD rate (same pattern as _usd_to_inr /
-    _get_rate elsewhere in this file). Previously every single mint call
-    hit CoinGecko's public API directly with no caching, so a handful of
-    uploads in quick succession (or repeated testing) reliably tripped
-    CoinGecko's rate limit (429), which surfaced to the artist as a
-    failed mint even though nothing was actually wrong with their price.
+    CHANGED — walks a chain of independent providers (CoinGecko, Binance,
+    Coinbase, Kraken) instead of only CoinGecko, and caches whichever
+    rate succeeds. CoinGecko's anonymous tier rate-limits aggressively
+    (sometimes shared across all of Render's egress IPs on non-dedicated
+    plans, independent of this app's own call volume), so relying on it
+    alone meant a sustained CoinGecko outage/block failed every mint with
+    no recourse. The other three are keyless with much higher practical
+    limits and serve as real fallbacks, not just retries of the same
+    provider.
     """
     eth_usd = cache.get(ETH_USD_CACHE_KEY)
 
     if eth_usd is None:
-        try:
-            resp = requests.get(
-                'https://api.coingecko.com/api/v3/simple/price',
-                params={'ids': 'ethereum', 'vs_currencies': 'usd'},
-                timeout=8,
-            )
-            resp.raise_for_status()
-            eth_usd = resp.json().get('ethereum', {}).get('usd')
-        except requests.exceptions.RequestException as e:
-            eth_usd = None
-            fetch_error = e
-        else:
-            fetch_error = None
+        errors = []
+        for name, fetch in _ETH_USD_PROVIDERS:
+            try:
+                eth_usd = fetch()
+                if eth_usd:
+                    break
+            except requests.exceptions.RequestException as e:
+                errors.append(f'{name}: {e}')
+                eth_usd = None
 
         if not eth_usd:
-            # Rate limited or network error — fall back to the last
-            # known-good rate if we have one, rather than failing every
-            # mint outright during a transient CoinGecko outage/limit.
             eth_usd = cache.get(ETH_USD_STALE_KEY)
             if not eth_usd:
-                if fetch_error:
-                    raise RuntimeError(f'Could not reach the ETH price feed: {fetch_error}')
-                raise RuntimeError('ETH/USD rate unavailable from price feed.')
+                detail = '; '.join(errors) if errors else 'no provider returned a price'
+                raise RuntimeError(f'Could not reach any ETH price feed: {detail}')
         else:
             cache.set(ETH_USD_CACHE_KEY, eth_usd, ETH_USD_CACHE_TTL)
             cache.set(ETH_USD_STALE_KEY, eth_usd, None)  # no expiry — last-known-good
 
     return usd_amount / eth_usd
+
+
 
 def _resolve_purchasable(content_type, item_id):
     """Returns (obj_or_None, model_or_None). model is None only for an
