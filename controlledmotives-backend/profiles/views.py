@@ -3188,32 +3188,143 @@ def _get_rate(base, target):
     return rate
 
 
+COUNTRY_CURRENCY_MAP = {
+    'GB': 'GBP', 'US': 'USD', 'IN': 'INR', 'EU': 'EUR',
+    'DE': 'EUR', 'FR': 'EUR', 'CA': 'CAD', 'AU': 'AUD',
+    'ZW': 'USD', 'ZA': 'ZAR', 'NG': 'NGN', 'AE': 'AED',
+    # extend as needed — fall back to USD for anything unmapped
+}
+
+CURRENCY_SYMBOLS = {
+    'GBP': '£', 'USD': '$', 'EUR': '€', 'INR': '₹',
+    'CAD': 'CA$', 'AUD': 'A$', 'ZAR': 'R', 'NGN': '₦', 'AED': 'د.إ',
+}
+
+
+def _get_client_ip(request):
+    # Render/Heroku-style proxies set X-Forwarded-For
+    xff = request.META.get('HTTP_X_FORWARDED_FOR')
+    if xff:
+        return xff.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR')
+
+
+def _rate_cache_key(base, target):
+    return f'fx:{base}:{target}'
+
+
+def _get_rate(base, target):
+    if base == target:
+        return 1.0
+    key = _rate_cache_key(base, target)
+    rate = cache.get(key)
+    if rate is not None:
+        return rate
+    resp = requests.get(
+        'https://api.frankfurter.dev/v1/latest',
+        params={'base': base, 'symbols': target},
+        timeout=5,
+    )
+    resp.raise_for_status()
+    rate = resp.json().get('rates', {}).get(target)
+    if rate:
+        cache.set(key, rate, 6 * 60 * 60)  # 6h, same TTL as your INR cache
+    return rate
+
+
+# ── Geolocation providers ────────────────────────────────────────────────
+# CHANGED — was a single call to ipapi.co, whose free tier (1,000/day)
+# was fully exhausted (confirmed via logging: every request returned
+# {'error': True, 'reason': 'RateLimited'}). Since the exception handler
+# swallowed that and always fell back to country='GB', every visitor —
+# regardless of actual location — saw GBP. Mirrors the _usd_to_eth_price
+# fallback-chain pattern already used elsewhere in this file: try each
+# provider in turn, first one to return a usable country code wins.
+# All four below are free/keyless.
+
+def _fetch_country_ipapi(ip):
+    resp = requests.get(f'https://ipapi.co/{ip}/json/', timeout=4)
+    data = resp.json()
+    if data.get('error'):
+        raise RuntimeError(data.get('reason', 'ipapi.co error'))
+    return data.get('country_code')
+
+
+def _fetch_country_ipwhois(ip):
+    resp = requests.get(f'https://ipwho.is/{ip}', timeout=4)
+    data = resp.json()
+    if not data.get('success', True):
+        raise RuntimeError(data.get('message', 'ipwho.is error'))
+    return data.get('country_code')
+
+
+def _fetch_country_freeipapi(ip):
+    resp = requests.get(f'https://freeipapi.com/api/json/{ip}', timeout=4)
+    resp.raise_for_status()
+    return resp.json().get('countryCode')
+
+
+def _fetch_country_ipapi_co_backup(ip):
+    # ip-api.com — different service from ipapi.co despite the similar
+    # name. Free tier is HTTP-only (no HTTPS without a paid key), 45
+    # req/min. Kept last since plaintext HTTP is the least preferred hop,
+    # but still a real, independent fallback.
+    resp = requests.get(f'http://ip-api.com/json/{ip}', timeout=4)
+    data = resp.json()
+    if data.get('status') != 'success':
+        raise RuntimeError(data.get('message', 'ip-api.com error'))
+    return data.get('countryCode')
+
+
+_COUNTRY_PROVIDERS = [
+    ('ipapi.co', _fetch_country_ipapi),
+    ('ipwho.is', _fetch_country_ipwhois),
+    ('freeipapi.com', _fetch_country_freeipapi),
+    ('ip-api.com', _fetch_country_ipapi_co_backup),
+]
+
+GEO_CACHE_TTL = 6 * 60 * 60  # 6h — same window the frontend already caches for
+
+
+def _detect_country(ip):
+    """Returns a 2-letter country code, or 'US' if every provider fails
+    or the IP can't be resolved (e.g. localhost/private IP)."""
+    cache_key = f'geo:country:{ip}'
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    errors = []
+    for name, fetch in _COUNTRY_PROVIDERS:
+        try:
+            country = fetch(ip)
+            if country:
+                cache.set(cache_key, country, GEO_CACHE_TTL)
+                return country
+            errors.append(f'{name}: empty country code')
+        except Exception as e:
+            errors.append(f'{name}: {e}')
+
+    print(f"[detect_currency] all geolocation providers failed for ip={ip}: {'; '.join(errors)}")
+    return 'US'
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def detect_currency(request):
     ip = _get_client_ip(request)
-    country = 'GB'
-
-    try:
-        resp = requests.get(f'https://ipapi.co/{ip}/json/', timeout=4)
-        geo = resp.json()
-        detected = geo.get('country_code')
-        if not detected:
-            print(f"[detect_currency] no country_code for ip={ip}, response={geo}")
-        country = detected or country
-    except Exception as e:
-        print(f"[detect_currency] geolocation failed for ip={ip}: {e}")
+    country = _detect_country(ip)  # falls back to 'US' if all providers fail
 
     currency = COUNTRY_CURRENCY_MAP.get(country, 'USD')
-    rate = _get_rate('GBP', currency) or 1.0
+    rate = _get_rate('GBP', currency) or 1.0  # your prices are stored in GBP
 
     return Response({
         'country': country,
         'currency': currency,
         'symbol': CURRENCY_SYMBOLS.get(currency, currency),
         'rate': rate,
-        'debug_ip': ip,  # remove once confirmed
     })
+
 
 from django.http import FileResponse, Http404
 from rest_framework import status
