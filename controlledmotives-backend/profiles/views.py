@@ -1478,41 +1478,18 @@ class PostViewSet(viewsets.ModelViewSet):
         for i, f in enumerate(files):
             post_images.append(PostImage.objects.create(post=post, image=f, order=i))
 
-        # ── Promote to Artwork immediately ──────────────────────────────
-        # CHANGED — this used to only happen in partial_update(), gated
-        # behind an explicit is_listed=true toggle sent later (e.g. from
-        # a moderation panel). Now every upload gets an Artwork (and its
-        # AssetProvenance row + pipeline run, via the existing post_save
-        # signal in signals.py) immediately, so the frontend's
-        # ProcessingStatusBadge / reprocess-quality flow can show up
-        # right after upload instead of only after a separate listing
-        # step. Uses the already-saved PostImage's file, not the raw
-        # request.FILES object, since that upload stream may already be
-        # consumed by the PostImage.objects.create() calls above.
-        primary_image = post_images[0]
-        valid_art_type = art_type if art_type in dict(Artwork.ART_TYPE_CHOICES) else 'fine_arts'
-
-        artwork = Artwork.objects.create(
-            title=title,
-            description=description,
-            image=primary_image.image,
-            artist=request.user,
-            price=price_value,
-            art_type=valid_art_type,
-            is_for_sale=is_for_sale,
-            edition_total=edition_total,
-        )
-        post.artwork = artwork
-        post.is_listed = True
-        post.save(update_fields=['artwork', 'is_listed'])
-
-        if creation_method:
-            ProvenanceService(artwork).apply_artist_declaration(
-                creation_method=creation_method,
-                ai_involvement=ai_involvement or '',
-                ai_tools_declared=ai_tools_declared or '',
-                actor=request.user,
-            )
+        # CHANGED — removed the auto-promote-to-Artwork block that used to
+        # sit here (Artwork.objects.create(...) + post.artwork = artwork +
+        # post.is_listed = True, right after image save). Every new post
+        # was being immediately turned into a listed Artwork regardless of
+        # whether the uploader wanted that. partial_update() already
+        # contains the identical promotion logic as its fallback path
+        # (search "NOTE — this promotion branch is now mostly a fallback"
+        # in that method) — it now becomes the ONLY path to promotion,
+        # triggered by an explicit PATCH with is_listed=true, exactly like
+        # the original pre-CHANGED behavior this file's comment describes.
+        # post.artwork stays None and post.is_listed stays at its model
+        # default until something explicitly lists it.
 
         if is_nft and not is_gallery:
             try:
