@@ -1621,6 +1621,20 @@ class PostViewSet(viewsets.ModelViewSet):
         post = self.get_object()
         if post.user != request.user and not request.user.is_staff:
             return Response({'error': 'Not your post.'}, status=403)
+
+        # CHANGED — Post.artwork is on_delete=SET_NULL, which only defines
+        # what happens to Post.artwork if the Artwork is deleted — it says
+        # nothing about the reverse. Deleting a Post here previously left
+        # its linked Artwork row completely untouched: no longer attached
+        # to any Post, but still sitting in the Artwork table and still
+        # showing up in GET /api/artworks/. Mirrors the exact same guard
+        # already used in partial_update()'s unlist branch: only delete
+        # the Artwork if it hasn't been sold (a sold Artwork is a real
+        # transaction record and shouldn't disappear just because the
+        # originating Post did).
+        if post.artwork and not post.artwork.is_sold:
+            post.artwork.delete()
+
         post.delete()
         return Response(status=204)
 
