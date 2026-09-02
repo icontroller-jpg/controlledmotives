@@ -78,7 +78,14 @@ class StoryViewTrackView(APIView):
         try:
             story = Story.objects.get(pk=pk, is_active=True)
             StoryView.objects.get_or_create(story=story, viewer=request.user)
-            return Response({'status': 'viewed'})
+            # CHANGED — return the live view count alongside the status.
+            # StoriesViewer.jsx's ViewsPill previously had no way to
+            # reflect a fresh view without waiting on the parent to
+            # re-fetch and re-pass the whole `stories` array; it now
+            # reads this field directly off the response and updates
+            # instantly. StoryView.story has related_name='views', so
+            # this is a straight reverse-relation count.
+            return Response({'status': 'viewed', 'views_count': story.views.count()})
         except Story.DoesNotExist:
             return Response({'error': 'Story not found'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -217,7 +224,12 @@ def mark_viewed(request, story_id):
         return Response({'error': 'Story not found'}, status=404)
 
     StoryView.objects.get_or_create(story=story, viewer=request.user)
-    return Response({'status': 'viewed'})
+    # CHANGED — same views_count addition as StoryViewTrackView.post()
+    # above. api.js's markStoryViewed hits whichever of these two view
+    # functions is actually wired up in urls.py, so both need to return
+    # the same shape for StoriesViewer.jsx's optimistic-update code to
+    # get real data instead of falling back to a +1 guess.
+    return Response({'status': 'viewed', 'views_count': story.views.count()})
 
 
 @api_view(['DELETE'])
