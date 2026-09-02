@@ -402,11 +402,25 @@ function Modal({
 
   const isOwner = artistUsername && artistUsername === getCurrentUsername();
 
+  // CHANGED — was unconditionally api.deletePost(artwork.id), which hits
+  // the legacy /api/delete-post/<id>/ view and does Post.objects.get(id=
+  // post_id). When contentType==='artwork' (catalogue context — Home,
+  // Gallery), artwork.id is an Artwork's id, not a Post's id, so this
+  // was looking up an unrelated (or nonexistent) row in the wrong table:
+  // 404 "Post not found" if no Post happens to share that id, or
+  // silently deleting an unrelated Post if one did. Either way the
+  // Artwork actually being viewed was never touched, which is why it
+  // kept reappearing after "successful" deletes. Branch on contentType
+  // and use api.deleteArtwork for the artwork-id case instead.
   const handleDelete = async () => {
     if (!window.confirm('Delete this post? This cannot be undone.')) return;
     setDeleting(true);
     try {
-      await api.deletePost(artwork.id);
+      if (contentType === 'artwork') {
+        await api.deleteArtwork(artwork.id);
+      } else {
+        await api.deletePost(artwork.id);
+      }
       onDeleted?.(artwork.id);
       onClose();
     } catch (err) {
@@ -1483,11 +1497,23 @@ export default function CollectorCard({
 
   const isOwner = artistUsername && artistUsername === getCurrentUsername();
 
+  // CHANGED — same fix as Modal's handleDelete above: branch on
+  // contentType instead of always calling api.deletePost. When this card
+  // is rendered from the Artwork catalogue (contentType==='artwork'),
+  // artwork.id is an Artwork id, not a Post id — sending it to
+  // /api/delete-post/<id>/ (Post.objects.get(id=post_id)) either 404s
+  // ("Post not found") or deletes an unrelated Post, and never touches
+  // the Artwork actually being shown, which is why deletes here weren't
+  // sticking.
   const handleDelete = async () => {
     if (!window.confirm('Delete this post? This cannot be undone.')) return;
     setDeletingCard(true);
     try {
-      await api.deletePost(artwork.id);
+      if (contentType === 'artwork') {
+        await api.deleteArtwork(artwork.id);
+      } else {
+        await api.deletePost(artwork.id);
+      }
       setDeleted(true);
       onDeleted?.(artwork.id);
     } catch (err) {
