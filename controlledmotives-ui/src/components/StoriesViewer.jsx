@@ -151,6 +151,17 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
   const videoRef      = useRef(null);
   const viewedIdsRef  = useRef(new Set());
 
+  // Local, per-story view counts so the pill updates instantly for the
+  // owner without waiting on the parent to re-pass a fresh `stories`
+  // array. Seeded from each story's server-provided count and only
+  // ever adjusted by what markStoryViewed tells us (or a +1 optimistic
+  // bump if the endpoint doesn't return a count).
+  const [viewCounts, setViewCounts] = useState(() => {
+    const init = {};
+    stories.forEach(s => { init[s.id] = s.views_count ?? 0; });
+    return init;
+  });
+
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
@@ -258,15 +269,34 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
           .catch(() => setMusicPlaying(false));
       }
 
-      // Mark story as viewed + notify parent
-      const storyId = stories[index]?.id;
-      if (storyId && !viewedIdsRef.current.has(storyId)) {
-        viewedIdsRef.current.add(storyId);
-        api.markStoryViewed(storyId).catch(() => {});
-        onViewed?.(storyId); // ← notify StoriesBar to update views_count & viewed_by_me
+      // Mark story as viewed + notify parent — but never for the owner's
+      // own story. Opening your own story to check on it shouldn't count
+      // as a "view" of it, the same way it doesn't on Instagram/etc.
+      if (!isOwn) {
+        const storyId = stories[index]?.id;
+        if (storyId && !viewedIdsRef.current.has(storyId)) {
+          viewedIdsRef.current.add(storyId);
+          api.markStoryViewed(storyId)
+            .then((res) => {
+              // Use the server's count if it sent one back; otherwise
+              // optimistically bump by 1 so the pill still moves.
+              const serverCount = res?.views_count ?? res?.view_count;
+              setViewCounts(prev => ({
+                ...prev,
+                [storyId]: serverCount ?? (prev[storyId] ?? 0) + 1,
+              }));
+              onViewed?.(storyId, serverCount); // ← notify StoriesBar to update views_count & viewed_by_me
+            })
+            .catch(() => {
+              // Request failed — don't touch the local count, and don't
+              // tell the parent a view happened that the server doesn't
+              // know about.
+              viewedIdsRef.current.delete(storyId);
+            });
+        }
       }
     }, INTRO_HOLD_MS);
-  }, [ready, isVideo, music, storyDurationMs, startTimer, stories, index, onViewed]);
+  }, [ready, isVideo, music, storyDurationMs, startTimer, stories, index, onViewed, isOwn]);
 
   // ─── reset on story index change ─────────────────────────────────────────
   useEffect(() => {
@@ -441,7 +471,7 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
               <div className="sv-caption">{current.caption}</div>
             )}
             {/* Views pill only shown for your own stories */}
-            {isOwn && <ViewsPill count={current?.views_count} />}
+            {isOwn && <ViewsPill count={viewCounts[current?.id] ?? current?.views_count} />}
             {/* Music tag only shown for non-video stories */}
             <MusicTag music={music} playing={musicPlaying} />
           </div>
