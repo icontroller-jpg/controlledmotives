@@ -151,16 +151,40 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
   const videoRef      = useRef(null);
   const viewedIdsRef  = useRef(new Set());
 
-  // Local, per-story view counts so the pill updates instantly for the
-  // owner without waiting on the parent to re-pass a fresh `stories`
-  // array. Seeded from each story's server-provided count and only
-  // ever adjusted by what markStoryViewed tells us (or a +1 optimistic
-  // bump if the endpoint doesn't return a count).
-  const [viewCounts, setViewCounts] = useState(() => {
-    const init = {};
-    stories.forEach(s => { init[s.id] = s.views_count ?? 0; });
-    return init;
-  });
+  // Local, per-story view counts so the pill updates instantly for a
+  // non-owner's own optimistic bump without waiting on a round trip.
+  //
+  // CHANGED — this used to be a useState(() => {...}) lazy initializer,
+  // which only runs once on mount. As the *owner*, nothing in this
+  // component ever bumps your own view count (correctly — your own
+  // views shouldn't count), so the only way your displayed count could
+  // ever change is if a fresher `stories` prop comes in later (e.g.
+  // StoriesBar refetches after someone else views your story) — and the
+  // lazy initializer straight up ignores prop changes. On top of that,
+  // every entry was seeded to `?? 0`, a real number, so the JSX fallback
+  // `viewCounts[id] ?? current.views_count` could never fall through to
+  // a fresh prop value either: 0 is not nullish. Net effect: the owner's
+  // count was frozen at whatever it was the instant this mounted — i.e.
+  // permanently 0 if you opened your own story before anyone had seen it.
+  //
+  // Fixed by starting empty and re-syncing from `stories` whenever it
+  // changes, merging rather than overwriting so a just-recorded local
+  // optimistic bump (from the non-owner path below) doesn't get
+  // stomped back down by a slower-to-arrive prop update.
+  const [viewCounts, setViewCounts] = useState({});
+
+  useEffect(() => {
+    setViewCounts(prev => {
+      const next = { ...prev };
+      stories.forEach(s => {
+        const serverCount = s.views_count ?? 0;
+        if (next[s.id] === undefined || serverCount > next[s.id]) {
+          next[s.id] = serverCount;
+        }
+      });
+      return next;
+    });
+  }, [stories]);
 
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
@@ -287,7 +311,13 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
               }));
               onViewed?.(storyId, serverCount); // ← notify StoriesBar to update views_count & viewed_by_me
             })
-            .catch(() => {
+            .catch((err) => {
+              // CHANGED — this used to swallow the error completely, so
+              // an auth/404/network failure here looked identical to a
+              // legitimate "no one has viewed this yet" from the outside.
+              // Logging it doesn't fix a broken endpoint, but it turns an
+              // invisible failure into a visible one.
+              console.error('markStoryViewed failed:', err);
               // Request failed — don't touch the local count, and don't
               // tell the parent a view happened that the server doesn't
               // know about.
