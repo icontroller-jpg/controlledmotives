@@ -55,28 +55,17 @@ class StoryListCreateView(generics.ListCreateAPIView):
 
 
 class StoryViewersView(generics.ListAPIView):
-    """
-    Who has viewed a given story — owner-only.
-
-    Not cached, unlike StoryFeedView's shared portion: this is a
-    low-traffic, owner-only read where the whole point is that it needs
-    to be current, not stale for up to STORY_FEED_TTL seconds.
-    """
     serializer_class = StoryViewerSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         story = get_object_or_404(Story, pk=self.kwargs['pk'], is_active=True)
         if story.user_id != self.request.user.id:
-            # Raising PermissionDenied (→ 403) rather than returning an
-            # empty queryset (→ 200 with []) is what lets the frontend
-            # tell "you're not allowed to see this" apart from
-            # "nobody's viewed this yet" — those are different states.
             raise PermissionDenied("Not your story.")
         return StoryView.objects.filter(story=story).select_related(
             'viewer', 'viewer__artist'
         ).order_by('-created_at')
-    
+
 
 
 class StoryDetailView(generics.RetrieveDestroyAPIView):
