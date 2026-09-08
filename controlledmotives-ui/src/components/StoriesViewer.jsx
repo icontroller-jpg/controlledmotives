@@ -113,9 +113,22 @@ function StoryMenu({ onDelete, onClose: pauseTimer, onOpen: resumeTimer }) {
   );
 }
 
-function ViewsPill({ count }) {
+// ─── Views pill is now a button — clicking it opens the ViewersModal via
+// the `onClick` handler passed down from StoryViewer. Event propagation
+// is stopped on mousedown/touchstart/mouseup/touchend the same way
+// StoryMenu's button does it, so a tap here doesn't also trigger the
+// sv-overlay's pause/resume handlers or the tap-prev/tap-next zones.
+function ViewsPill({ count, onClick }) {
   return (
-    <div className="sv-views-pill">
+    <button
+      className="sv-views-pill"
+      onClick={onClick}
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onMouseUp={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      aria-label="See viewers"
+    >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M1 12S5 4 12 4s11 8 11 8-4 8-11 8S1 12 1 12z" />
@@ -123,6 +136,74 @@ function ViewsPill({ count }) {
         <circle cx="13.5" cy="10.5" r="0.8" fill="currentColor" stroke="none" />
       </svg>
       <span>{count ?? 0}</span>
+    </button>
+  );
+}
+
+// ─── ViewersModal ────────────────────────────────────────────────────────
+// Bottom-sheet style modal listing who viewed a story. Fetches on mount
+// via api.getStoryViewers(storyId) and re-fetches if storyId changes
+// while open (shouldn't normally happen since the parent closes the
+// modal on index change, but keeps it correct either way).
+//
+// Backdrop click closes; clicking inside the sheet does not (stopped via
+// stopPropagation on the sheet itself). mousedown/touchstart are also
+// stopped on the backdrop so this doesn't fight with the story viewer's
+// own pause-on-press overlay handlers underneath it.
+function ViewersModal({ storyId, onClose }) {
+  const [viewers, setViewers] = useState(null); // null = loading
+  const [error, setError]     = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setViewers(null);
+    setError(null);
+
+    api.getStoryViewers(storyId)
+      .then((data) => { if (!cancelled) setViewers(data); })
+      .catch((err) => {
+        console.error('getStoryViewers failed:', err);
+        if (!cancelled) setError('Could not load viewers.');
+      });
+
+    return () => { cancelled = true; };
+  }, [storyId]);
+
+  return (
+    <div
+      className="sv-viewers-backdrop"
+      onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={onClose}
+    >
+      <div className="sv-viewers-sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="sv-viewers-header">
+          <span>Viewers</span>
+          <button className="sv-viewers-close" onClick={onClose} aria-label="Close viewers">✕</button>
+        </div>
+
+        {error && <div className="sv-viewers-empty">{error}</div>}
+        {!error && viewers === null && <div className="sv-viewers-empty">Loading…</div>}
+        {!error && viewers?.length === 0 && <div className="sv-viewers-empty">No views yet.</div>}
+
+        {!error && viewers?.length > 0 && (
+          <ul className="sv-viewers-list">
+            {viewers.map((v) => (
+              <li key={v.id} className="sv-viewers-item">
+                <div className="sv-viewers-avatar">
+                  {v.profile_picture
+                    ? <img src={v.profile_picture} alt="" />
+                    : <span>{v.username.slice(0, 2).toUpperCase()}</span>}
+                </div>
+                <span className="sv-viewers-username">
+                  {v.username}
+                  {v.is_verified && <span className="sv-viewers-badge" title="Verified">✓</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -142,6 +223,7 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [ready,        setReady]        = useState(false);
   const [live,         setLive]         = useState(false);
+  const [viewersOpen,  setViewersOpen]  = useState(false);
 
   const intervalRef   = useRef(null);
   const introTimerRef = useRef(null);
@@ -336,6 +418,10 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
     elapsedRef.current = 0;
     clearInterval(intervalRef.current);
     clearTimeout(introTimerRef.current);
+    // Close the viewers sheet on navigation — otherwise it would keep
+    // showing viewer data for whichever story was current when it was
+    // opened, silently stale against the new `current` story.
+    setViewersOpen(false);
     return () => {
       clearInterval(intervalRef.current);
       clearTimeout(introTimerRef.current);
@@ -369,11 +455,21 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
     const onKey = (e) => {
       if (e.key === 'ArrowRight') advance();
       if (e.key === 'ArrowLeft')  setIndex(i => Math.max(0, i - 1));
-      if (e.key === 'Escape')     onCloseRef.current();
+      if (e.key === 'Escape') {
+        // Escape closes the viewers sheet first if it's open, otherwise
+        // closes the whole story viewer — mirrors typical modal-on-modal
+        // escape behavior.
+        if (viewersOpen) {
+          setViewersOpen(false);
+          resumeTimer();
+        } else {
+          onCloseRef.current();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [advance]);
+  }, [advance, viewersOpen, resumeTimer]);
 
   // ─── cleanup on unmount ──────────────────────────────────────────────────
   useEffect(() => () => { audioRef.current?.pause(); }, []);
@@ -404,6 +500,18 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
       console.error('Delete story error:', err);
     }
   }, [current, stories.length, index, onDelete]);
+
+  // ─── viewers pill handlers ────────────────────────────────────────────────
+  const openViewers = (e) => {
+    e.stopPropagation();
+    pauseTimer();
+    setViewersOpen(true);
+  };
+
+  const closeViewers = () => {
+    setViewersOpen(false);
+    resumeTimer();
+  };
 
   // ─── render ──────────────────────────────────────────────────────────────
   const showSpinner = !ready || !live;
@@ -500,14 +608,27 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
             {current?.caption && (
               <div className="sv-caption">{current.caption}</div>
             )}
-            {/* Views pill only shown for your own stories */}
-            {isOwn && <ViewsPill count={viewCounts[current?.id] ?? current?.views_count} />}
+            {/* Views pill only shown for your own stories — tapping it
+                opens the ViewersModal below */}
+            {isOwn && (
+              <ViewsPill
+                count={viewCounts[current?.id] ?? current?.views_count}
+                onClick={openViewers}
+              />
+            )}
             {/* Music tag only shown for non-video stories */}
             <MusicTag music={music} playing={musicPlaying} />
           </div>
 
           <div className="sv-tap-prev" onClick={() => setIndex(i => Math.max(0, i - 1))} />
           <div className="sv-tap-next" onClick={advance} />
+
+          {/* Viewers bottom sheet — only reachable via the owner-only pill
+              above, but gated again here on isOwn as defense in depth in
+              case viewersOpen is ever true for a non-owner render path. */}
+          {isOwn && viewersOpen && current && (
+            <ViewersModal storyId={current.id} onClose={closeViewers} />
+          )}
         </div>
       </div>
     </div>

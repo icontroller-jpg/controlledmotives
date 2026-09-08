@@ -447,8 +447,15 @@ export const api = {
   markNotificationRead:     (id) => post(`/api/notifications/${id}/`, { read: true }),
 
   // ── Stories ────────────────────────────────────────────────────────────
-  // read
+  // reads
   getStoryFeed:    ()         => get('/api/stories/feed/', true, true, false),
+  // Owner-only — hit when the user taps the views pill on their own
+  // story. Treated like the other own-data reads above (getWallet,
+  // getNotifications, etc): redirectOnExpiry: false, so a stale/expired
+  // session just fails the fetch inside the viewers modal (shows its
+  // error state) instead of yanking the user out of the story viewer
+  // to /login over what's ultimately a read, not a write.
+  getStoryViewers: (id)       => get(`/api/stories/${id}/viewers/`, true, true, false),
   // actions
   uploadStory:     (formData) => uploadFile('/api/stories/', formData),
   markStoryViewed: (id)       => post(`/api/stories/${id}/view/`, {}),
