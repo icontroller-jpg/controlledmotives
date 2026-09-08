@@ -474,6 +474,17 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
   // ─── cleanup on unmount ──────────────────────────────────────────────────
   useEffect(() => () => { audioRef.current?.pause(); }, []);
 
+  // ─── lock background scroll while the viewer is open ────────────────────
+  // Instagram-style takeover: the page behind the story viewer shouldn't
+  // scroll while it's open. Restore whatever overflow value was set
+  // before mounting, rather than blindly clearing it, in case the app
+  // shell already relies on a non-default value.
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prevOverflow; };
+  }, []);
+
   // ─── delete handler ──────────────────────────────────────────────────────
   const handleDelete = useCallback(async () => {
     if (!current) return;

@@ -2,6 +2,12 @@
 .sv-scene {
   position: fixed;
   inset: 0;
+  /* dvh accounts for mobile browser chrome (address bar) showing/hiding;
+     vh is a fallback for browsers that don't support dvh yet. Without
+     this, content gets clipped or the layout jumps as the chrome
+     collapses on scroll. */
+  height: 100vh;
+  height: 100dvh;
   z-index: 1000;
   background: rgba(0, 0, 0, 0.82);
   display: flex;
@@ -397,6 +403,10 @@
 }
 
 /* ── views pill ────────────────────────────────────── */
+/* Now a <button> (was a <div>) so it can carry an onClick that opens
+   the viewers sheet — reset default button chrome, keep the same look,
+   and add a pointer cursor + hover/active feedback so it reads as
+   tappable. */
 .sv-views-pill {
   display: flex;
   align-items: center;
@@ -412,6 +422,17 @@
   font-weight: 500;
   flex-shrink: 0;
   white-space: nowrap;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.sv-views-pill:hover {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.sv-views-pill:active {
+  background: rgba(0, 0, 0, 0.6);
 }
 
 .sv-views-pill svg {
@@ -551,16 +572,152 @@
 .sv-music-eq:nth-child(3) { animation-duration: 0.4s; }
 .sv-music-eq:nth-child(4) { animation-duration: 0.6s; }
 
+/* ── viewers sheet ──────────────────────────────────── */
+/* Backdrop sits inside .sv-overlay (position: absolute; inset: 0), which
+   is itself clipped to the phone's rounded corners — so this inherits
+   that clipping for free and never needs its own border-radius on the
+   backdrop layer. z-index 50 clears the tap zones (5), progress row and
+   header (10) and the loading spinner (20), but stays under the
+   three-dot dropdown menu (200) and the phone notch (100) is irrelevant
+   here since the sheet is a bottom sheet. */
+.sv-viewers-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  animation: sv-viewers-fade-in 0.15s ease;
+}
+
+@keyframes sv-viewers-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.sv-viewers-sheet {
+  width: 100%;
+  max-height: 60%;
+  background: rgba(28, 28, 30, 0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px 20px 0 0;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: #fff;
+  animation: sv-viewers-slide-up 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sv-viewers-slide-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+
+.sv-viewers-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sv-viewers-close {
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 4px 6px;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.sv-viewers-close:hover {
+  opacity: 1;
+}
+
+.sv-viewers-empty {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.sv-viewers-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sv-viewers-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.sv-viewers-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.sv-viewers-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sv-viewers-username {
+  font-size: 13px;
+  font-weight: 500;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sv-viewers-badge {
+  color: #3897f0;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
 /* ── responsive: tablet / small desktop ────────────── */
-@media (max-width: 600px) and (min-width: 421px) {
+/* Shrunk phone-mockup preview. Starts just above the 480px full-bleed
+   breakpoint below so the two ranges meet cleanly instead of overlapping
+   (they previously met at 421px, while full-bleed only started at
+   420px and under — a 1px gap that's now closed at 480/481). */
+@media (max-width: 600px) and (min-width: 481px) {
   .sv-phone {
     width: 340px;
     height: 660px;
   }
 }
 
-/* ── responsive: full-screen on small phones ───────── */
-@media (max-width: 420px) {
+/* ── responsive: full-screen, edge-to-edge on phones ─── */
+/* Raised from 420px to 480px — 420 missed a lot of real phones (iPhone
+   14/15 at 390-430px logical width, common Android phones around
+   412-430px) that would otherwise still show the little floating
+   phone-mockup frame instead of going true edge-to-edge like
+   Instagram's actual story viewer does. */
+@media (max-width: 480px) {
   .sv-scene {
     background: #000;
   }
@@ -568,7 +725,9 @@
   .sv-phone {
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     max-height: 100vh;
+    max-height: 100dvh;
     border-radius: 0;
     box-shadow: none;
   }
@@ -581,12 +740,25 @@
     display: none;
   }
 
+  /* Safe-area insets so content clears the notch/status bar up top and
+     the home indicator down below on real devices, instead of sitting
+     under them the way plain fixed pixel offsets would. */
   .sv-progress-row {
-    top: 12px;
+    top: calc(12px + env(safe-area-inset-top, 0px));
   }
 
   .sv-header {
-    top: 24px;
+    top: calc(24px + env(safe-area-inset-top, 0px));
+  }
+
+  .sv-bottom-row {
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sv-tap-prev,
+  .sv-tap-next {
+    top: calc(110px + env(safe-area-inset-top, 0px));
+    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 
   .sv-username {
@@ -596,6 +768,42 @@
   .sv-music-tag {
     max-width: 180px;
   }
+
+  .sv-viewers-sheet {
+    max-height: 70%;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Below common small-phone widths (e.g. iPhone SE at 375px, older/
+   compact Androids), tighten spacing further so the header, progress
+   bar, and bottom row don't crowd the shorter viewport. */
+@media (max-width: 380px) {
+  .sv-progress-row {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+  }
+
+  .sv-header {
+    top: calc(20px + env(safe-area-inset-top, 0px));
+  }
+
+  .sv-username {
+    max-width: 64px;
+  }
+
+  .sv-time {
+    font-size: 11px;
+  }
+
+  .sv-music-tag {
+    max-width: 150px;
+  }
+
+  .sv-viewers-sheet {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 
 /* ── landscape phones ──────────────────────────────── */
@@ -603,6 +811,7 @@
   .sv-phone {
     width: auto;
     height: 96vh;
+    height: 96dvh;
     aspect-ratio: 9 / 16;
     border-radius: 20px;
   }
@@ -617,5 +826,9 @@
 
   .sv-bottom-row {
     bottom: 12px;
+  }
+
+  .sv-viewers-sheet {
+    max-height: 80%;
   }
 }
