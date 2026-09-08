@@ -197,7 +197,24 @@ function ViewersModal({ storyId, onClose }) {
                 </div>
                 <span className="sv-viewers-username">
                   {v.username}
-                  {v.is_verified && <span className="sv-viewers-badge" title="Verified">✓</span>}
+                  {v.is_verified && (
+                    <svg
+                      className="sv-viewers-badge"
+                      width="14" height="14" viewBox="0 0 24 24"
+                      aria-label="Verified"
+                      role="img"
+                    >
+                      <title>Verified</title>
+                      <path
+                        fill="#3897f0"
+                        d="M12 2.5c.6 0 1.16.28 1.52.76l1.15 1.52 1.87-.42a1.97 1.97 0 0 1 2.32 1.4l.5 1.85 1.85.5a1.97 1.97 0 0 1 1.4 2.32l-.42 1.87 1.52 1.15c.48.36.76.92.76 1.52s-.28 1.16-.76 1.52l-1.52 1.15.42 1.87a1.97 1.97 0 0 1-1.4 2.32l-1.85.5-.5 1.85a1.97 1.97 0 0 1-2.32 1.4l-1.87-.42-1.15 1.52a1.97 1.97 0 0 1-3.04 0l-1.15-1.52-1.87.42a1.97 1.97 0 0 1-2.32-1.4l-.5-1.85-1.85-.5a1.97 1.97 0 0 1-1.4-2.32l.42-1.87-1.52-1.15A1.97 1.97 0 0 1 1.5 12c0-.6.28-1.16.76-1.52l1.52-1.15-.42-1.87a1.97 1.97 0 0 1 1.4-2.32l1.85-.5.5-1.85a1.97 1.97 0 0 1 2.32-1.4l1.87.42 1.15-1.52c.36-.48.92-.76 1.52-.76Z"
+                      />
+                      <path
+                        fill="#fff"
+                        d="M10.6 15.4 7.5 12.3l1.1-1.1 2 2 5.1-5.1 1.1 1.1z"
+                      />
+                    </svg>
+                  )}
                 </span>
               </li>
             ))}

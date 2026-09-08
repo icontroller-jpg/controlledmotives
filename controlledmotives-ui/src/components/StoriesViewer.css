@@ -694,9 +694,9 @@
 }
 
 .sv-viewers-badge {
-  color: #3897f0;
-  font-size: 12px;
   flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
 }
 
 /* ── responsive: tablet / small desktop ────────────── */
