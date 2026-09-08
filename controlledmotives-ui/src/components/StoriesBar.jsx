@@ -84,14 +84,18 @@ export default function StoriesBar() {
     openEntryAt(idx === -1 ? 0 : idx);
   };
 
-  // Mark the first-unseen story as viewed whenever the viewer lands on
-  // a new entry — whether that's from a click or from auto-advancing
-  // past the previous person's last story.
-  useEffect(() => {
-    if (!viewingEntry) return;
-    const firstUnseen = viewingEntry.stories.find(s => !s.viewed_by_me);
-    if (firstUnseen) api.markStoryViewed(firstUnseen.id).catch(() => {});
-  }, [viewIndex]); // eslint-disable-line
+  // NOTE — removed the effect that used to live here, which called
+  // api.markStoryViewed(firstUnseen.id) on every viewIndex change with
+  // no isOwn check. `viewed_by_me` (from StorySerializer) is
+  // obj.views.filter(viewer=request.user).exists() — since you, the
+  // owner, never record a StoryView on your own story, your own story
+  // always looked like "firstUnseen" from your own perspective too. That
+  // meant opening your own entry in the bar fired a mark-viewed call on
+  // your own story every time, undermining the isOwn guard that
+  // StoryViewer's internal marking logic already enforces correctly.
+  // StoryViewer already handles marking-as-viewed itself (owner-guarded,
+  // deduped per story via viewedIdsRef) once its intro hold elapses, so
+  // this was also firing a redundant second call for non-owner views.
 
   // ─── Called by StoryViewer once the current entry's last story ends ──────
   // (auto-advance timer running out, or tapping/pressing right past it).
