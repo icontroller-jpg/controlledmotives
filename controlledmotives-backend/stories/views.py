@@ -2,6 +2,7 @@ from collections import defaultdict
 import os
 
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -64,7 +65,7 @@ class StoryViewersView(generics.ListAPIView):
             raise PermissionDenied("Not your story.")
         return StoryView.objects.filter(story=story).select_related(
             'viewer', 'viewer__artist'
-        ).order_by('-created_at')
+        ).order_by('-viewed_at')
 
 
 
