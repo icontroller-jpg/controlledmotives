@@ -694,6 +694,7 @@
 }
 
 .sv-viewers-badge {
+  color: #0095f6;
   flex-shrink: 0;
   display: inline-block;
   vertical-align: middle;
