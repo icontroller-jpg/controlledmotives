@@ -3,6 +3,7 @@ from .views import (
     StoryListCreateView,
     StoryDetailView,
     StoryViewTrackView,
+    StoryViewersView,
     MyStoriesView,
     StoryFeedView,
     upload_story,
@@ -22,6 +23,6 @@ urlpatterns = [
     path('<int:story_id>/delete/',  delete_story),
     path('itunes-search/', itunes_search),
     path('genius-search/', genius_search),
-
+    path('<int:pk>/viewers/', StoryViewersView.as_view(), name='story-viewers'),
     path('<int:pk>/',               StoryDetailView.as_view(),     name='story-detail'),
 ]

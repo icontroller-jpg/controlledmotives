@@ -40,6 +40,30 @@ class StorySerializer(serializers.ModelSerializer):
         return obj.views.filter(viewer=request.user).exists()
 
 
+# serializers.py — add alongside StorySerializer
+class StoryViewerSerializer(serializers.ModelSerializer):
+    username        = serializers.CharField(source='viewer.username', read_only=True)
+    profile_picture = serializers.SerializerMethodField()
+    is_verified     = serializers.BooleanField(source='viewer.is_verified', read_only=True)
+
+    class Meta:
+        model  = StoryView
+        # ASSUMPTION — field is named `viewed_at`. If your StoryView model
+        # calls it `created_at` (or something else), rename here.
+        fields = ['id', 'username', 'profile_picture', 'is_verified', 'viewed_at']
+
+    def get_profile_picture(self, obj):
+        request = self.context.get('request')
+        user = obj.viewer
+        try:
+            if hasattr(user, 'artist') and user.artist.profile_picture:
+                url = user.artist.profile_picture.url
+                return request.build_absolute_uri(url) if request else url
+        except Exception:
+            pass
+        return getattr(user, 'profile_image_url', None)
+    
+
 class StoryUploadSerializer(serializers.ModelSerializer):
     music_title      = serializers.CharField(max_length=200, required=False, allow_blank=True)
     music_artist     = serializers.CharField(max_length=200, required=False, allow_blank=True)
