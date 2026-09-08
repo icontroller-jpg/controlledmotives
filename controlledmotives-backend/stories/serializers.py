@@ -7,9 +7,9 @@ from .models import Story, StoryView
 
 
 class StorySerializer(serializers.ModelSerializer):
-    username   = serializers.CharField(source='user.username', read_only=True)
-    media_url  = serializers.SerializerMethodField()
-    view_count = serializers.SerializerMethodField()
+    username     = serializers.CharField(source='user.username', read_only=True)
+    media_url    = serializers.SerializerMethodField()
+    views_count  = serializers.SerializerMethodField()
     viewed_by_me = serializers.SerializerMethodField()
 
     class Meta:
@@ -18,7 +18,7 @@ class StorySerializer(serializers.ModelSerializer):
             'id', 'username', 'media_url', 'media_type', 'caption',
             'music_title', 'music_artist', 'music_url', 'music_art',
             'music_start_time', 'music_duration', 'story_duration',
-            'created_at', 'expires_at', 'view_count', 'viewed_by_me',
+            'created_at', 'expires_at', 'views_count', 'viewed_by_me',
         ]
 
     def get_media_url(self, obj):
@@ -30,7 +30,7 @@ class StorySerializer(serializers.ModelSerializer):
             return url
         return request.build_absolute_uri(url) if request else url
 
-    def get_view_count(self, obj):
+    def get_views_count(self, obj):
         return obj.views.count()
 
     def get_viewed_by_me(self, obj):
@@ -38,7 +38,6 @@ class StorySerializer(serializers.ModelSerializer):
         if not request or not request.user.is_authenticated:
             return False
         return obj.views.filter(viewer=request.user).exists()
-
 
 
 class StoryUploadSerializer(serializers.ModelSerializer):
