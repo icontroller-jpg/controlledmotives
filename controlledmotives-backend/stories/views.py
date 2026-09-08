@@ -12,7 +12,7 @@ from rest_framework.decorators import api_view, permission_classes, parser_class
 from rest_framework.parsers import MultiPartParser, FormParser
 from .serializers import StoryViewerSerializer
 import requests as http_requests
-
+from django.shortcuts import get_object_or_404
 from .models import Story, StoryView
 from .serializers import StorySerializer, StoryUploadSerializer
 
