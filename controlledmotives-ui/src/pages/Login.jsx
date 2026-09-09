@@ -89,16 +89,20 @@ export default function Login() {
     startTimer();
   };
 
+  // CHANGED — this used to call window.google.accounts.id.prompt() again
+  // here if oneTapAvailable was true, on top of the automatic .prompt()
+  // useGoogleOneTap already fires on mount. Google's own docs treat one
+  // prompt() call per lifecycle as the contract; calling it a second
+  // time on the same google.accounts.id instance — especially while the
+  // first moment might still be active/not yet dismissed — is documented
+  // as producing undefined/inconsistent behavior, not a clean "try
+  // again". A visible button click is a deliberate, explicit user
+  // action anyway: it doesn't need to attempt the silent One Tap path at
+  // all, it can go straight to the real consent-screen redirect. The
+  // hook's own automatic on-mount attempt is still what covers the
+  // silent/returning-user case.
   const handleGoogleLogin = () => {
-    if (oneTapAvailable && window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          window.location.href = buildOAuthUrl();
-        }
-      });
-    } else {
-      window.location.href = buildOAuthUrl();
-    }
+    window.location.href = buildOAuthUrl();
   };
 
   // CHANGED — was a direct fetch to /login/ (LoginView). Now goes
