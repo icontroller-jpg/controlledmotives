@@ -549,8 +549,6 @@ export default function StoryUpload({ onComplete, onClose }) {
       form.append('caption',        caption);
       form.append('story_duration', file.type.startsWith('video') ? '15' : '10');
 
-
-
       if (selectedMusic) {
         form.append('music_title',      selectedMusic.name);
         form.append('music_artist',     selectedMusic.artist_name);
@@ -562,9 +560,6 @@ export default function StoryUpload({ onComplete, onClose }) {
           form.append('music_lyrics_url', selectedMusic.geniusUrl);
         }
       }
-
-
-
 
       const story = await api.uploadStory(form);
       setUploading(false);
