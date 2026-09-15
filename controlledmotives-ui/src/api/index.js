@@ -508,6 +508,13 @@ export const api = {
   // ── Stories ────────────────────────────────────────────────────────────
   // reads
   getStoryFeed:    ()         => get('/api/stories/feed/', true, true, false),
+   // ── Stories music picker preferences ────────────────────────────────────
+  // read — background call inside MusicPicker, should fail quietly
+  getMusicPreference:    ()      => get('/api/settings/music-preference/', true, true, false),
+  // action — fire on confirm, but treated as best-effort: a failed save
+  // shouldn't block the story from being created, so the caller in
+  // StoriesUpload.jsx doesn't await/surface this one either.
+  recordMusicSelection:  (body)  => post('/api/settings/music-preference/record/', body, true, true, false),
   // Owner-only — hit when the user taps the views pill on their own
   // story. Treated like the other own-data reads above (getWallet,
   // getNotifications, etc): redirectOnExpiry: false, so a stale/expired

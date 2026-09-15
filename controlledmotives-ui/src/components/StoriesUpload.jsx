@@ -27,6 +27,20 @@ const GENRE_HINTS = {
 const PREVIEW_DURATION = 30;
 const CLIP_DURATION = 15;
 
+// ─── Personalization ────────────────────────────────────────────────────────
+// Backed by UserSettings on the server now (profiles/views.py:
+// music_preference / record_music_selection) — follows the account across
+// devices instead of living in this browser's localStorage. Both calls are
+// best-effort background calls: a failed fetch just leaves the picker at
+// its 'All' default, and a failed record shouldn't block story creation.
+
+function topGenre(genreCounts) {
+  const entries = Object.entries(genreCounts || {}).filter(([g]) => g && g !== 'All');
+  if (!entries.length) return 'All';
+  entries.sort((a, b) => b[1] - a[1]);
+  return entries[0][0];
+}
+
 
 async function searchiTunes(query, genre) {
   let term = query.trim();
@@ -196,6 +210,14 @@ function MusicPicker({ onSelect, onClose }) {
   const [startTime, setStartTime] = useState(0);
   const [playingId, setPlayingId] = useState(null);
   const [geniusUrl, setGeniusUrl] = useState(null);
+
+  // Learned prefs — start empty, filled in once the background fetch
+  // resolves. genreApplied guards against re-applying the learned default
+  // after the user has already touched a genre chip themselves.
+  const [recent, setRecent]           = useState([]);
+  const genreAppliedRef = useRef(false);
+  const userTouchedGenreRef = useRef(false);
+
   const audioRef  = useRef(null);
   const debounceT = useRef(null);
 
@@ -215,8 +237,32 @@ function MusicPicker({ onSelect, onClose }) {
     }
   }, []);
 
-  // Load trending on mount
-  useEffect(() => { search('', 'All'); }, []); // eslint-disable-line
+  // Load trending with 'All' immediately so the picker never sits blank
+  // waiting on network — then, if the learned-preference fetch comes back
+  // with a genre the user prefers (and they haven't already picked one
+  // themselves in the meantime), swap to it silently.
+  useEffect(() => {
+    search('', 'All');
+
+    let cancelled = false;
+    api.getMusicPreference()
+      .then(data => {
+        if (cancelled) return;
+        setRecent(Array.isArray(data?.recent) ? data.recent : []);
+        const preferred = topGenre(data?.genre_counts);
+        if (!genreAppliedRef.current && !userTouchedGenreRef.current && preferred !== 'All') {
+          genreAppliedRef.current = true;
+          setGenre(preferred);
+          search('', preferred);
+        }
+      })
+      .catch(() => {
+        // No saved prefs yet, or a stale session — picker just stays at
+        // its default. Not worth surfacing an error for a nice-to-have.
+      });
+
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line
 
   const handleQuery = (e) => {
     const v = e.target.value;
@@ -228,6 +274,7 @@ function MusicPicker({ onSelect, onClose }) {
   };
 
   const handleGenre = (g) => {
+    userTouchedGenreRef.current = true;
     setGenre(g);
     search(query, g);
   };
@@ -265,6 +312,19 @@ function MusicPicker({ onSelect, onClose }) {
 
   const handleConfirm = () => {
     if (!picked) return;
+    // Best-effort — fire and forget. A confirmed clip is a real signal,
+    // unlike a preview tap, which is what teaches the genre default and
+    // "recently used" list for next time.
+    api.recordMusicSelection({
+      id:           picked.id,
+      name:         picked.name,
+      artist_name:  picked.artist_name,
+      album_image:  picked.album_image,
+      audio:        picked.audio,
+      duration:     picked.duration,
+      genre:        genre !== 'All' ? genre : (picked.genre || null),
+      itunes_url:   picked.itunes_url,
+    }).catch(() => {});
     onSelect({ ...picked, startTime, geniusUrl });
   };
 
@@ -272,6 +332,8 @@ function MusicPicker({ onSelect, onClose }) {
     audioRef.current?.pause();
     clearTimeout(debounceT.current);
   }, []);
+
+  const showRecent = !query.trim() && recent.length > 0;
 
   return (
     <div className="mp-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
@@ -300,7 +362,8 @@ function MusicPicker({ onSelect, onClose }) {
           />
         </div>
 
-        {/* Genre chips */}
+        {/* Genre chips — wraps instead of scrolling, so every category is
+            visible at once and nothing sits in a clipped scroll region. */}
         <div className="mp-genres">
           {GENRES.map(g => (
             <button
@@ -312,6 +375,31 @@ function MusicPicker({ onSelect, onClose }) {
             </button>
           ))}
         </div>
+
+        {/* Recently used — only while not actively searching, so it reads
+            as a shortcut rather than competing with search results. */}
+        {showRecent && (
+          <div className="mp-recent">
+            <span className="mp-recent-label">Recently used</span>
+            <div className="mp-recent-list">
+              {recent.map(t => (
+                <button
+                  key={t.id}
+                  className="mp-recent-chip"
+                  onClick={() => pickTrack(t)}
+                  title={`${t.name} · ${t.artist_name}`}
+                >
+                  <span className="mp-recent-art">
+                    {t.album_image
+                      ? <img src={t.album_image} alt="" />
+                      : <span className="mp-art-fb">♪</span>}
+                  </span>
+                  <span className="mp-recent-name">{t.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Track list */}
         <div className="mp-list">
@@ -375,7 +463,7 @@ function MusicPicker({ onSelect, onClose }) {
                   <p className="mp-name" style={{ marginBottom: 2 }}>{picked.name}</p>
                   <p className="mp-artist">{picked.artist_name}</p>
                   {geniusUrl && (
-                    <a
+
                       className="mp-genius-link"
                       href={geniusUrl}
                       target="_blank"

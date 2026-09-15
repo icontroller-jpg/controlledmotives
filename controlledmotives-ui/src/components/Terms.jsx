@@ -193,14 +193,7 @@ export default function TermsPage() {
           </div>
         </nav>
 
-        <section className="cm-legal-hero">
-          <div className="cm-eyebrow">Legal</div>
-          <h1>Terms of Service</h1>
-          <div className="effective">Effective date: [insert date]</div>
-          <div className="cm-draft-note">
-            <strong>Draft template — not yet legal-reviewed.</strong> Because Controlled Motives transmits money and sells NFTs, these Terms should be reviewed by a licensed attorney covering money-transmitter licensing and securities-law exposure before publishing. Bracketed items — the banking partner's name, governing jurisdiction, and dispute-resolution clause — need to be filled in.
-          </div>
-        </section>
+
 
         <div className="cm-legal-body">
           <div className="cm-toc">
