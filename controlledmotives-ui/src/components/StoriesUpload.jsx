@@ -34,9 +34,65 @@ const CLIP_DURATION = 15;
 // best-effort background calls: a failed fetch just leaves the picker at
 // its 'All' default, and a failed record shouldn't block story creation.
 
-function topGenre(genreCounts) {
+// iTunes' primaryGenreName vocabulary doesn't line up with our fixed
+// genre chips — Zimbabwean/regional African tracks commonly come back
+// as "African", "World", or "Afrobeat" rather than "Afrobeats", so two
+// picks from the same artist can land in two different, never-matching
+// buckets and never accumulate into a visible trend. Normalize to the
+// nearest chip before anything gets recorded so repeat picks actually
+// count toward the same genre.
+const GENRE_ALIASES = {
+  'african':            'Afrobeats',
+  'afrobeat':           'Afrobeats',
+  'afrobeats':          'Afrobeats',
+  'world':              'Afrobeats',
+  'zimbabwean':         'Afrobeats',
+  'amapiano':           'Afrobeats',
+  'reggae':             'Reggae',
+  'dancehall':          'Reggae',
+  'hip-hop/rap':        'Hip-Hop',
+  'hip hop':            'Hip-Hop',
+  'r&b/soul':           'R&B',
+  'r&b':                'R&B',
+  'electronic':         'Electronic',
+  'dance':              'Electronic',
+  'rock':               'Rock',
+  'jazz':               'Jazz',
+  'classical':          'Classical',
+  'christian & gospel': 'Gospel',
+  'gospel':             'Gospel',
+  'pop':                'Pop',
+};
+
+function normalizeGenre(raw) {
+  if (!raw) return null;
+  const key = raw.trim().toLowerCase();
+  if (GENRE_ALIASES[key]) return GENRE_ALIASES[key];
+  const partial = Object.keys(GENRE_ALIASES).find(k => key.includes(k));
+  return partial ? GENRE_ALIASES[partial] : raw;
+}
+
+function topGenre(genreCounts, recent) {
+  // Weight what the user *just* did more than the lifetime tally. A
+  // large historical count from months ago shouldn't bury a trend
+  // that's forming right now — if 2+ of the last 5 picks agree on a
+  // genre, that's a strong enough live signal to lead with, regardless
+  // of what's biggest in the all-time counts.
+  const recentGenres = (recent || [])
+    .slice(0, 5)
+    .map(t => normalizeGenre(t.genre))
+    .filter(Boolean);
+
+  if (recentGenres.length) {
+    const recentCounts = {};
+    recentGenres.forEach(g => { recentCounts[g] = (recentCounts[g] || 0) + 1; });
+    const [topRecentGenre, topRecentCount] =
+      Object.entries(recentCounts).sort((a, b) => b[1] - a[1])[0];
+    if (topRecentCount >= 2) return topRecentGenre;
+  }
+
   const entries = Object.entries(genreCounts || {}).filter(([g]) => g && g !== 'All');
-  if (!entries.length) return 'All';
+  if (!entries.length) return recentGenres[0] || 'All';
   entries.sort((a, b) => b[1] - a[1]);
   return entries[0][0];
 }
@@ -248,8 +304,9 @@ function MusicPicker({ onSelect, onClose }) {
     api.getMusicPreference()
       .then(data => {
         if (cancelled) return;
-        setRecent(Array.isArray(data?.recent) ? data.recent : []);
-        const preferred = topGenre(data?.genre_counts);
+        const recentList = Array.isArray(data?.recent) ? data.recent : [];
+        setRecent(recentList);
+        const preferred = topGenre(data?.genre_counts, recentList);
         if (!genreAppliedRef.current && !userTouchedGenreRef.current && preferred !== 'All') {
           genreAppliedRef.current = true;
           setGenre(preferred);
@@ -333,7 +390,7 @@ function MusicPicker({ onSelect, onClose }) {
       album_image:  picked.album_image,
       audio:        picked.audio,
       duration:     picked.duration,
-      genre:        genre !== 'All' ? genre : (picked.genre || null),
+      genre:        genre !== 'All' ? genre : (normalizeGenre(picked.genre) || picked.genre || null),
       itunes_url:   picked.itunes_url,
     }).catch(() => {});
     onSelect({ ...picked, startTime, geniusUrl });
