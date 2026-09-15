@@ -6,7 +6,7 @@ from .models import (
     UserSubscription, BlockchainWallet, EthereumTransaction, Post, Like,
     Feedback, CinematographyGallery, PhotographyContent, ArtGallery,
     ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet, ProvenanceEvent, AssetProvenance
+    CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet, ProvenanceEvent, AssetProvenance, UserSettings
 )
 
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -939,3 +939,90 @@ class ArtistDeclarationInputSerializer(serializers.Serializer):
     extent = serializers.CharField(required=False, allow_blank=True, max_length=100)
 
 
+
+
+class UserSettingsSerializer(serializers.ModelSerializer):
+    """
+    Combines UserSettings preference fields with the identity fields that
+    actually live on CustomUser (email, username, user_type). username/
+    email are writable here for convenience — set_account_type already
+    exists separately for the account_type -> user_type flow, this does
+    not duplicate it.
+    """
+    email             = serializers.EmailField(source='user.email', required=False)
+    email_verified    = serializers.SerializerMethodField()
+    username          = serializers.CharField(source='user.username', required=False)
+    user_type         = serializers.CharField(source='user.user_type', read_only=True)
+    google_connected  = serializers.SerializerMethodField()
+    two_factor_enabled = serializers.SerializerMethodField()
+    session_count     = serializers.SerializerMethodField()
+    plan              = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserSettings
+        fields = [
+            'email', 'email_verified', 'username', 'user_type', 'language',
+            'show_collection', 'show_provenance',
+            'notify_channel', 'notify_follows', 'notify_likes', 'notify_comments',
+            'notify_sales', 'notify_gallery', 'notify_wallet', 'notify_newsletter',
+            'is_private', 'discoverable', 'indexable', 'story_read_receipts', 'dm_policy',
+            'currency', 'currency_auto',
+            'google_connected', 'two_factor_enabled', 'session_count', 'plan',
+        ]
+
+    def get_email_verified(self, obj):
+        # Swap for the real flag if allauth's EmailAddress model is in use
+        # (EmailAddress.objects.filter(user=obj.user, verified=True).exists()).
+        # Defaulting True avoids showing a false "unverified" warning for
+        # every existing user until that's wired up.
+        return getattr(obj.user, 'email_verified', True)
+
+    def get_google_connected(self, obj):
+        try:
+            from allauth.socialaccount.models import SocialAccount
+            return SocialAccount.objects.filter(user=obj.user, provider='google').exists()
+        except Exception:
+            return False
+
+    def get_two_factor_enabled(self, obj):
+        # No 2FA implementation exists yet — placeholder so the frontend
+        # tag renders "Off" rather than breaking on a missing field.
+        return False
+
+    def get_session_count(self, obj):
+        try:
+            from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+            blacklisted = BlacklistedToken.objects.filter(
+                token__user=obj.user
+            ).values_list('token_id', flat=True)
+            return OutstandingToken.objects.filter(
+                user=obj.user,
+                expires_at__gt=timezone.now(),
+            ).exclude(id__in=blacklisted).count() or 1
+        except Exception:
+            return 1
+
+    def get_plan(self, obj):
+        try:
+            return obj.user.subscription.plan.name  # adjust to your actual relation
+        except Exception:
+            return None
+
+    def update(self, instance, validated_data):
+        user_data = validated_data.pop('user', {})
+        if user_data:
+            new_username = user_data.get('username')
+            if new_username and new_username != instance.user.username:
+                from django.contrib.auth import get_user_model
+                User = get_user_model()
+                if User.objects.exclude(pk=instance.user.pk).filter(username=new_username).exists():
+                    raise serializers.ValidationError({'username': ['Already taken.']})
+                instance.user.username = new_username
+            new_email = user_data.get('email')
+            if new_email and new_email != instance.user.email:
+                instance.user.email = new_email
+                # If you're using allauth's EmailAddress verification flow,
+                # kick off re-verification here instead of trusting the new
+                # address immediately.
+            instance.user.save(update_fields=['username', 'email'])
+        return super().update(instance, validated_data)

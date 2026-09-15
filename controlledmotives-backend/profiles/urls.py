@@ -204,6 +204,13 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     path('api/auth/',               include('dj_rest_auth.urls')),
     path('accounts/',               include('allauth.urls')),
 
+# ── Settings ─────────────────────────────────────────────────────────
+    path('api/settings/',                       views.user_settings,       name='user_settings'),
+    path('api/auth/change-password/',           views.change_password,     name='change_password'),
+    path('api/auth/sessions/revoke-all/',        views.revoke_all_sessions, name='revoke_all_sessions'),
+    path('api/settings/deactivate/',             views.deactivate_account,  name='deactivate_account'),
+    path('api/settings/delete-account/',         views.delete_account,      name='delete_account'),
+
     # ── User search — MUST be before the username wildcard re_paths ────────
     path('api/users/search/', search_users, name='search_users'),
     path('auth/register',   views.register,         name='register'),

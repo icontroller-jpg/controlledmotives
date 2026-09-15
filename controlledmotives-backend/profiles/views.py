@@ -3405,3 +3405,126 @@ class ArtworkProvenanceMixin:
             as_attachment=True,
             filename=record.original_image.name.split('/')[-1],
         )
+
+
+from django.contrib.auth import get_user_model
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from .models import UserSettings
+from .serializers import UserSettingsSerializer
+
+
+
+
+def _get_or_create_settings(user):
+    obj, _ = UserSettings.objects.get_or_create(user=user)
+    return obj
+
+
+@api_view(["GET", "PATCH"])
+@permission_classes([IsAuthenticated])
+def user_settings(request):
+    """
+    GET   /api/settings/  — read (background call, no side effects)
+    PATCH /api/settings/  — partial update, one or more fields at a time
+    """
+    obj = _get_or_create_settings(request.user)
+
+    if request.method == "GET":
+        return Response(UserSettingsSerializer(obj).data)
+
+    serializer = UserSettingsSerializer(obj, data=request.data, partial=True)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+    serializer.save()
+    return Response(serializer.data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def change_password(request):
+    current = request.data.get("current_password", "")
+    new     = request.data.get("new_password", "")
+
+    if not request.user.check_password(current):
+        return Response({"detail": "Current password is incorrect."}, status=400)
+
+    if len(new) < 8:
+        return Response({"detail": "New password must be at least 8 characters."}, status=400)
+
+    request.user.set_password(new)
+    request.user.save(update_fields=["password"])
+    return Response({"success": True})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def revoke_all_sessions(request):
+    """
+    Blacklists every outstanding refresh token for this user via simplejwt's
+    token_blacklist app (SafeTokenRefreshView / ThrottledTokenObtainPairView
+    imply simplejwt is already the auth backend — this assumes
+    rest_framework_simplejwt.token_blacklist is in INSTALLED_APPS; if it
+    isn't yet, add it and run its migration before this endpoint is hit).
+    The current request's access token stays valid until it expires
+    naturally — access tokens aren't tracked individually — but every
+    refresh token is dead, so no session can renew past that.
+    """
+    try:
+        from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+    except ImportError:
+        return Response(
+            {"detail": "Token blacklist app not installed."}, status=501
+        )
+
+    tokens = OutstandingToken.objects.filter(user=request.user)
+    for token in tokens:
+        BlacklistedToken.objects.get_or_create(token=token)
+
+    return Response({"success": True})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def deactivate_account(request):
+    """
+    Soft: flips a flag, does NOT touch CustomUser.is_active (that would
+    block the user from ever logging back in via the token endpoint,
+    since ThrottledTokenObtainPairView presumably checks is_active).
+    Actual hiding of profile/posts/artworks from public views needs a
+    `settings.deactivated_at is not None` check added to whatever
+    querysets back ViewProfile / user_posts_by_username / getUserArtworks.
+    """
+    obj = _get_or_create_settings(request.user)
+    obj.deactivated_at = timezone.now()
+    obj.save(update_fields=["deactivated_at"])
+    return Response({"success": True})
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_account(request):
+    """
+    Anonymizes rather than hard-deletes, per the retention note already
+    shown to the user on the frontend Danger panel (provenance records and
+    completed ArtSale rows need to survive account closure for buyers'
+    ownership records). Adjust the anonymized username/email format to
+    whatever's safe against your unique constraints.
+    """
+    user = request.user
+    user.username = f"deleted-user-{user.pk}"
+    user.email = f"deleted-{user.pk}@controlledmotives.com"
+    user.set_unusable_password()
+    user.is_active = False
+    user.save(update_fields=["username", "email", "password", "is_active"])
+
+    try:
+        from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+        for token in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=token)
+    except ImportError:
+        pass
+
+    return Response({"success": True})

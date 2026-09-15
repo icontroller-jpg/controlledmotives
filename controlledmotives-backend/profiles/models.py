@@ -2083,3 +2083,54 @@ class ProvenanceEvent(models.Model):
 
     def __str__(self):
         return f"{self.artwork_id} - {self.event_type} - {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class UserSettings(models.Model):
+    """
+    One row per user, created lazily on first GET /api/settings/ (mirrors
+    get_or_create_balance in wallet/models.py). Auth identity (email,
+    username, user_type) stays on CustomUser — this only holds preferences.
+    """
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='settings',
+    )
+
+    # Profile
+    language = models.CharField(max_length=8, default='en')
+    show_collection = models.BooleanField(default=True)
+    show_provenance = models.BooleanField(default=True)
+
+    # Notifications
+    notify_channel    = models.CharField(max_length=8, default='both')  # both|app|email|none
+    notify_follows    = models.BooleanField(default=True)
+    notify_likes      = models.BooleanField(default=True)
+    notify_comments   = models.BooleanField(default=True)
+    notify_sales      = models.BooleanField(default=True)
+    notify_gallery    = models.BooleanField(default=True)
+    notify_wallet     = models.BooleanField(default=True)
+    notify_newsletter = models.BooleanField(default=False)
+
+    # Privacy
+    is_private          = models.BooleanField(default=False)
+    discoverable         = models.BooleanField(default=True)
+    indexable             = models.BooleanField(default=True)
+    story_read_receipts   = models.BooleanField(default=True)
+    dm_policy              = models.CharField(max_length=10, default='everyone')  # everyone|following|verified|nobody
+
+    # Payments
+    currency      = models.CharField(max_length=3, default='USD')
+    currency_auto = models.BooleanField(default=True)
+
+    # Account lifecycle — see deactivate_account/delete_account in views.py
+    deactivated_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'profiles_user_settings'
+
+    def __str__(self):
+        return f"Settings<{self.user.username}>"
