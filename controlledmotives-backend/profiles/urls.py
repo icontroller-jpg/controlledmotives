@@ -205,6 +205,9 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     path('accounts/',               include('allauth.urls')),
 
 # ── Settings ─────────────────────────────────────────────────────────
+    path('api/settings/music-preference/', views.music_preference, name='music_preference'),
+    path('api/settings/music-preference/record/', views.record_music_selection,
+       name='record_music_selection'),
     path('api/settings/',                       views.user_settings,       name='user_settings'),
     path('api/auth/change-password/',           views.change_password,     name='change_password'),
     path('api/auth/sessions/revoke-all/',        views.revoke_all_sessions, name='revoke_all_sessions'),

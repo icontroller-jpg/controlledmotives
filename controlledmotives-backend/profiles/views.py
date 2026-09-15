@@ -85,6 +85,7 @@ from .throttles import (
 )
 
 import json
+from django.db import transaction as db_transaction
 
 from rest_framework_simplejwt.views import TokenRefreshView
 from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
@@ -3413,10 +3414,73 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import UserSettings
-from .serializers import UserSettingsSerializer
+from .serializers import UserSettingsSerializer, MusicPreferenceSerializer
 
 
+MAX_RECENT = 8
 
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def music_preference(request):
+    """
+    GET /api/settings/music-preference/ — learned genre weighting + recent
+    picks for the Stories music picker. Background read — a stale session
+    here should fail quietly in the picker, not redirect the user out of
+    an in-progress story upload.
+    """
+    obj = _get_or_create_settings(request.user)
+    return Response(MusicPreferenceSerializer(obj).data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def record_music_selection(request):
+    """
+    POST /api/settings/music-preference/record/
+
+    Body: { id, name, artist_name, album_image, audio, duration,
+            genre, itunes_url }
+
+    Called once per *confirmed* clip. select_for_update guards against a
+    lost update if two rapid confirms land close together.
+    """
+    track_id = request.data.get("id")
+    if not track_id:
+        return Response({"detail": "id is required."}, status=400)
+
+    genre = (request.data.get("genre") or "").strip() or None
+
+    entry = {
+        "id":           track_id,
+        "name":         request.data.get("name", ""),
+        "artist_name":  request.data.get("artist_name", ""),
+        "album_image":  request.data.get("album_image", ""),
+        "audio":        request.data.get("audio", ""),
+        "duration":     request.data.get("duration"),
+        "genre":        genre,
+        "itunes_url":   request.data.get("itunes_url"),
+    }
+
+    with db_transaction.atomic():
+        obj = (
+            UserSettings.objects
+            .select_for_update()
+            .get_or_create(user=request.user)[0]
+        )
+
+        if genre and genre != "All":
+            counts = dict(obj.music_genre_counts or {})
+            counts[genre] = counts.get(genre, 0) + 1
+            obj.music_genre_counts = counts
+
+        recent = [t for t in (obj.music_recent or []) if t.get("id") != track_id]
+        recent.insert(0, entry)
+        obj.music_recent = recent[:MAX_RECENT]
+
+        obj.save(update_fields=["music_genre_counts", "music_recent", "updated_at"])
+
+    return Response(MusicPreferenceSerializer(obj).data)
 
 def _get_or_create_settings(user):
     obj, _ = UserSettings.objects.get_or_create(user=user)

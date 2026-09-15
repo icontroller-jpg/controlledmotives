@@ -2129,6 +2129,11 @@ class UserSettings(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    music_genre_counts = models.JSONField(default=dict, blank=True)
+    music_recent       = models.JSONField(default=list, blank=True)
+
+
+
     class Meta:
         db_table = 'profiles_user_settings'
 

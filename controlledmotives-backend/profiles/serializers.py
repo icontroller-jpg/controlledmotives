@@ -1026,3 +1026,8 @@ class UserSettingsSerializer(serializers.ModelSerializer):
                 # address immediately.
             instance.user.save(update_fields=['username', 'email'])
         return super().update(instance, validated_data)
+
+
+class MusicPreferenceSerializer(serializers.Serializer):
+    genre_counts = serializers.DictField(source='music_genre_counts', read_only=True)
+    recent       = serializers.ListField(source='music_recent', read_only=True)
