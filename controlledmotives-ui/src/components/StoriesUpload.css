@@ -112,9 +112,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  padding: 2px 16px 14px;
+  gap: 8px;
+  padding: 10px 16px 16px;
   border-bottom: 1px solid #f5f5f5;
+
+  /* Let all genre rows be visible */
+  height: auto;
+  min-height: 52px;
+  max-height: none;
+  overflow: visible;
+}
+
+.mp-genres > * {
+  flex-shrink: 0;
 }
 .mp-chip {
   white-space: nowrap;
