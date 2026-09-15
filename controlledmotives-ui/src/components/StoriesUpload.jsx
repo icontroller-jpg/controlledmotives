@@ -653,12 +653,12 @@ export default function StoryUpload({ onComplete, onClose }) {
           floating as a dialog on top of whatever was behind it. */}
       <div className="su-page">
         <div className="su-topbar">
-          <button className="su-back" onClick={onClose}>
+          <button className="su-back" onClick={onClose} aria-label="Close">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>
-            Close
+            <span className="su-back-text">Close</span>
           </button>
           <span className="su-topbar-title">Compose your story</span>
           <button
