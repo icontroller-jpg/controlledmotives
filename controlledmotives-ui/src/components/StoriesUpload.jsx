@@ -184,14 +184,15 @@ function WaveformScrubber({ track, startTime, onChange }) {
       const bh     = Math.max(3, amp * H * 0.82);
       const y      = (H - bh) / 2;
       const inClip = x >= clipX && x <= clipX + clipW;
-      // Apple-ish red for selected region
-      ctx.fillStyle = inClip ? '#fc3c44' : '#d4d4d4';
+      // Brass for the selected clip region, muted ivory elsewhere —
+      // matches the Atelier Noir palette instead of the old Apple red.
+      ctx.fillStyle = inClip ? '#B4894F' : '#3A352F';
       ctx.beginPath();
       ctx.roundRect(x + 1, y, Math.max(1.5, bw - 2), bh, 2);
       ctx.fill();
     });
     // clip boundary handles
-    ctx.fillStyle = '#fc3c44';
+    ctx.fillStyle = '#B4894F';
     ctx.fillRect(clipX, 0, 2, H);
     ctx.fillRect(clipX + clipW - 2, 0, 2, H);
   }, [duration]);
@@ -647,98 +648,126 @@ export default function StoryUpload({ onComplete, onClose }) {
         />
       )}
 
-      <div className="su-overlay" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-        <div className="su-modal">
-
-          <div className="su-header">
-            <h2>Add to your story</h2>
-            <button className="su-close" onClick={onClose} aria-label="Close">✕</button>
-          </div>
-
-          {!preview ? (
-            <div
-              className="su-dropzone"
-              onDragOver={e => e.preventDefault()}
-              onDrop={handleDrop}
-              onClick={() => inputRef.current.click()}
-            >
-              <div className="su-drop-icon">↑</div>
-              <p>Drag a photo or video here</p>
-              <span>or click to browse</span>
-              <input
-                ref={inputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
-                style={{ display: 'none' }}
-                onChange={e => handleFile(e.target.files[0])}
-              />
-            </div>
-          ) : (
-            <div className="su-preview-wrap">
-              {file?.type.startsWith('video')
-                  ? <video
-                      src={preview}
-                      className="su-preview"
-                      autoPlay
-                      loop
-                      playsInline
-                    />
-                : <img src={preview} alt="preview" className="su-preview" />
-              }
-              <button className="su-change" onClick={() => { setFile(null); setPreview(null); }}>
-                Change
-              </button>
-            </div>
-          )}
-
-          {/* Music button */}
-          <div className="su-music-btn" onClick={() => setShowPicker(true)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 18V5l12-2v13"/>
-              <circle cx="6" cy="18" r="3"/>
-              <circle cx="18" cy="16" r="3"/>
+      {/* Full-page composer — the story is the primary task, not an
+          interruption of one, so it takes the whole screen rather than
+          floating as a dialog on top of whatever was behind it. */}
+      <div className="su-page">
+        <div className="su-topbar">
+          <button className="su-back" onClick={onClose}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 12H5M12 19l-7-7 7-7"/>
             </svg>
-            {selectedMusic ? (
-              <span className="su-music-label">
-                <strong>{selectedMusic.name}</strong> · {selectedMusic.artist_name}
-                <em> · from {fmt(selectedMusic.startTime || 0)}</em>
-              </span>
-            ) : (
-              <span>Add music</span>
-            )}
-            {selectedMusic && (
-              <button
-                className="su-music-remove"
-                aria-label="Remove music"
-                onClick={e => { e.stopPropagation(); setSelectedMusic(null); }}
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          <div className="su-caption-row">
-            <input
-              type="text"
-              placeholder="Add a caption…"
-              value={caption}
-              maxLength={200}
-              onChange={e => setCaption(e.target.value)}
-              className="su-caption-input"
-            />
-          </div>
-
-          {error && <p className="su-error">{error}</p>}
-
+            Close
+          </button>
+          <span className="su-topbar-title">Compose your story</span>
           <button
-            className="su-submit"
+            className="su-share"
             disabled={!file || uploading}
             onClick={handleSubmit}
           >
             {uploading ? 'Sharing…' : 'Share to story'}
           </button>
+        </div>
 
+        <div className="su-body">
+          <div className="su-media-pane">
+            {!preview ? (
+              <div
+                className="su-dropzone"
+                onDragOver={e => e.preventDefault()}
+                onDrop={handleDrop}
+                onClick={() => inputRef.current.click()}
+              >
+                <div className="su-drop-icon">↑</div>
+                <p>Drag a photo or video here</p>
+                <span>or click to browse</span>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
+                  style={{ display: 'none' }}
+                  onChange={e => handleFile(e.target.files[0])}
+                />
+              </div>
+            ) : (
+              <div className="su-preview-wrap">
+                {file?.type.startsWith('video')
+                    ? <video
+                        src={preview}
+                        className="su-preview"
+                        autoPlay
+                        loop
+                        playsInline
+                      />
+                  : <img src={preview} alt="preview" className="su-preview" />
+                }
+                <button className="su-change" onClick={() => { setFile(null); setPreview(null); }}>
+                  Change
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="su-content-pane">
+            <p className="su-field-label">Caption</p>
+            <input
+              type="text"
+              placeholder="Say something about this moment…"
+              value={caption}
+              maxLength={200}
+              onChange={e => setCaption(e.target.value)}
+              className="su-caption-field"
+            />
+
+            <p className="su-field-label">Music</p>
+            {selectedMusic ? (
+              <div className="su-music-filled" onClick={() => setShowPicker(true)}>
+                <div className="su-music-art">
+                  {selectedMusic.album_image && (
+                    <img src={selectedMusic.album_image} alt=""
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  )}
+                </div>
+                <div className="su-music-meta">
+                  <p className="su-music-name">{selectedMusic.name}</p>
+                  <p className="su-music-artist">{selectedMusic.artist_name}</p>
+                </div>
+                <span className="su-music-clip">
+                  from {fmt(selectedMusic.startTime || 0)}
+                </span>
+                <button
+                  className="su-music-remove"
+                  aria-label="Remove music"
+                  onClick={e => { e.stopPropagation(); setSelectedMusic(null); }}
+                >
+                  ✕
+                </button>
+              </div>
+            ) : (
+              <button className="su-music-empty" onClick={() => setShowPicker(true)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 18V5l12-2v13"/>
+                  <circle cx="6" cy="18" r="3"/>
+                  <circle cx="18" cy="16" r="3"/>
+                </svg>
+                Add music
+              </button>
+            )}
+
+            {error && <p className="su-error">{error}</p>}
+
+            <p className="su-credit">
+              Previews via{' '}
+              <a href="https://music.apple.com" target="_blank" rel="noreferrer">Apple Music</a>
+              {selectedMusic?.geniusUrl && (
+                <> · Lyrics via{' '}
+                  <a href="https://genius.com" target="_blank" rel="noreferrer">Genius</a>
+                </>
+              )}
+            </p>
+          </div>
         </div>
       </div>
     </>

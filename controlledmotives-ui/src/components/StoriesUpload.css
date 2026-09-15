@@ -1,82 +1,211 @@
-/* ── existing styles ─────────────────────────────────── */
-.su-overlay {
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600&display=swap');
+
+/* ── tokens ───────────────────────────────────────────── */
+:root {
+  --an-ink:         #050504;
+  --an-panel:       #161413;
+  --an-panel-2:     #1D1A18;
+  --an-ivory:       #F3EEE4;
+  --an-ivory-dim:   #B9B2A4;
+  --an-ivory-faint: #6A645A;
+  --an-brass:       #B4894F;
+  --an-brass-hover: #C49A5E;
+  --an-brass-soft:  rgba(180, 137, 79, 0.16);
+  --an-hairline:    #2C2823;
+}
+
+/* ── full-page composer ──────────────────────────────────
+   Was a centered overlay card; a story composer earns a full page —
+   it's the primary task, not an interruption of one, so it now takes
+   the whole viewport the way a native camera/composer screen would
+   rather than floating as a dialog on top of whatever was behind it. */
+.su-page {
   position: fixed; inset: 0; z-index: 1100;
-  background: rgba(0,0,0,0.55);
-  display: flex; align-items: center; justify-content: center;
+  background: var(--an-ink);
+  color: var(--an-ivory);
+  font-family: 'Inter', sans-serif;
+  display: flex; flex-direction: column;
 }
-.su-modal {
-  background: #fff; border-radius: 16px;
-  width: 400px; max-width: 95vw; padding: 24px;
-  display: flex; flex-direction: column; gap: 16px;
+
+.su-topbar {
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 32px;
+  border-bottom: 1px solid var(--an-hairline);
 }
-.su-header { display: flex; align-items: center; justify-content: space-between; }
-.su-header h2 { font-size: 16px; font-weight: 500; margin: 0; }
-.su-close { background: none; border: none; font-size: 18px; cursor: pointer; color: #888; line-height: 1; }
+.su-back {
+  display: flex; align-items: center; gap: 8px;
+  background: none; border: none; cursor: pointer;
+  color: var(--an-ivory-dim); font-size: 13px; font-family: 'Inter', sans-serif;
+  padding: 6px 2px;
+  transition: color 0.15s;
+}
+.su-back:hover { color: var(--an-ivory); }
+.su-topbar-title {
+  font-family: 'Fraunces', serif; font-style: italic; font-weight: 400;
+  font-size: 18px; color: var(--an-ivory); letter-spacing: 0.01em;
+}
+.su-share {
+  background: var(--an-brass); color: #1A1410; border: none;
+  font-family: 'Inter', sans-serif; font-weight: 600; font-size: 13.5px;
+  padding: 10px 22px; cursor: pointer; letter-spacing: 0.01em;
+  transition: background 0.15s, opacity 0.15s;
+}
+.su-share:hover:not(:disabled) { background: var(--an-brass-hover); }
+.su-share:disabled { opacity: 0.35; cursor: default; }
+
+.su-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  min-height: 0;
+}
+@media (max-width: 860px) {
+  .su-body { grid-template-columns: 1fr; overflow-y: auto; }
+}
+
+/* ── media pane ──────────────────────────────────────── */
+.su-media-pane {
+  position: relative;
+  background: #000;
+  border-right: 1px solid var(--an-hairline);
+  min-height: 0;
+  display: flex;
+}
+@media (max-width: 860px) {
+  .su-media-pane { border-right: none; border-bottom: 1px solid var(--an-hairline); height: 46vh; flex-shrink: 0; }
+}
+
 .su-dropzone {
-  border: 1.5px dashed #ccc; border-radius: 12px; min-height: 200px;
+  flex: 1;
+  border: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 8px; cursor: pointer; color: #888; font-size: 14px;
-  transition: border-color 0.15s, background 0.15s;
+  gap: 10px; cursor: pointer; color: var(--an-ivory-dim); font-size: 14px;
+  transition: background 0.15s;
 }
-.su-dropzone:hover { border-color: #999; background: #fafafa; }
-.su-drop-icon { font-size: 32px; color: #bbb; }
-.su-preview-wrap { position: relative; border-radius: 12px; overflow: hidden; max-height: 320px; }
-.su-preview { width: 100%; max-height: 320px; object-fit: cover; display: block; }
+.su-dropzone:hover { background: var(--an-panel); }
+.su-drop-icon {
+  font-size: 30px; color: var(--an-brass);
+  width: 56px; height: 56px; border: 1px solid var(--an-hairline);
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+}
+.su-dropzone span { font-size: 12px; color: var(--an-ivory-faint); }
+
+.su-preview-wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.su-preview { width: 100%; height: 100%; object-fit: cover; display: block; }
+.su-preview-wrap::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(0,0,0,0.5) 100%);
+  pointer-events: none;
+}
 .su-change {
-  position: absolute; bottom: 10px; right: 10px;
-  background: rgba(0,0,0,0.55); color: #fff; border: none;
-  border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+  position: absolute; bottom: 20px; right: 20px; z-index: 2;
+  background: rgba(22,20,19,0.85); color: var(--an-ivory); border: 1px solid var(--an-hairline);
+  padding: 8px 16px; font-size: 12.5px; cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: border-color 0.15s;
 }
-.su-caption-input {
-  width: 100%; border: 1px solid #e0e0e0; border-radius: 8px;
-  padding: 10px 12px; font-size: 14px; outline: none; box-sizing: border-box;
-}
-.su-caption-input:focus { border-color: #aaa; }
-.su-error { font-size: 13px; color: #c00; margin: 0; }
-.su-submit {
-  background: #222; color: #fff; border: none; border-radius: 10px;
-  padding: 12px; font-size: 15px; font-weight: 500; cursor: pointer; transition: opacity 0.15s;
-}
-.su-submit:disabled { opacity: 0.4; cursor: default; }
-.su-submit:not(:disabled):hover { opacity: 0.85; }
+.su-change:hover { border-color: var(--an-brass); }
 
-/* ── music trigger button ──────────────────────────────── */
-.su-music-btn {
-  display: flex; align-items: center; gap: 10px;
-  background: #f5f5f5; border: 1px solid #e8e8e8; border-radius: 10px;
-  padding: 10px 14px; font-size: 14px; color: #333; cursor: pointer;
-  text-align: left; width: 100%; transition: background 0.15s;
+/* ── content pane ────────────────────────────────────── */
+.su-content-pane {
+  padding: 40px 48px;
+  display: flex; flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
 }
-.su-music-btn:hover { background: #efefef; }
-.su-music-btn svg { flex-shrink: 0; color: #555; }
-.su-music-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.su-music-label strong { font-weight: 500; }
-.su-music-label em { color: #888; font-style: normal; font-size: 12px; }
+
+.su-field-label {
+  font-size: 11px; color: var(--an-ivory-dim); margin: 0 0 8px;
+  letter-spacing: 0.02em;
+}
+.su-caption-field {
+  border: none; border-bottom: 1px solid var(--an-hairline);
+  background: none; color: var(--an-ivory);
+  font-family: 'Fraunces', serif; font-style: italic; font-size: 17px;
+  padding: 0 0 10px; width: 100%; outline: none;
+  margin-bottom: 32px;
+  transition: border-color 0.2s;
+}
+.su-caption-field::placeholder { color: var(--an-ivory-faint); }
+.su-caption-field:focus { border-color: var(--an-brass); }
+
+/* music — empty state */
+.su-music-empty {
+  display: flex; align-items: center; gap: 12px;
+  background: none; border: 1px dashed var(--an-hairline);
+  color: var(--an-ivory-dim); font-size: 14px;
+  padding: 16px 18px; cursor: pointer; width: 100%;
+  text-align: left; margin-bottom: 32px;
+  font-family: 'Inter', sans-serif;
+  transition: border-color 0.15s, color 0.15s;
+}
+.su-music-empty:hover { border-color: var(--an-brass); color: var(--an-ivory); }
+.su-music-empty svg { flex-shrink: 0; color: var(--an-brass); }
+
+/* music — selected state */
+.su-music-filled {
+  display: flex; align-items: center; gap: 14px;
+  background: var(--an-panel-2); border: 1px solid var(--an-hairline);
+  padding: 14px 16px; cursor: pointer; margin-bottom: 32px;
+  transition: border-color 0.15s;
+}
+.su-music-filled:hover { border-color: #4A443C; }
+.su-music-art {
+  width: 46px; height: 46px; flex-shrink: 0;
+  background: linear-gradient(135deg,#3a2f22,#1c1712);
+  border: 1px solid var(--an-hairline);
+}
+.su-music-meta { flex: 1; min-width: 0; }
+.su-music-name {
+  font-family: 'Fraunces', serif; font-size: 15px; margin: 0 0 2px;
+  color: var(--an-ivory); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.su-music-artist { font-size: 12px; color: var(--an-ivory-dim); margin: 0; }
+.su-music-clip {
+  font-size: 11px; color: var(--an-brass);
+  border: 1px solid rgba(180,137,79,0.35);
+  padding: 4px 9px; flex-shrink: 0;
+  background: var(--an-brass-soft);
+}
 .su-music-remove {
-  background: none; border: none; color: #aaa; cursor: pointer;
-  font-size: 14px; padding: 0 2px; line-height: 1; flex-shrink: 0;
+  background: none; border: none; color: var(--an-ivory-faint); cursor: pointer;
+  font-size: 14px; padding: 4px; line-height: 1; flex-shrink: 0;
+  transition: color 0.15s;
 }
-.su-music-remove:hover { color: #555; }
+.su-music-remove:hover { color: var(--an-ivory); }
 
-.su-music-btn {
-  cursor: pointer;
+.su-error { font-size: 13px; color: #E08A6E; margin: 0 0 16px; }
+
+.su-credit {
+  margin-top: auto; padding-top: 20px;
+  font-size: 10.5px; color: var(--an-ivory-faint); text-align: left;
 }
-/* ── music picker overlay ──────────────────────────────── */
+.su-credit a { color: #8A8175; }
+
+/* ── music picker overlay ─────────────────────────────────
+   Reskinned to sit on top of the dark full-page composer without
+   clashing — same obsidian/brass tokens, same structure. */
 .mp-overlay {
   position: fixed; inset: 0; z-index: 1200;
-  background: rgba(0,0,0,0.6);
+  background: rgba(0,0,0,0.72);
   display: flex; align-items: flex-end; justify-content: center;
 }
 @media (min-width: 500px) {
   .mp-overlay { align-items: center; }
 }
 .mp-panel {
-  background: #fff; border-radius: 20px 20px 0 0; width: 100%; max-width: 420px;
+  background: var(--an-panel); border: 1px solid var(--an-hairline);
+  border-radius: 0;
+  width: 100%; max-width: 420px;
   max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;
   animation: mp-rise 0.22s cubic-bezier(0.22,1,0.36,1);
+  color: var(--an-ivory);
+  font-family: 'Inter', sans-serif;
 }
 @media (min-width: 500px) {
-  .mp-panel { border-radius: 20px; max-height: 80vh; }
+  .mp-panel { max-height: 80vh; }
 }
 @keyframes mp-rise {
   from { transform: translateY(32px); opacity: 0; }
@@ -85,88 +214,74 @@
 
 .mp-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 18px 20px 12px; border-bottom: 1px solid #f0f0f0;
+  padding: 18px 20px 12px; border-bottom: 1px solid var(--an-hairline);
 }
-.mp-title { font-size: 15px; font-weight: 600; }
-.mp-x { background: none; border: none; font-size: 18px; color: #aaa; cursor: pointer; line-height: 1; }
+.mp-title {
+  font-family: 'Fraunces', serif; font-style: italic; font-size: 16px;
+  color: var(--an-ivory);
+}
+.mp-x { background: none; border: none; font-size: 18px; color: var(--an-ivory-dim); cursor: pointer; line-height: 1; }
+.mp-x:hover { color: var(--an-ivory); }
 
 .mp-search-row {
   display: flex; align-items: center; gap: 8px;
-  margin: 14px 16px 14px; background: #f5f5f5; border-radius: 10px; padding: 0 12px;
+  margin: 14px 16px 14px; background: var(--an-panel-2);
+  border: 1px solid var(--an-hairline);
+  padding: 0 12px;
 }
 .mp-search {
   flex: 1; background: none; border: none; outline: none;
-  font-size: 14px; padding: 10px 0; color: #222;
+  font-size: 14px; padding: 10px 0; color: var(--an-ivory);
+  font-family: 'Inter', sans-serif;
 }
+.mp-search::placeholder { color: var(--an-ivory-faint); }
 
-/* ── genre chips ────────────────────────────────────────
-   Single scrollable row. The earlier attempt to fix clipping switched
-   this to flex-wrap, but with no bounded height the wrapped rows grew
-   the box and overlapped the track list rendered below it instead of
-   pushing it down. Reverting to a single horizontally-scrollable row
-   fixes that, and the clipping bug itself (tops of the pills getting
-   cut off) is fixed separately: both overflow axes are now set
-   explicitly (x: auto, y: hidden) rather than leaving one axis unset —
-   per the CSS Overflow spec, setting only one axis forces the other to
-   compute as `auto` too, and the row height is bumped enough to fit the
-   chip's border + line-height + padding without clipping. Scrollbar is
-   hidden for a cleaner look while staying scrollable via touch/
-   trackpad/shift-scroll. */
 .mp-genres {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   padding: 10px 16px 16px;
-  border-bottom: 1px solid #f5f5f5;
-
+  border-bottom: 1px solid var(--an-hairline);
   height: 44px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
 }
 .mp-genres::-webkit-scrollbar { display: none; }
-
-.mp-genres > * {
-  flex-shrink: 0;
-}
+.mp-genres > * { flex-shrink: 0; }
 .mp-chip {
   white-space: nowrap;
-  background: #f4f4f4;
-  border: 1px solid transparent;
-  border-radius: 20px;
+  background: none;
+  border: 1px solid var(--an-hairline);
+  border-radius: 0;
   padding: 6px 14px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   letter-spacing: 0.01em;
   line-height: 1.4;
-  color: #666;
+  color: var(--an-ivory-dim);
   cursor: pointer;
+  font-family: 'Inter', sans-serif;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
-.mp-chip:hover { background: #ebebeb; color: #333; }
+.mp-chip:hover { border-color: #4A443C; color: var(--an-ivory); }
 .mp-chip--on {
-  background: #1a1a1a;
-  color: #fff;
-  border-color: #1a1a1a;
+  background: var(--an-brass-soft);
+  color: var(--an-ivory);
+  border-color: var(--an-brass);
 }
 
-/* ── recently used ──────────────────────────────────────
-   Fixed-height avatar row — safe to horizontal-scroll here since the
-   chip height is pinned by the 28px art thumbnail, not by text
-   line-height, so it can't hit the same clipping issue as the old
-   genre row. */
 .mp-recent {
   padding: 10px 16px 6px;
-  border-bottom: 1px solid #f5f5f5;
+  border-bottom: 1px solid var(--an-hairline);
 }
 .mp-recent-label {
   display: block;
   font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #aaa;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--an-ivory-faint);
   margin-bottom: 8px;
 }
 .mp-recent-list {
@@ -184,102 +299,114 @@
   gap: 6px;
   flex-shrink: 0;
   max-width: 150px;
-  background: #f4f4f4;
-  border: 1px solid transparent;
+  background: var(--an-panel-2);
+  border: 1px solid var(--an-hairline);
   border-radius: 20px;
   padding: 4px 12px 4px 4px;
   cursor: pointer;
-  transition: background 0.14s ease;
+  transition: border-color 0.14s ease;
 }
-.mp-recent-chip:hover { background: #ebebeb; }
+.mp-recent-chip:hover { border-color: var(--an-brass); }
 .mp-recent-art {
   width: 24px; height: 24px; border-radius: 50%; overflow: hidden;
-  flex-shrink: 0; background: #e2e2e2;
+  flex-shrink: 0; background: #2A2724;
   display: flex; align-items: center; justify-content: center;
 }
 .mp-recent-art img { width: 100%; height: 100%; object-fit: cover; }
 .mp-recent-name {
-  font-size: 12px; font-weight: 500; color: #333;
+  font-size: 12px; font-weight: 500; color: var(--an-ivory);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* track list */
 .mp-list { flex: 1; overflow-y: auto; padding: 4px 0; }
 .mp-skel {
-  height: 56px; margin: 4px 16px; border-radius: 10px;
-  background: #f0f0f0; animation: pulse 1.1s ease-in-out infinite alternate;
+  height: 56px; margin: 4px 16px;
+  background: var(--an-panel-2); animation: pulse 1.1s ease-in-out infinite alternate;
 }
-@keyframes pulse { from { opacity: 0.5; } to { opacity: 1; } }
-.mp-empty { text-align: center; color: #aaa; font-size: 14px; padding: 24px 0; }
+@keyframes pulse { from { opacity: 0.4; } to { opacity: 0.8; } }
+.mp-empty { text-align: center; color: var(--an-ivory-faint); font-size: 14px; padding: 24px 0; }
 
 .mp-track {
   display: flex; align-items: center; gap: 10px;
-  padding: 8px 16px; cursor: pointer; transition: background 0.1s; border-radius: 0;
+  padding: 8px 16px; cursor: pointer; transition: background 0.1s;
 }
-.mp-track:hover { background: #fafafa; }
-.mp-track--on { background: #f5f5f5; }
+.mp-track:hover { background: var(--an-panel-2); }
+.mp-track--on { background: var(--an-panel-2); }
 
 .mp-art {
-  width: 40px; height: 40px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
-  background: #eee; display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; overflow: hidden; flex-shrink: 0;
+  background: #2A2724; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--an-hairline);
 }
 .mp-art img { width: 100%; height: 100%; object-fit: cover; }
-.mp-art-fb { font-size: 18px; color: #bbb; }
+.mp-art-fb { font-size: 18px; color: var(--an-ivory-faint); }
 
 .mp-meta { flex: 1; min-width: 0; }
-.mp-name { font-size: 13px; font-weight: 500; margin: 0 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #222; }
-.mp-artist { font-size: 12px; color: #888; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-name {
+  font-family: 'Fraunces', serif; font-size: 13.5px; font-weight: 400; margin: 0 0 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-ivory);
+}
+.mp-artist { font-size: 12px; color: var(--an-ivory-dim); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-genre-tag { font-size: 10.5px; color: var(--an-ivory-faint); margin: 2px 0 0; }
 
-.mp-dur { font-size: 12px; color: #bbb; flex-shrink: 0; }
+.mp-dur { font-size: 12px; color: var(--an-ivory-faint); flex-shrink: 0; }
 
 .mp-play-btn {
-  width: 32px; height: 32px; border-radius: 50%; border: 1px solid #e0e0e0;
-  background: #fff; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; color: #333; flex-shrink: 0; transition: background 0.1s;
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--an-hairline);
+  background: none; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--an-ivory); flex-shrink: 0; transition: border-color 0.1s;
 }
-.mp-play-btn:hover { background: #f0f0f0; }
+.mp-play-btn:hover { border-color: var(--an-brass); }
 
 /* ── scrubber section ─────────────────────────────────── */
 .mp-scrubber {
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--an-hairline);
   padding: 14px 16px 10px;
-  background: #fafafa;
+  background: var(--an-panel-2);
 }
 .mp-scrubber-head {
   display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
 }
 .mp-scrubber-track { display: flex; align-items: center; gap: 8px; }
 .mp-scrubber-art {
-  width: 32px; height: 32px; border-radius: 6px; overflow: hidden; flex-shrink: 0;
-  background: #e8e8e8; display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; overflow: hidden; flex-shrink: 0;
+  background: #2A2724; border: 1px solid var(--an-hairline);
 }
 .mp-scrubber-art img { width: 100%; height: 100%; object-fit: cover; }
 
+.mp-genius-link { font-size: 11px; color: var(--an-brass); text-decoration: none; }
+.mp-genius-link:hover { text-decoration: underline; }
+
 .mp-clip-label {
-  font-size: 12px; font-weight: 500; color: #555;
-  background: #ebebeb; border-radius: 6px; padding: 3px 8px;
+  font-size: 11px; font-weight: 500; color: var(--an-brass);
+  background: var(--an-brass-soft); border: 1px solid rgba(180,137,79,0.3);
+  padding: 3px 8px;
 }
-.mp-scrubber-hint { font-size: 11px; color: #bbb; margin: 0 0 8px; }
+.mp-scrubber-hint { font-size: 11px; color: var(--an-ivory-faint); margin: 0 0 8px; }
 
 .wf-canvas {
   display: block; width: 100%; height: 56px;
-  border-radius: 8px; background: #f2f2f2;
+  background: var(--an-panel);
+  border: 1px solid var(--an-hairline);
 }
 .mp-scrubber-times {
   display: flex; justify-content: space-between;
-  font-size: 11px; color: #bbb; margin-top: 4px;
+  font-size: 11px; color: var(--an-ivory-faint); margin-top: 4px;
 }
 
 /* ── footer ───────────────────────────────────────────── */
 .mp-footer {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 16px 16px; border-top: 1px solid #f0f0f0;
+  padding: 12px 16px 16px; border-top: 1px solid var(--an-hairline);
 }
-.mp-credit { font-size: 11px; color: #ccc; margin: 0; }
-.mp-credit a { color: #aaa; }
+.mp-credit { font-size: 10.5px; color: var(--an-ivory-faint); margin: 0; }
+.mp-credit a { color: #8A8175; }
 .mp-confirm {
-  background: #222; color: #fff; border: none; border-radius: 10px;
-  padding: 9px 20px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity 0.15s;
+  background: var(--an-brass); color: #1A1410; border: none;
+  padding: 9px 20px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: background 0.15s, opacity 0.15s;
 }
 .mp-confirm:disabled { opacity: 0.35; cursor: default; }
-.mp-confirm:not(:disabled):hover { opacity: 0.82; }
+.mp-confirm:not(:disabled):hover { background: var(--an-brass-hover); }
