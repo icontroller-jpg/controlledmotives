@@ -298,7 +298,18 @@ function MusicPicker({ onSelect, onClose }) {
     setPicked(track);
     setStartTime(0);
     setGeniusUrl(null);
-    if (audioRef.current) { audioRef.current.pause(); setPlayingId(null); }
+    // Selecting a track starts the full preview playing immediately —
+    // the user shouldn't have to hit play separately just to hear what
+    // they picked. Starts from 0 since startTime just got reset above;
+    // scrubbing afterward re-seeks this same audio element via
+    // handleStartTime.
+    const audio = audioRef.current;
+    if (audio) {
+      audio.src = track.audio;
+      audio.currentTime = 0;
+      audio.play().catch(err => console.warn('Play blocked:', err));
+      setPlayingId(track.id);
+    }
     // Fetch Genius lyrics link silently in background
     getGeniusUrl(track.name, track.artist_name).then(url => setGeniusUrl(url));
   };
