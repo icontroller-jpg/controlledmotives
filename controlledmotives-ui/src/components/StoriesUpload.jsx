@@ -463,7 +463,7 @@ function MusicPicker({ onSelect, onClose }) {
                   <p className="mp-name" style={{ marginBottom: 2 }}>{picked.name}</p>
                   <p className="mp-artist">{picked.artist_name}</p>
                   {geniusUrl && (
-
+                    <a
                       className="mp-genius-link"
                       href={geniusUrl}
                       target="_blank"
