@@ -100,28 +100,32 @@
 }
 
 /* ── genre chips ────────────────────────────────────────
-   Wraps instead of scrolling on one line. The previous version used
-   `overflow-x: auto` with overflow-y left unset — per the CSS Overflow
-   spec, setting either axis to non-`visible` forces the *other* axis to
-   compute as `auto` too, which was silently clipping the tops of the
-   pills whenever the row's box came out a hair short of the button's
-   rendered height. Wrapping removes the need for either overflow value,
-   so there's nothing left to clip, and every category is visible at
-   once instead of hidden behind a scroll affordance. */
+   Single scrollable row. The earlier attempt to fix clipping switched
+   this to flex-wrap, but with no bounded height the wrapped rows grew
+   the box and overlapped the track list rendered below it instead of
+   pushing it down. Reverting to a single horizontally-scrollable row
+   fixes that, and the clipping bug itself (tops of the pills getting
+   cut off) is fixed separately: both overflow axes are now set
+   explicitly (x: auto, y: hidden) rather than leaving one axis unset —
+   per the CSS Overflow spec, setting only one axis forces the other to
+   compute as `auto` too, and the row height is bumped enough to fit the
+   chip's border + line-height + padding without clipping. Scrollbar is
+   hidden for a cleaner look while staying scrollable via touch/
+   trackpad/shift-scroll. */
 .mp-genres {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
   padding: 10px 16px 16px;
   border-bottom: 1px solid #f5f5f5;
 
-  /* Let all genre rows be visible */
-  height: auto;
-  min-height: 52px;
-  max-height: none;
-  overflow: visible;
+  height: 44px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+.mp-genres::-webkit-scrollbar { display: none; }
 
 .mp-genres > * {
   flex-shrink: 0;
