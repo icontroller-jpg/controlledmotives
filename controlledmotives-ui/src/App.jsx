@@ -18,6 +18,7 @@ import ViewProfile from './pages/ViewProfile';
 import PricingPage from './pages/PricingPage';
 import CollectorProfile from './pages/CollectorProfile';
 import Search from './pages/Search';
+import Settings from './pages/Settings';
 import Terms from './components/Terms';
 import Help from './components/Help';
 import About from './components/About';
@@ -179,6 +180,16 @@ export default function App() {
              <Route path="/edit-post/:postId" element={
               <RequireAuth><EditPost /></RequireAuth>
             } />
+
+            {/* Site-wide settings. Both paths render the same page —
+                :tab just deep-links a section (/settings/privacy). */}
+            <Route path="settings" element={
+              <RequireAuth><Settings /></RequireAuth>
+            } />
+            <Route path="settings/:tab" element={
+              <RequireAuth><Settings /></RequireAuth>
+            } />
+
             <Route path="wallet" element={
               <RequireAuth><WalletDashboard /></RequireAuth>
             } />

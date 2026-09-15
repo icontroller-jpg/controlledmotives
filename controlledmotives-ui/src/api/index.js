@@ -9,6 +9,49 @@ const getAuthHeaders = () => {
     : { 'Content-Type': 'application/json' };
 };
 
+// ── Error surfacing ────────────────────────────────────────────────────────
+// Previously every non-ok response threw a bare `API error <status>` and the
+// body was discarded. That's fine for background reads, but useless for
+// forms — "API error 400" tells the user nothing when the real answer is
+// "current password is incorrect" or "that username is taken".
+//
+// This reads the body once and pulls out, in order of preference:
+//   • DRF's `detail` (APIException, PermissionDenied, NotFound, ...)
+//   • a custom `error` key (used by register, some wallet views)
+//   • serializer field errors — {"username": ["Already taken."]} — flattened
+//
+// The fallback is the exact old string, and `err.status` is attached, so
+// existing call sites that sniff `err.message.includes('401')` or branch on
+// the status code behave the same as before.
+
+const throwApiError = async (res, prefix = 'API error') => {
+  let data = null;
+  try {
+    const text = await res.text();
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Non-JSON body (HTML error page, empty 500) — fall through to default.
+  }
+
+  let msg = null;
+  if (data && typeof data === 'object') {
+    msg = data.detail || data.error || null;
+    if (!msg) {
+      const fieldErrors = Object.values(data)
+        .flat()
+        .filter(v => typeof v === 'string');
+      if (fieldErrors.length) msg = fieldErrors.join(' ');
+    }
+  } else if (typeof data === 'string' && data.trim()) {
+    msg = data;
+  }
+
+  const err = new Error(msg || `${prefix} ${res.status}`);
+  err.status = res.status;
+  err.data   = data;
+  throw err;
+};
+
 // ── Session expiry ────────────────────────────────────────────────────────
 // Called whenever a token refresh fails (refresh token missing/expired/
 // invalid). Always clears stale auth state.
@@ -100,7 +143,7 @@ const get = async (path, auth = false, _retry = true, redirectOnExpiry = true) =
       return handleSessionExpired(redirectOnExpiry);
     }
   }
-  if (!res.ok) throw new Error(`API error ${res.status}`);
+  if (!res.ok) return throwApiError(res);
   return res.json();
 };
 
@@ -124,13 +167,14 @@ const post = async (path, body, auth = true, _retry = true, redirectOnExpiry = t
       return handleSessionExpired(redirectOnExpiry);
     }
   }
-  if (!res.ok) throw new Error(`API error ${res.status}`);
-  return res.json();
+  if (!res.ok) return throwApiError(res);
+  return res.status === 204 ? null : res.json();
 };
 
 // PATCH — partial update. Mirrors post()'s auth/refresh/retry behavior.
 // Used for things like updatePost, which hits DRF's partial_update via
-// PATCH /api/posts/<id>/ (PostViewSet already enforces ownership there).
+// PATCH /api/posts/<id>/ (PostViewSet already enforces ownership there),
+// and for the settings page's per-field saves.
 const patch = async (path, body, _retry = true, redirectOnExpiry = true) => {
   let res;
   try {
@@ -151,7 +195,7 @@ const patch = async (path, body, _retry = true, redirectOnExpiry = true) => {
       return handleSessionExpired(redirectOnExpiry);
     }
   }
-  if (!res.ok) throw new Error(`API error ${res.status}`);
+  if (!res.ok) return throwApiError(res);
   return res.status === 204 ? null : res.json();
 };
 
@@ -174,7 +218,7 @@ const del = async (path, _retry = true, redirectOnExpiry = true) => {
       return handleSessionExpired(redirectOnExpiry);
     }
   }
-  if (!res.ok) throw new Error(`API error ${res.status}`);
+  if (!res.ok) return throwApiError(res);
   return res.status === 204 ? null : res.json();
 };
 
@@ -200,7 +244,7 @@ const uploadFile = async (path, formData, _retry = true, redirectOnExpiry = true
       return handleSessionExpired(redirectOnExpiry);
     }
   }
-  if (!res.ok) throw new Error(`Upload error ${res.status}`);
+  if (!res.ok) return throwApiError(res, 'Upload error');
   return res.json();
 };
 
@@ -404,6 +448,21 @@ export const api = {
   getUserArtworks:   (username) => get(`/api/users/${username}/artworks/`, true, true, false),
   // action
   toggleFollow:      (userId)   => post(`/api/follow/${userId}/`, {}),
+
+  // ── Settings ───────────────────────────────────────────────────────────
+  // The site-wide /settings page. getSettings is a background read on mount
+  // (redirectOnExpiry: false — RequireAuth already gates the route, so a
+  // stale token should surface an error banner, not a mid-render redirect).
+  // Everything else is a deliberate click and keeps the default redirect.
+  //
+  // read
+  getSettings:        ()      => get('/api/settings/', true, true, false),
+  // actions
+  updateSettings:     (body)  => patch('/api/settings/', body),
+  changePassword:     (body)  => post('/api/auth/change-password/', body),
+  revokeAllSessions:  ()      => post('/api/auth/sessions/revoke-all/', {}),
+  deactivateAccount:  ()      => post('/api/settings/deactivate/', {}),
+  deleteAccount:      ()      => del('/api/settings/delete-account/'),
 
   // ── Pexels ─────────────────────────────────────────────────────────────
   getPexelsVideos: (query, page = 1) =>
