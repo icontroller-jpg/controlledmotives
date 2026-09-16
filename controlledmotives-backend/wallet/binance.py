@@ -40,6 +40,20 @@ def _get_proxy():
         "https": proxy_url,
     }
 
+
+# ─────────────────────────────────────────────────────────────────────────
+# TEMPORARY DIAGNOSTIC — remove once the -2015 IP mismatch is resolved.
+# Logs the IP the proxy is actually egressing from, so it shows up in
+# Render's log stream right next to any Binance auth error.
+# ─────────────────────────────────────────────────────────────────────────
+def _log_proxy_egress_ip():
+    try:
+        resp = requests.get("https://api.ipify.org", proxies=_get_proxy(), timeout=10)
+        log.warning("[binance_diag] proxy egress IP: %s", resp.text)
+    except Exception as e:
+        log.warning("[binance_diag] failed to check proxy egress IP: %s", e)
+
+
 def get_market_price(symbol="ETHUSDT"):
     url = "https://api.binance.com/api/v3/ticker/price"
     response = requests.get(
@@ -71,6 +85,10 @@ def _signed_request(method: str, path: str, params: dict | None = None, timeout:
     api_secret = settings.BINANCE_API_SECRET
     if not api_key or not api_secret:
         raise RuntimeError("BINANCE_API_KEY / BINANCE_API_SECRET are not configured.")
+
+    # TEMPORARY — see _log_proxy_egress_ip() above. Remove this line once
+    # the -2015 IP mismatch is confirmed resolved.
+    _log_proxy_egress_ip()
 
     params = dict(params or {})
     params["timestamp"] = int(time.time() * 1000)
