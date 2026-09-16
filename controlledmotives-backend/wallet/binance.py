@@ -190,4 +190,14 @@ def get_withdraw_history(coin: str = "USDT", limit: int = 20) -> list:
 def get_account_balances() -> dict:
     """Spot account snapshot — useful for the treasury dashboard."""
     data = _signed_request("GET", "/api/v3/account", {})
-    return {b["asset"]: b for b in data.get("balances", []) if float(b["free"]) > 0 or float(b["locked"]) > 0}
+    balances = {b["asset"]: b for b in data.get("balances", []) if float(b["free"]) > 0 or float(b["locked"]) > 0}
+
+    # TEMPORARY DIAGNOSTIC — remove once you've confirmed the actual asset
+    # codes sitting in the account (e.g. to find the right `fromAsset` for
+    # Convert). Logs asset codes + free/locked amounts, nothing else.
+    log.warning(
+        "[binance_diag] account balances: %s",
+        {asset: {"free": b["free"], "locked": b["locked"]} for asset, b in balances.items()},
+    )
+
+    return balances
