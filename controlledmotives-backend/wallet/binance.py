@@ -24,10 +24,30 @@ log = logging.getLogger(__name__)
 
 BINANCE_BASE_URL = "https://api.binance.com"
 
+def _get_proxy():
+    host = getattr(settings, "BINANCE_PROXY_HOST", "")
+    port = getattr(settings, "BINANCE_PROXY_PORT", "3128")
+    username = getattr(settings, "BINANCE_PROXY_USERNAME", "")
+    password = getattr(settings, "BINANCE_PROXY_PASSWORD", "")
+
+    if not all([host, port, username, password]):
+        return None
+
+    proxy_url = f"http://{username}:{password}@{host}:{port}"
+
+    return {
+        "http": proxy_url,
+        "https": proxy_url,
+    }
 
 def get_market_price(symbol="ETHUSDT"):
     url = "https://api.binance.com/api/v3/ticker/price"
-    response = requests.get(url, params={"symbol": symbol}, timeout=10)
+    response = requests.get(
+        url,
+        params={"symbol": symbol},
+        proxies=_get_proxy(),
+        timeout=10,
+    )
     response.raise_for_status()
     return float(response.json()["price"])
 
@@ -63,7 +83,13 @@ def _signed_request(method: str, path: str, params: dict | None = None, timeout:
     url = f"{BINANCE_BASE_URL}{path}?{query}"
     headers = {"X-MBX-APIKEY": api_key}
 
-    resp = requests.request(method, url, headers=headers, timeout=timeout)
+    resp = requests.request(
+        method,
+        url,
+        headers=headers,
+        proxies=_get_proxy(),
+        timeout=timeout,
+    )
     resp.raise_for_status()
     return resp.json()
 
