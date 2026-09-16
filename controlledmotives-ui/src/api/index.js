@@ -521,6 +521,10 @@ export const api = {
   // session just fails the fetch inside the viewers modal (shows its
   // error state) instead of yanking the user out of the story viewer
   // to /login over what's ultimately a read, not a write.
+  recordBinanceP2PBuy:     (body) => post('/api/wallet/treasury/binance/p2p-buy/', body),
+  confirmBinancePartnerInr: (conversionId, amount) =>
+  post(`/api/wallet/treasury/binance/confirm-partner/${conversionId}/`, { amount }),
+
   getStoryViewers: (id)       => get(`/api/stories/${id}/viewers/`, true, true, false),
   // actions
   uploadStory:     (formData) => uploadFile('/api/stories/', formData),

@@ -8,11 +8,14 @@ WalletBalance     — internal ledger balance (fast, no RPC needed)
 WalletTransaction — full audit trail: internal transfers + on-chain sends
 """
 
+from decimal import Decimal
+import random
+
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
 from django.db import transaction as db_transaction
-from decimal import Decimal
+from datetime import timedelta
 from auditlog.registry import auditlog
 
 # --------------------------------------------------------------------------- #
@@ -236,14 +239,6 @@ def transfer_internal(
         )
 
     return tx
-
-
-
-
-
-from django.utils import timezone
-from datetime import timedelta
-import random
 
 
 class WithdrawalOTP(models.Model):
@@ -641,25 +636,13 @@ class RazorpayXPayout(models.Model):
         return f"{self.user} — ${self.amount_usd} {self.mode} [{self.status}]"
 
 
-from decimal import Decimal
-
-from django.conf import settings
-from django.db import models
-from django.db import transaction as db_transaction
-
-from .models import AssetBalance, get_or_create_balance  # already exists
-
 # --------------------------------------------------------------------------- #
-#  Constants                                                                   #
+#  ArtSale                                                                     #
 # --------------------------------------------------------------------------- #
 
 PLATFORM_FEE_PERCENT = Decimal("1.9")
 TREASURY_USERNAME = "TREASURY"  # dedicated internal user
 
-
-# --------------------------------------------------------------------------- #
-#  ArtSale                                                                     #
-# --------------------------------------------------------------------------- #
 
 class ArtSale(models.Model):
     """
@@ -749,26 +732,36 @@ def credit_treasury(asset: str, amount: Decimal) -> None:
     )
     treasury_bal.credit(amount)
 
+
 # --------------------------------------------------------------------------- #
-#  Binance treasury bridge — Paynow (Zimbabwe, USD/ZWL) → Binance Convert     #
-#  (fiat-pegged balance → USDT) → USDT withdrawn on-chain to the Indian       #
-#  exchange / liquidity partner → later wired into RazorpayX (India, INR).   #
+#  Binance treasury bridge — Paynow (Zimbabwe, USD) → manual P2P buy (staff   #
+#  executes the trade by hand on Binance P2P, logs the rate) → USDT          #
+#  withdrawn on-chain to the Indian exchange / liquidity partner → partner   #
+#  confirms INR credited → unlocks RazorpayX (India, INR) payouts.           #
 #                                                                              #
 #  Staff-initiated, API-executed: staff triggers each leg from the treasury   #
-#  dashboard, this app calls Binance's real Convert/Withdraw endpoints, and   #
-#  the response is recorded here for audit + reconciliation against          #
+#  dashboard, this app calls Binance's real Withdraw endpoint (the buy leg    #
+#  is manual-entry, not an API call — see p2p_trader_note/p2p_rate below),    #
+#  and the response is recorded here for audit + reconciliation against      #
 #  PlatformTreasury's running USDT balance.                                  #
 # --------------------------------------------------------------------------- #
 
 class BinanceTreasuryConversion(models.Model):
     """
     Audit record for every Binance treasury operation:
-        BUY      — fiat-pegged asset converted to USDT (Convert API)
+        BUY      — fiat sold for USDT via manual P2P trade (staff executes
+                   the trade by hand on Binance P2P, choosing the
+                   counterparty/rate themselves, then logs it here —
+                   Binance Convert doesn't apply, since the source funds
+                   are never a Binance balance to begin with; see
+                   p2p_trader_note/p2p_rate below)
         WITHDRAW — USDT sent on-chain to the Indian exchange / liquidity
-                   partner's deposit address (Withdraw API)
+                   partner's deposit address (Withdraw API), later
+                   reconciled against a partner-confirmed INR amount that
+                   gates RazorpayX payouts (see amount_inr_confirmed)
     """
     class Direction(models.TextChoices):
-        BUY      = "buy",      "Buy (fiat asset → USDT via Convert)"
+        BUY      = "buy",      "Buy (fiat → USDT via manual P2P)"
         WITHDRAW = "withdraw", "Withdraw (USDT → on-chain to liquidity partner)"
 
     class Status(models.TextChoices):
@@ -785,23 +778,34 @@ class BinanceTreasuryConversion(models.Model):
     )
     direction = models.CharField(max_length=10, choices=Direction.choices)
 
-    # For BUY: fiat-pegged amount converted. For WITHDRAW: USDT amount sent.
+    # For BUY: fiat amount sold. For WITHDRAW: USDT amount sent.
     source_amount   = models.DecimalField(max_digits=20, decimal_places=6)
     source_currency = models.CharField(max_length=10)  # e.g. "USD" (buy) or "USDT" (withdraw)
 
-    # For BUY: USDT amount received back from Convert. For WITHDRAW: null
-    # (the destination amount is the recipient exchange's problem, not ours —
-    # we only know what left our Binance account, minus network fee).
+    # For BUY: USDT amount received from the P2P trade. For WITHDRAW: null.
     settled_amount   = models.DecimalField(max_digits=20, decimal_places=6, null=True, blank=True)
     settled_currency = models.CharField(max_length=10, blank=True)
+
+    # BUY-only: manual P2P trade details — replaces the old Convert-quote
+    # workflow (binance_quote_id/binance_order_id below are kept for
+    # historical rows only; new BUY rows don't populate them).
+    p2p_trader_note = models.CharField(max_length=255, blank=True, help_text="Which trader/ad was used, for audit.")
+    p2p_rate        = models.DecimalField(max_digits=18, decimal_places=8, null=True, blank=True, help_text="Fiat per 1 USDT, as quoted by that ad.")
 
     # WITHDRAW-only: destination on-chain details
     network             = models.CharField(max_length=20, blank=True)  # e.g. "TRX", "BSC"
     destination_address = models.CharField(max_length=128, blank=True)
     tx_hash              = models.CharField(max_length=128, blank=True)
 
-    binance_quote_id    = models.CharField(max_length=64, blank=True, db_index=True)  # BUY
-    binance_order_id    = models.CharField(max_length=64, blank=True, db_index=True)  # BUY
+    # WITHDRAW-only: partner-side INR confirmation + how much of it has
+    # been allocated to RazorpayX payouts so far (see razorpayx_views.py's
+    # _allocate_inr_to_treasury / RazorpayXPayoutAllocation).
+    amount_inr_confirmed = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    amount_inr_allocated = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0.00"))
+
+    # Legacy — historical BUY rows only, from the retired Convert-quote flow.
+    binance_quote_id    = models.CharField(max_length=64, blank=True, db_index=True)
+    binance_order_id    = models.CharField(max_length=64, blank=True, db_index=True)
     binance_withdraw_id = models.CharField(max_length=64, blank=True, db_index=True)  # WITHDRAW
 
     status         = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
@@ -817,6 +821,22 @@ class BinanceTreasuryConversion(models.Model):
 
     def __str__(self):
         return f"{self.direction} {self.source_amount} {self.source_currency} [{self.status}]"
+
+
+class RazorpayXPayoutAllocation(models.Model):
+    """
+    Which BinanceTreasuryConversion(s) backed a given RazorpayXPayout, and
+    how much INR each contributed. Exists so a payout that fails
+    asynchronously (via webhook, after Razorpay already accepted it) can
+    have its treasury allocation reversed precisely — the webhook has no
+    access to razorpayx_withdraw's in-memory allocation list, since it's
+    a separate request/process entirely.
+    """
+    payout      = models.ForeignKey(RazorpayXPayout, on_delete=models.CASCADE, related_name="treasury_allocations")
+    conversion  = models.ForeignKey(BinanceTreasuryConversion, on_delete=models.PROTECT, related_name="payout_allocations")
+    amount_inr  = models.DecimalField(max_digits=18, decimal_places=2)
+    reversed    = models.BooleanField(default=False)
+    created_at  = models.DateTimeField(auto_now_add=True)
 
 
 auditlog.register(AssetBalance)

@@ -9,6 +9,18 @@ account of type bank_account or vpa — so this file mirrors
 payout_views.py's shape (setup/attach → list → delete → withdraw) with
 those two destination types instead of a card.
 
+Payouts are gated by treasury: a payout can only fire against settled
+INR that a staff member has confirmed a partner actually credited to
+the RazorpayX account — tracked on BinanceTreasuryConversion rows
+(direction=WITHDRAW, amount_inr_confirmed set) via
+binance_confirm_partner_inr in binance_treasury_views.py.
+
+Every payout's treasury allocation is persisted as
+RazorpayXPayoutAllocation row(s), not just held in memory — this lets
+both the synchronous failure branches below AND the async webhook
+reverse a specific payout's allocation precisely, without drifting out
+of sync with each other.
+
 Mount in wallet/urls.py — see bottom of this file for the urlpatterns snippet.
 
 Required env vars (add to .env / Render dashboard):
@@ -23,9 +35,10 @@ Flow:
        Contact + Fund Account, saves PayoutBankAccount
     2. GET    payout/bank-accounts/                 → list saved accounts
     3. DELETE payout/bank-accounts/<id>/            → remove one
-    4. POST   payout/razorpayx/withdraw/            → debit balance +
-       trigger RazorpayX payout
-    5. POST   payout/razorpayx/webhook/             → payout status updates
+    4. POST   payout/razorpayx/withdraw/            → debit balance,
+       allocate settled treasury, trigger RazorpayX payout
+    5. POST   payout/razorpayx/webhook/             → payout status updates,
+       reverses treasury allocation on async failure/reversal
 """
 
 import hmac
@@ -46,6 +59,7 @@ from rest_framework.response import Response
 
 from .models import AssetBalance, get_or_create_balance
 from .models import PayoutBankAccount, RazorpayXPayout, WithdrawalOTP
+from .models import BinanceTreasuryConversion, RazorpayXPayoutAllocation
 from .throttles import WithdrawalThrottle
 
 import logging
@@ -113,10 +127,94 @@ def _refund_balance(user, amount_usd: Decimal):
     try:
         get_or_create_balance(user, "USD").credit(amount_usd)
     except Exception:
-        import logging
-        logging.getLogger(__name__).error(
+        log.error(
             f"REFUND FAILED for user {user.id} amount {amount_usd} USD (razorpayx)"
         )
+
+
+def _inr_available(c: BinanceTreasuryConversion) -> Decimal:
+    if c.amount_inr_confirmed is None:
+        return Decimal("0.00")
+    return c.amount_inr_confirmed - c.amount_inr_allocated
+
+
+def _allocate_inr_to_treasury(amount_inr: Decimal) -> list:
+    """
+    FIFO-allocates amount_inr against BinanceTreasuryConversion rows
+    (direction=WITHDRAW, amount_inr_confirmed set), oldest created_at
+    first. Must be called inside a db_transaction.atomic() block, since
+    it takes row locks via select_for_update() that only exist within a
+    transaction.
+    Returns [(conversion_id, amount_taken), ...] — this is an in-memory
+    return value only; the caller is responsible for persisting it as
+    RazorpayXPayoutAllocation rows once a payout_record exists (see
+    razorpayx_withdraw below).
+    Raises RuntimeError if availability is insufficient (rolls back the
+    whole atomic block, including the USD debit, since the exception
+    propagates out uncaught by design).
+    """
+    remaining = amount_inr
+    allocations = []
+    conversions = (
+        BinanceTreasuryConversion.objects
+        .filter(
+            direction=BinanceTreasuryConversion.Direction.WITHDRAW,
+            amount_inr_confirmed__isnull=False,
+        )
+        .select_for_update()
+        .order_by("created_at")
+    )
+    for conversion in conversions:
+        if remaining <= 0:
+            break
+        available = _inr_available(conversion)
+        if available <= 0:
+            continue
+        take = min(available, remaining)
+        conversion.amount_inr_allocated += take
+        conversion.save(update_fields=["amount_inr_allocated", "updated_at"])
+        allocations.append((conversion.id, take))
+        remaining -= take
+
+    if remaining > 0:
+        raise RuntimeError(
+            f"Treasury allocation shortfall: {remaining} INR unallocated (requested {amount_inr})."
+        )
+    return allocations
+
+
+def _persist_payout_allocations(payout: RazorpayXPayout, allocations: list):
+    """Writes the in-memory allocation list from _allocate_inr_to_treasury
+    as RazorpayXPayoutAllocation rows against this payout, so it can be
+    reversed later — synchronously or from the webhook — without needing
+    the original in-memory list."""
+    RazorpayXPayoutAllocation.objects.bulk_create([
+        RazorpayXPayoutAllocation(payout=payout, conversion_id=conversion_id, amount_inr=amount)
+        for conversion_id, amount in allocations
+    ])
+
+
+def _reverse_payout_treasury_allocations(payout: RazorpayXPayout):
+    """
+    Reverses ALL not-yet-reversed RazorpayXPayoutAllocation rows for this
+    payout — i.e. credits each conversion's amount_inr_allocated back
+    down. Idempotent: already-reversed rows (reversed=True) are skipped,
+    so calling this twice for the same payout (e.g. a duplicate webhook
+    delivery, or webhook after a synchronous failure already reversed it)
+    is safe and does not double-credit the treasury.
+    """
+    with db_transaction.atomic():
+        rows = (
+            RazorpayXPayoutAllocation.objects
+            .filter(payout=payout, reversed=False)
+            .select_for_update()
+        )
+        for row in rows:
+            conversion = BinanceTreasuryConversion.objects.select_for_update().get(id=row.conversion_id)
+            conversion.amount_inr_allocated -= row.amount_inr
+            conversion.save(update_fields=["amount_inr_allocated", "updated_at"])
+            row.reversed = True
+            row.save(update_fields=["reversed"])
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -152,12 +250,6 @@ def _payout_bank_account_add(request):
     if account_type not in (PayoutBankAccount.AccountType.BANK, PayoutBankAccount.AccountType.UPI):
         return Response({"error": "account_type must be 'bank' or 'upi'."}, status=400)
 
-    # ── Explicit config check — this is almost certainly what's crashing.
-    # Without this check, a missing key means _razorpay_auth() returns
-    # (None, None), requests silently sends unauthenticated, Razorpay
-    # returns a 401 as HTML/plain-text (not JSON), and .json() on that
-    # response throws deep inside the try block below — that's a plausible
-    # source of an unhandled exception that never reaches your except. ──
     missing = [name for name, val in (
         ("RAZORPAY_KEY_ID", RAZORPAY_KEY_ID),
         ("RAZORPAY_KEY_SECRET", RAZORPAY_KEY_SECRET),
@@ -194,7 +286,6 @@ def _payout_bank_account_add(request):
         log.error(f"[payout_bank_account_add] Razorpay contact creation network error: {e}")
         return Response({"error": f"Could not create Razorpay contact: {e}"}, status=502)
     except ValueError as e:
-        # contact_resp.json() failed to parse — response wasn't JSON at all
         raw = contact_resp.text if 'contact_resp' in dir() else "<no response>"
         log.error(f"[payout_bank_account_add] Razorpay contact response not JSON: {raw}")
         return Response({"error": "Razorpay returned an unexpected response.", "error_type": "RAZORPAY_BAD_RESPONSE"}, status=502)
@@ -321,6 +412,16 @@ def razorpayx_withdraw(request):
     the existing USD→INR one just compounds price-feed risk for no benefit.
     If you want ETH-source withdrawals here too, copy payout_withdraw's
     ETH-conversion block before the debit below.
+
+    Gated by treasury: this only fires against INR a staff member has
+    confirmed a partner actually credited. The USD debit, availability
+    check, and treasury allocation all happen inside one atomic block.
+    Once payout_record exists, the allocation is persisted as
+    RazorpayXPayoutAllocation rows — every failure branch below (sync
+    Razorpay rejection/timeout/network error) reverses those rows via
+    _reverse_payout_treasury_allocations, and the webhook does the same
+    for async failures, so both paths converge on the same reversal logic
+    instead of drifting.
     """
     if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
         return Response({"error": "Razorpay is not configured on the server."}, status=500)
@@ -382,13 +483,30 @@ def razorpayx_withdraw(request):
     amount_paise = int((amount_inr * 100).to_integral_value())
     idempotency_key = f"payout_{request.user.id}_{int(time.time() * 1000)}"
 
-    # ── Debit internal USD balance ──
+    # ── Debit internal USD balance + allocate against settled treasury,
+    #    atomically. ──
+    allocations = None
     try:
         with db_transaction.atomic():
+            available = sum(
+                (_inr_available(c) for c in BinanceTreasuryConversion.objects.filter(
+                    direction=BinanceTreasuryConversion.Direction.WITHDRAW,
+                    amount_inr_confirmed__isnull=False,
+                ).select_for_update()),
+                Decimal("0.00"),
+            )
+            if available < amount_inr:
+                return Response({"error": "Settled INR treasury balance is insufficient for this payout."}, status=409)
+
             balance = get_or_create_balance(request.user, "USD")
             balance.debit(amount_usd)  # raises ValueError if insufficient
+
+            allocations = _allocate_inr_to_treasury(amount_inr)
     except ValueError as e:
         return Response({"error": str(e)}, status=400)
+    except RuntimeError as e:
+        log.error(f"[razorpayx_withdraw] {e}")
+        return Response({"error": "Settled INR treasury balance is insufficient for this payout."}, status=409)
 
     payout_record = RazorpayXPayout.objects.create(
         user=request.user,
@@ -399,6 +517,7 @@ def razorpayx_withdraw(request):
         idempotency_key=idempotency_key,
         status=RazorpayXPayout.Status.PENDING,
     )
+    _persist_payout_allocations(payout_record, allocations)
 
     # ── Trigger RazorpayX payout ──
     payload = {
@@ -435,44 +554,23 @@ def razorpayx_withdraw(request):
             timeout=15,
         )
 
-        # Always capture Razorpay's actual response
-        log.info(
-            "[RazorpayX] HTTP status=%s",
-            resp.status_code,
-        )
+        log.info("[RazorpayX] HTTP status=%s", resp.status_code)
 
         if not resp.ok:
-            # Do NOT hide Razorpay's error body
             try:
                 razorpay_error = resp.json()
             except ValueError:
-                razorpay_error = {
-                    "raw_response": resp.text
-                }
+                razorpay_error = {"raw_response": resp.text}
 
-            log.error(
-                "[RazorpayX] Payout rejected: %s",
-                razorpay_error,
-            )
+            log.error("[RazorpayX] Payout rejected: %s", razorpay_error)
 
-            # Refund the internal USD balance
             _refund_balance(request.user, amount_usd)
+            _reverse_payout_treasury_allocations(payout_record)
 
             payout_record.status = RazorpayXPayout.Status.FAILED
-
-            # Store useful error information instead of only
-            # "400 Client Error"
             payout_record.failure_reason = str(razorpay_error)[:1000]
+            payout_record.save(update_fields=["status", "failure_reason", "updated_at"])
 
-            payout_record.save(
-                update_fields=[
-                    "status",
-                    "failure_reason",
-                    "updated_at",
-                ]
-            )
-
-            # Return Razorpay's actual error to the frontend
             return Response(
                 {
                     "success": False,
@@ -487,28 +585,17 @@ def razorpayx_withdraw(request):
                 status=502,
             )
 
-        # Successful Razorpay response
         try:
             rp_payout = resp.json()
         except ValueError:
-            log.error(
-                "[RazorpayX] Successful response was not valid JSON: %s",
-                resp.text,
-            )
+            log.error("[RazorpayX] Successful response was not valid JSON: %s", resp.text)
 
             _refund_balance(request.user, amount_usd)
+            _reverse_payout_treasury_allocations(payout_record)
 
             payout_record.status = RazorpayXPayout.Status.FAILED
-            payout_record.failure_reason = (
-                "Razorpay returned a non-JSON successful response."
-            )
-            payout_record.save(
-                update_fields=[
-                    "status",
-                    "failure_reason",
-                    "updated_at",
-                ]
-            )
+            payout_record.failure_reason = "Razorpay returned a non-JSON successful response."
+            payout_record.save(update_fields=["status", "failure_reason", "updated_at"])
 
             return Response(
                 {
@@ -523,16 +610,11 @@ def razorpayx_withdraw(request):
         log.error("[RazorpayX] Request timed out.")
 
         _refund_balance(request.user, amount_usd)
+        _reverse_payout_treasury_allocations(payout_record)
 
         payout_record.status = RazorpayXPayout.Status.FAILED
         payout_record.failure_reason = "Razorpay request timed out."
-        payout_record.save(
-            update_fields=[
-                "status",
-                "failure_reason",
-                "updated_at",
-            ]
-        )
+        payout_record.save(update_fields=["status", "failure_reason", "updated_at"])
 
         return Response(
             {
@@ -544,21 +626,14 @@ def razorpayx_withdraw(request):
         )
 
     except pyrequests.exceptions.RequestException as e:
-        log.exception(
-            "[RazorpayX] Network/request error while creating payout."
-        )
+        log.exception("[RazorpayX] Network/request error while creating payout.")
 
         _refund_balance(request.user, amount_usd)
+        _reverse_payout_treasury_allocations(payout_record)
 
         payout_record.status = RazorpayXPayout.Status.FAILED
         payout_record.failure_reason = str(e)[:1000]
-        payout_record.save(
-            update_fields=[
-                "status",
-                "failure_reason",
-                "updated_at",
-            ]
-        )
+        payout_record.save(update_fields=["status", "failure_reason", "updated_at"])
 
         return Response(
             {
@@ -636,7 +711,11 @@ def razorpayx_webhook(request):
     RazorpayX POSTs here on payout.processed / payout.failed /
     payout.reversed. Failed/reversed payouts get their USD refunded back
     to the user's AssetBalance — guarded by reversed_to_wallet so a
-    duplicate webhook delivery can't double-credit.
+    duplicate webhook delivery can't double-credit — AND their treasury
+    allocation reversed via _reverse_payout_treasury_allocations, which
+    is separately idempotent (guarded by RazorpayXPayoutAllocation.reversed
+    per row), so a duplicate delivery can't double-credit the treasury
+    either, independent of the wallet-side guard.
     """
     signature = request.META.get("HTTP_X_RAZORPAY_SIGNATURE")
     if not signature or not RAZORPAYX_WEBHOOK_SECRET:
@@ -666,6 +745,7 @@ def razorpayx_webhook(request):
             with db_transaction.atomic():
                 get_or_create_balance(payout.user, "USD").credit(payout.amount_usd)
                 payout.reversed_to_wallet = True
+        _reverse_payout_treasury_allocations(payout)
         payout.save(update_fields=["status", "reversed_to_wallet", "updated_at"])
 
     return Response({"ok": True})

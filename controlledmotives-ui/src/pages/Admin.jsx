@@ -324,29 +324,33 @@ function ModerationTab() {
 
 // ── Treasury tab ─────────────────────────────────────────────────────────
 //
-// Paynow settlement -> Binance Convert (fiat -> USDT) -> Binance Withdraw
-// (USDT on-chain to the Indian exchange) -> reconciled against RazorpayX.
-// Every action here is a real Binance API call — a Convert quote is
-// single-use and expires in ~10s, so the confirm step must happen fast.
-// The 10s countdown below is a conservative client-side timer, not read
-// from Binance's actual validTimestamp field (not available yet) — if
-// the real quote response includes it, swap this for an exact countdown.
-
-const QUOTE_TTL_SECONDS = 10;
+// Paynow settlement -> staff executes a P2P trade by hand on Binance's own
+// P2P UI (picking the trader/rate themselves) -> logs it here, which
+// credits PlatformTreasury('USDT') immediately (it's a completed trade
+// being recorded, not a pending one) -> Binance Withdraw sends USDT
+// on-chain to the Indian exchange/liquidity partner -> once the partner
+// confirms they've credited INR to the RazorpayX account, that amount is
+// logged here too, which is what unlocks razorpayx_withdraw() payouts
+// against it.
+//
+// No Binance API call happens on the buy leg — Convert doesn't apply here
+// (the source funds are a Zimbabwe bank balance, never a Binance balance),
+// so there's no quote/expiry/countdown involved, unlike Withdraw below
+// which is a real Binance API call.
 
 function TreasuryTab() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // convert
-  const [fromAsset, setFromAsset] = useState('USD');
-  const [convertAmount, setConvertAmount] = useState('');
-  const [quote, setQuote] = useState(null);
-  const [quoteSecondsLeft, setQuoteSecondsLeft] = useState(0);
-  const [quoting, setQuoting] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [convertMsg, setConvertMsg] = useState(null);
+  // P2P buy (manual entry — staff already executed the trade on Binance P2P)
+  const [buyAmount, setBuyAmount] = useState('');
+  const [buyCurrency, setBuyCurrency] = useState('USD');
+  const [buyRate, setBuyRate] = useState('');
+  const [buyTraderNote, setBuyTraderNote] = useState('');
+  const [buyNotes, setBuyNotes] = useState('');
+  const [recordingBuy, setRecordingBuy] = useState(false);
+  const [buyMsg, setBuyMsg] = useState(null);
 
   // withdraw
   const [wdAmount, setWdAmount] = useState('');
@@ -357,6 +361,15 @@ function TreasuryTab() {
   const [withdrawMsg, setWithdrawMsg] = useState(null);
 
   const [checkingId, setCheckingId] = useState(null);
+
+  // partner INR confirmation — keyed by conversion id
+  const [partnerInputs, setPartnerInputs] = useState({}); // { [id]: "amount string" }
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [partnerMsg, setPartnerMsg] = useState(null);
+
+  const buyAmountUsdt = (buyAmount && buyRate && Number(buyRate) > 0)
+    ? (Number(buyAmount) / Number(buyRate)).toFixed(8)
+    : null;
 
   const loadDashboard = useCallback(() => {
     setLoading(true);
@@ -369,65 +382,32 @@ function TreasuryTab() {
 
   useEffect(() => { loadDashboard(); }, [loadDashboard]);
 
-  // Countdown on the live quote — Binance quotes expire in ~10s.
-  useEffect(() => {
-    if (!quote) return;
-    setQuoteSecondsLeft(QUOTE_TTL_SECONDS);
-    const interval = setInterval(() => {
-      setQuoteSecondsLeft(s => {
-        if (s <= 1) {
-          clearInterval(interval);
-          setQuote(null);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [quote?.quoteId]);
-
-  const handleGetQuote = async (e) => {
+  const handleRecordP2PBuy = async (e) => {
     e.preventDefault();
-    setConvertMsg(null);
-    if (!fromAsset.trim() || !convertAmount) return;
-    setQuoting(true);
-    try {
-      const q = await api.getBinanceConvertQuote({
-        from_asset: fromAsset.trim().toUpperCase(),
-        amount: convertAmount,
-        to_asset: 'USDT',
-      });
-      setQuote(q);
-    } catch (err) {
-      setConvertMsg({ type: 'error', text: err.message || 'Could not get quote.' });
-    } finally {
-      setQuoting(false);
+    setBuyMsg(null);
+    if (!buyAmount || !buyRate || !buyTraderNote.trim()) {
+      setBuyMsg({ type: 'error', text: 'Amount, rate, and trader note are all required.' });
+      return;
     }
-  };
-
-  const handleConfirmQuote = async () => {
-    if (!quote) return;
-    setConfirming(true);
-    setConvertMsg(null);
+    setRecordingBuy(true);
     try {
-      const result = await api.confirmBinanceConvert({
-        quote_id: quote.quoteId,
-        from_asset: fromAsset.trim().toUpperCase(),
-        amount: convertAmount,
+      const result = await api.recordBinanceP2PBuy({
+        source_amount: buyAmount,
+        source_currency: buyCurrency.trim().toUpperCase(),
+        p2p_rate: buyRate,
+        p2p_trader_note: buyTraderNote.trim(),
+        notes: buyNotes.trim(),
       });
-      setConvertMsg({
-        type: result.status === 'FAILED' ? 'error' : 'ok',
-        text: result.status === 'FAILED'
-          ? (result.failure_reason || 'Conversion failed.')
-          : `Conversion ${result.status.toLowerCase()}.`,
-      });
-      setQuote(null);
-      setConvertAmount('');
+      setBuyMsg({ type: 'ok', text: `Logged: ${result.settled_amount} USDT credited to treasury.` });
+      setBuyAmount('');
+      setBuyRate('');
+      setBuyTraderNote('');
+      setBuyNotes('');
       loadDashboard();
     } catch (err) {
-      setConvertMsg({ type: 'error', text: err.message || 'Could not confirm conversion.' });
+      setBuyMsg({ type: 'error', text: err.message || 'Could not record the P2P buy.' });
     } finally {
-      setConfirming(false);
+      setRecordingBuy(false);
     }
   };
 
@@ -473,6 +453,27 @@ function TreasuryTab() {
       alert(err.message || 'Could not check status.');
     } finally {
       setCheckingId(null);
+    }
+  };
+
+  const handleConfirmPartner = async (id) => {
+    const amount = partnerInputs[id];
+    if (!amount) return;
+    if (!window.confirm(
+      `Confirm the partner actually credited ${amount} INR to the RazorpayX account? This unlocks it for payouts.`
+    )) return;
+
+    setConfirmingId(id);
+    setPartnerMsg(null);
+    try {
+      await api.confirmBinancePartnerInr(id, amount);
+      setPartnerInputs(prev => { const next = { ...prev }; delete next[id]; return next; });
+      setPartnerMsg({ type: 'ok', text: 'Partner INR confirmed — available for payouts.' });
+      loadDashboard();
+    } catch (err) {
+      setPartnerMsg({ type: 'error', text: err.message || 'Could not confirm partner INR.' });
+    } finally {
+      setConfirmingId(null);
     }
   };
 
@@ -527,75 +528,86 @@ function TreasuryTab() {
             </div>
           ))}
         </div>
+
+        <div className="admin-field">
+          <label className="admin-label">Settled INR available for payouts</label>
+          <p style={{ fontSize: 24, fontWeight: 600, margin: '8px 0 0' }}>
+            ₹{dashboard?.inr_available_for_payouts ?? '0.00'}
+          </p>
+        </div>
       </div>
 
-      {/* ── Convert ──────────────────────────────────────────────── */}
-      <form className="admin-form" onSubmit={quote ? undefined : handleGetQuote} style={{ marginBottom: 32 }}>
-        <label className="admin-label">Convert to USDT</label>
+      {/* ── Log a P2P buy ────────────────────────────────────────── */}
+      <form className="admin-form" onSubmit={handleRecordP2PBuy} style={{ marginBottom: 32 }}>
+        <label className="admin-label">Log a P2P buy</label>
+        <p style={{ opacity: 0.6, marginTop: -4, marginBottom: 12, fontSize: 13 }}>
+          Execute the trade yourself on Binance P2P first, then record it here —
+          this doesn't place a trade, it only logs the rate and credits treasury.
+        </p>
         <div className="admin-field-row">
           <div className="admin-field">
-            <label className="admin-label">From asset</label>
-            <input
-              className="admin-input"
-              value={fromAsset}
-              onChange={e => setFromAsset(e.target.value)}
-              placeholder="USD"
-              disabled={!!quote}
-            />
-          </div>
-          <div className="admin-field">
-            <label className="admin-label">Amount</label>
+            <label className="admin-label">Amount sold</label>
             <input
               className="admin-input"
               type="number"
               min="0"
               step="0.01"
-              value={convertAmount}
-              onChange={e => setConvertAmount(e.target.value)}
+              value={buyAmount}
+              onChange={e => setBuyAmount(e.target.value)}
               placeholder="500.00"
-              disabled={!!quote}
+            />
+          </div>
+          <div className="admin-field">
+            <label className="admin-label">Currency</label>
+            <input
+              className="admin-input"
+              value={buyCurrency}
+              onChange={e => setBuyCurrency(e.target.value)}
+              placeholder="USD"
+            />
+          </div>
+          <div className="admin-field">
+            <label className="admin-label">Rate (fiat per 1 USDT)</label>
+            <input
+              className="admin-input"
+              type="number"
+              min="0"
+              step="0.00000001"
+              value={buyRate}
+              onChange={e => setBuyRate(e.target.value)}
+              placeholder="1.00"
             />
           </div>
         </div>
-
-        {!quote && (
-          <div className="admin-form-actions">
-            {convertMsg && (
-              <span className={`admin-status admin-status--${convertMsg.type}`}>{convertMsg.text}</span>
-            )}
-            <button className="admin-btn admin-btn--primary" type="submit" disabled={quoting}>
-              {quoting ? 'Getting quote…' : 'Get quote'}
-            </button>
-          </div>
+        <div className="admin-field">
+          <label className="admin-label">Trader / ad reference</label>
+          <input
+            className="admin-input"
+            value={buyTraderNote}
+            onChange={e => setBuyTraderNote(e.target.value)}
+            placeholder="e.g. merchant username or ad ID, for your own audit trail"
+          />
+        </div>
+        <div className="admin-field">
+          <label className="admin-label">Notes (optional)</label>
+          <input
+            className="admin-input"
+            value={buyNotes}
+            onChange={e => setBuyNotes(e.target.value)}
+            placeholder="e.g. which Paynow settlement batch this covers"
+          />
+        </div>
+        {buyAmountUsdt && (
+          <p style={{ opacity: 0.8, fontSize: 13 }}>≈ {buyAmountUsdt} USDT</p>
         )}
-
-        {quote && (
-          <div style={{ marginTop: 16, padding: 16, border: '1px solid rgba(255,255,255,0.14)' }}>
-            <p>Quote: <strong>{convertAmount} {fromAsset.toUpperCase()}</strong> → <strong>{quote.toAmount} USDT</strong></p>
-            <p>Rate: {quote.ratio}</p>
-            <p style={{ color: quoteSecondsLeft <= 3 ? '#e0837d' : 'inherit' }}>
-              Expires in {quoteSecondsLeft}s — confirm now or it will be discarded.
-            </p>
-            <div className="admin-form-actions">
-              <button
-                type="button"
-                className="admin-btn admin-btn--ghost"
-                onClick={() => setQuote(null)}
-                disabled={confirming}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="admin-btn admin-btn--primary"
-                onClick={handleConfirmQuote}
-                disabled={confirming || quoteSecondsLeft === 0}
-              >
-                {confirming ? 'Confirming…' : 'Confirm conversion'}
-              </button>
-            </div>
-          </div>
-        )}
+        <div className="admin-form-actions">
+          {buyMsg && (
+            <span className={`admin-status admin-status--${buyMsg.type}`}>{buyMsg.text}</span>
+          )}
+          <button className="admin-btn admin-btn--primary" type="submit" disabled={recordingBuy}>
+            {recordingBuy ? 'Logging…' : 'Log buy'}
+          </button>
+        </div>
       </form>
 
       {/* ── Withdraw ─────────────────────────────────────────────── */}
@@ -654,6 +666,11 @@ function TreasuryTab() {
       {/* ── Recent conversions ───────────────────────────────────── */}
       <div>
         <label className="admin-label">Recent conversions</label>
+        {partnerMsg && (
+          <p className={`admin-status admin-status--${partnerMsg.type}`} style={{ marginBottom: 8 }}>
+            {partnerMsg.text}
+          </p>
+        )}
         {(dashboard?.recent_conversions ?? []).length === 0 && (
           <p style={{ opacity: 0.6 }}>No conversions yet.</p>
         )}
@@ -663,27 +680,63 @@ function TreasuryTab() {
               <span>Direction</span>
               <span>Amount</span>
               <span>Status</span>
-              <span></span>
+              <span>Actions</span>
             </div>
-            {dashboard.recent_conversions.map(c => (
-              <div className="admin-table-row" key={c.id}>
-                <span>{c.direction}</span>
-                <span>
-                  {c.source_amount} {c.source_currency}
-                  {c.settled_amount ? ` → ${c.settled_amount} ${c.settled_currency}` : ''}
-                </span>
-                <span className={`admin-pill${c.status === 'CONFIRMED' ? ' admin-pill--listed' : ''}`}>
-                  {c.status}
-                </span>
-                <button
-                  className="admin-btn admin-btn--sm"
-                  onClick={() => handleCheckStatus(c.id)}
-                  disabled={checkingId === c.id || c.status !== 'PENDING'}
-                >
-                  {checkingId === c.id ? '…' : 'Check status'}
-                </button>
-              </div>
-            ))}
+            {dashboard.recent_conversions.map(c => {
+              const isWithdraw = c.direction === 'withdraw';
+              const onChainConfirmed = c.status === 'confirmed';
+              const needsPartnerConfirm = isWithdraw && onChainConfirmed && c.amount_inr_confirmed === null;
+
+              return (
+                <div className="admin-table-row" key={c.id}>
+                  <span>{c.direction}</span>
+                  <span>
+                    {c.source_amount} {c.source_currency}
+                    {c.settled_amount ? ` → ${c.settled_amount} ${c.settled_currency}` : ''}
+                    {isWithdraw && c.p2p_trader_note ? '' : ''}
+                    {!isWithdraw && c.p2p_trader_note ? ` (${c.p2p_trader_note}, rate ${c.p2p_rate})` : ''}
+                    {isWithdraw && c.amount_inr_confirmed !== null
+                      ? ` — ₹${c.amount_inr_confirmed} confirmed, ₹${c.amount_inr_available} available`
+                      : ''}
+                  </span>
+                  <span className={`admin-pill${c.status === 'confirmed' ? ' admin-pill--listed' : ''}`}>
+                    {c.status}
+                  </span>
+                  <span style={{ display: 'flex', gap: 8 }}>
+                    {isWithdraw && c.status === 'pending' && (
+                      <button
+                        className="admin-btn admin-btn--sm"
+                        onClick={() => handleCheckStatus(c.id)}
+                        disabled={checkingId === c.id}
+                      >
+                        {checkingId === c.id ? '…' : 'Check status'}
+                      </button>
+                    )}
+                    {needsPartnerConfirm && (
+                      <>
+                        <input
+                          className="admin-input"
+                          style={{ width: 110 }}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="₹ received"
+                          value={partnerInputs[c.id] || ''}
+                          onChange={e => setPartnerInputs(prev => ({ ...prev, [c.id]: e.target.value }))}
+                        />
+                        <button
+                          className="admin-btn admin-btn--sm admin-btn--primary"
+                          onClick={() => handleConfirmPartner(c.id)}
+                          disabled={confirmingId === c.id || !partnerInputs[c.id]}
+                        >
+                          {confirmingId === c.id ? '…' : 'Confirm partner INR'}
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

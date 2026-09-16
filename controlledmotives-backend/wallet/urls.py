@@ -23,12 +23,13 @@ Routes:
     /api/wallet/payout/razorpayx/withdraw/
     /api/wallet/payout/razorpayx/webhook/
 
-    Treasury:
+    Treasury (Paynow -> manual P2P buy -> Binance withdraw -> partner
+    INR confirmation -> unlocks RazorpayX payouts):
     /api/wallet/treasury/dashboard/
-    /api/wallet/treasury/binance/convert/quote/
-    /api/wallet/treasury/binance/convert/confirm/
+    /api/wallet/treasury/binance/p2p-buy/
     /api/wallet/treasury/binance/withdraw/
     /api/wallet/treasury/binance/status/<id>/
+    /api/wallet/treasury/binance/confirm-partner/<id>/
 
     Withdrawal OTP:
     /api/wallet/otp/request/
@@ -80,14 +81,19 @@ from .razorpayx_views import (
 
 # ---------------------------------------------------------------------------
 # Binance treasury
+#
+# Buy leg is manual-entry (staff executes the trade by hand on Binance
+# P2P and logs the rate) — Binance Convert doesn't apply here, since the
+# source funds are never a Binance balance to begin with (they're sitting
+# in a Zimbabwe bank account until the P2P trade itself moves them).
 # ---------------------------------------------------------------------------
 
 from .binance_treasury_views import (
     treasury_dashboard,
-    binance_convert_quote,
-    binance_convert_confirm,
+    binance_record_p2p_buy,
     binance_withdraw_usdt,
     binance_check_status,
+    binance_confirm_partner_inr,
 )
 
 # ---------------------------------------------------------------------------
@@ -219,7 +225,9 @@ urlpatterns = [
     #
     # Staff / treasury operations:
     #
-    # Paynow → Treasury → Binance → USDT → RazorpayX
+    # Paynow -> Zim bank -> manual P2P buy (logged) -> Binance withdraw
+    # (USDT on-chain) -> partner confirms INR credited -> unlocks
+    # RazorpayX payouts against that confirmed amount.
     # =======================================================================
 
     path(
@@ -229,15 +237,9 @@ urlpatterns = [
     ),
 
     path(
-        "treasury/binance/convert/quote/",
-        binance_convert_quote,
-        name="binance-convert-quote",
-    ),
-
-    path(
-        "treasury/binance/convert/confirm/",
-        binance_convert_confirm,
-        name="binance-convert-confirm",
+        "treasury/binance/p2p-buy/",
+        binance_record_p2p_buy,
+        name="binance-p2p-buy",
     ),
 
     path(
@@ -250,6 +252,12 @@ urlpatterns = [
         "treasury/binance/status/<int:conversion_id>/",
         binance_check_status,
         name="binance-check-status",
+    ),
+
+    path(
+        "treasury/binance/confirm-partner/<int:conversion_id>/",
+        binance_confirm_partner_inr,
+        name="binance-confirm-partner",
     ),
 
 
