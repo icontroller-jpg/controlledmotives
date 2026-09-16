@@ -521,10 +521,6 @@ export const api = {
   // session just fails the fetch inside the viewers modal (shows its
   // error state) instead of yanking the user out of the story viewer
   // to /login over what's ultimately a read, not a write.
-  recordBinanceP2PBuy:     (body) => post('/api/wallet/treasury/binance/p2p-buy/', body),
-  confirmBinancePartnerInr: (conversionId, amount) =>
-  post(`/api/wallet/treasury/binance/confirm-partner/${conversionId}/`, { amount }),
-
   getStoryViewers: (id)       => get(`/api/stories/${id}/viewers/`, true, true, false),
   // actions
   uploadStory:     (formData) => uploadFile('/api/stories/', formData),
@@ -570,14 +566,30 @@ export const api = {
   // Staff-only. Mirrors wallet/binance_treasury_views.py exactly — path
   // names match the @api_view functions 1:1. Every action call here
   // triggers a real Binance API call server-side.
+  //
+  // Flow: Paynow settlement -> staff executes a P2P trade by hand on
+  // Binance's own P2P UI -> recordBinanceP2PBuy logs it (credits
+  // PlatformTreasury('USDT') immediately, since it's a completed trade
+  // being recorded, not a pending one) -> withdrawBinanceUsdt sends USDT
+  // on-chain to the Indian exchange/liquidity partner -> once the partner
+  // confirms they've credited INR to the RazorpayX account,
+  // confirmBinancePartnerInr logs that, which is what unlocks
+  // requestPayoutRazorpayX() payouts against it.
+  //
+  // There is no Binance Convert call anywhere in this flow — the buy leg
+  // is manual P2P (the source funds are a Zimbabwe bank balance, never a
+  // Binance balance), so no quote/expiry/countdown step applies. Only
+  // withdrawBinanceUsdt and checkTreasuryStatus are real Binance API calls.
+  //
   // read
   getTreasuryDashboard: () => get('/api/wallet/treasury/dashboard/', true, true, false),
   // actions
-  getBinanceConvertQuote: (body) => post('/api/wallet/treasury/binance/convert/quote/', body),
-  confirmBinanceConvert:  (body) => post('/api/wallet/treasury/binance/convert/confirm/', body),
-  withdrawBinanceUsdt:    (body) => post('/api/wallet/treasury/binance/withdraw/', body),
+  recordBinanceP2PBuy:      (body) => post('/api/wallet/treasury/binance/p2p-buy/', body),
+  confirmBinancePartnerInr: (conversionId, amount) =>
+    post(`/api/wallet/treasury/binance/confirm-partner/${conversionId}/`, { amount }),
+  withdrawBinanceUsdt:       (body) => post('/api/wallet/treasury/binance/withdraw/', body),
   // binance_check_status is a POST with no body — backend reads conversion_id from the URL
-  checkTreasuryStatus:    (conversionId) => post(`/api/wallet/treasury/binance/status/${conversionId}/`, {}),
+  checkTreasuryStatus:       (conversionId) => post(`/api/wallet/treasury/binance/status/${conversionId}/`, {}),
 
   getUrl: (url) => {
     const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
