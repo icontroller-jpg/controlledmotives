@@ -10,6 +10,7 @@ binance.com with "Enable Spot & Margin Trading" + "Enable Withdrawals"
 permissions — NOT the Binance Pay merchant key used elsewhere in this app).
 """
 
+import os
 import hmac
 import hashlib
 import time
@@ -25,10 +26,17 @@ log = logging.getLogger(__name__)
 BINANCE_BASE_URL = "https://api.binance.com"
 
 def _get_proxy():
-    host = getattr(settings, "BINANCE_PROXY_HOST", "")
-    port = getattr(settings, "BINANCE_PROXY_PORT", "3128")
-    username = getattr(settings, "BINANCE_PROXY_USERNAME", "")
-    password = getattr(settings, "BINANCE_PROXY_PASSWORD", "")
+    host = os.environ.get('BINANCE_PROXY_HOST', '')
+    port = os.environ.get('BINANCE_PROXY_PORT', '3128')
+    username = os.environ.get('BINANCE_PROXY_USERNAME', '')
+    password = os.environ.get('BINANCE_PROXY_PASSWORD', '')
+
+    # TEMPORARY DIAGNOSTIC — remove once the proxy is confirmed working.
+    # Deliberately omits the password.
+    log.warning(
+        "[binance_diag] proxy env check — host=%r port=%r username=%r password_set=%s",
+        host, port, username, bool(password),
+    )
 
     if not all([host, port, username, password]):
         return None
