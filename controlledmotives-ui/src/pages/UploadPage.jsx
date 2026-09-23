@@ -42,6 +42,12 @@ const IconCalendar = () => (
   </svg>
 );
 
+const IconChevronBack = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="15 18 9 12 15 6" />
+  </svg>
+);
+
 /* ── Chain Icons ───────────────────────────────────────────────── */
 const EthIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
@@ -224,13 +230,54 @@ function PlanGateBanner({ plan, onUpgrade }) {
   );
 }
 
+/* ── Step bar ─────────────────────────────────────────────────────
+   Numbered nodes, a filled line between completed steps. */
+function StepBar({ steps, current }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', margin: '20px 0 28px' }}>
+      {steps.map((label, i) => {
+        const done   = i < current;
+        const active = i === current;
+        return (
+          <div key={label} style={{ display: 'flex', alignItems: 'center', flex: i < steps.length - 1 ? 1 : 'none' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+              <div style={{
+                width: 26, height: 26, borderRadius: '50%',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 11, fontWeight: 600,
+                background: done ? '#111' : active ? '#111' : 'var(--off-white, #fafafa)',
+                color: done || active ? '#fff' : 'var(--text-muted, #8e8e8e)',
+                border: !done && !active ? '1px solid var(--light-grey, #dbdbdb)' : 'none',
+                transition: 'all .2s',
+              }}>
+                {done ? '✓' : i + 1}
+              </div>
+              <span style={{
+                fontSize: 9, fontWeight: 600, letterSpacing: '.06em',
+                textTransform: 'uppercase', whiteSpace: 'nowrap',
+                color: active ? 'var(--text-dark, #111)' : 'var(--text-muted, #8e8e8e)',
+              }}>{label}</span>
+            </div>
+            {i < steps.length - 1 && (
+              <div style={{
+                flex: 1, height: 1, margin: '0 4px 16px',
+                background: done ? '#111' : 'var(--light-grey, #dbdbdb)',
+                transition: 'background .3s',
+              }} />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── Exhibition Fields (gallery only) ────────────────────────── */
 function ExhibitionFields({ form, onChange, errors }) {
   const set = (key, val) => onChange({ ...form, [key]: val });
 
   return (
     <>
-      <div className="up-divider" />
       <p className="up-section-title">Exhibition details</p>
 
       <div className="up-seg">
@@ -615,8 +662,6 @@ function ResultCard({ r, index, isGallery, onDeleted, onUpdated }) {
 
   const res = r.result || {};
 
-  // token_id is null-by-design until a lazy-minted piece actually sells —
-  // a bare "—" there reads like something failed, so say why instead.
   const tokenIdValue = res.token_id
     ? res.token_id
     : res.mint_status === 'voucher_ready'
@@ -664,10 +709,6 @@ function ResultCard({ r, index, isGallery, onDeleted, onUpdated }) {
         />
       </div>
 
-      {/* Enhancement pipeline status — only renders once this Post has
-          been promoted to an Artwork (is_listed) and the response
-          carries an artwork_id. Unverified: whether PostSerializer
-          actually returns artwork_id on createPost's response. */}
       {res.artwork_id && (
         <ProcessingStatusBadge artworkId={res.artwork_id} api={api} />
       )}
@@ -687,10 +728,20 @@ function ResultCard({ r, index, isGallery, onDeleted, onUpdated }) {
   );
 }
 
+/* ── Wizard steps ─────────────────────────────────────────────────
+   Same slot count for both roles so the step bar lines up; the
+   content behind each slot differs for artist vs gallery. */
+const ARTIST_STEPS  = ['Image', 'Details', 'Pricing', 'Blockchain', 'Review'];
+const GALLERY_STEPS = ['Image', 'Details', 'Exhibition', 'Availability', 'Review'];
+
 /* ── Main Page ────────────────────────────────────────────────── */
 export default function UploadPage() {
   const [items, setItems]       = useState([makeEmptyItem()]);
   const [activeIdx, setActiveIdx] = useState(0);
+
+  // ── Wizard step, page-level (persists across items in the batch;
+  // switching the active piece resets it back to the start) ─────
+  const [step, setStep] = useState(0);
 
   const [submitting, setSubmitting]     = useState(false);
   const [submitProgress, setSubmitProgress] = useState({ done: 0, total: 0 });
@@ -716,6 +767,7 @@ export default function UploadPage() {
 
   const isGallery = userType === 'gallery';
   const item = items[activeIdx];
+  const STEPS = isGallery ? GALLERY_STEPS : ARTIST_STEPS;
 
   const updateItem = (idx, patch) => {
     setItems(prev => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
@@ -728,6 +780,7 @@ export default function UploadPage() {
       setActiveIdx(next.length - 1);
       return next;
     });
+    setStep(0);
   };
 
   const removeItem = (idx) => {
@@ -741,6 +794,12 @@ export default function UploadPage() {
       });
       return next;
     });
+    setStep(0);
+  };
+
+  const selectItem = (idx) => {
+    setActiveIdx(idx);
+    setStep(0);
   };
 
   // ── Load profile: wallet address + user type ─────────────────
@@ -818,6 +877,60 @@ export default function UploadPage() {
     return e;
   };
 
+  // ── Per-step validation for the currently active item — lets
+  // "Continue" catch problems early instead of surfacing everything
+  // only at the very end. The full batch is still re-checked on
+  // final submit, since other pieces in the batch may not have been
+  // stepped through yet. ─────────────────────────────────────────
+  const stepFieldMap = isGallery
+    ? { title: 0, image: 0, creation: 1, editions: 2, price: 2, exhibition: 2, availability: 3 }
+    : { title: 0, image: 0, creation: 1, editions: 2, price: 2, artType: 2, blockchain: 3 };
+
+  const validateStep = (idx) => {
+    const it = items[activeIdx];
+    if (idx === 0) {
+      if (!it.title.trim()) { setError('Please give this piece a title.'); return false; }
+      if (!it.imgFile)      { setError('Please add an image.'); return false; }
+      return true;
+    }
+    if (idx === 1) {
+      if (!isGallery && !it.creationDisclosure.creation_method) {
+        setError('Please tell us how this artwork was created.');
+        return false;
+      }
+      return true;
+    }
+    if (idx === 2) {
+      if (!it.price) { setError('Please set a price.'); return false; }
+      if (!isGallery && !it.artType) { setError('Please select an art type.'); return false; }
+      if (it.isLimitedEdition && (!it.editionTotal || Number(it.editionTotal) < 1)) {
+        setError('Enter a valid edition size.');
+        return false;
+      }
+      if (isGallery) {
+        const exErrors = validateExhibitionFor(it);
+        if (Object.keys(exErrors).length) {
+          updateItem(activeIdx, { exhibitionErrors: exErrors });
+          setError('Please fix the exhibition details.');
+          return false;
+        }
+      }
+      return true;
+    }
+    return true;
+  };
+
+  const goNext = () => {
+    if (!validateStep(step)) return;
+    setError('');
+    setStep(s => Math.min(s + 1, STEPS.length - 1));
+  };
+
+  const goBack = () => {
+    setError('');
+    setStep(s => Math.max(s - 1, 0));
+  };
+
   const buildFormData = (it) => {
     const formData = new FormData();
     formData.append('title', it.title);
@@ -837,9 +950,6 @@ export default function UploadPage() {
       formData.append('blockchain_address', walletAddress);
     }
 
-    // Artist creation disclosure — lands on the Post row at upload time;
-    // gets copied onto the Artwork's provenance once the piece is
-    // listed/promoted (per backend_patches/views.patch.md, not yet seen).
     if (!isGallery && it.creationDisclosure.creation_method) {
       formData.append('creation_method', it.creationDisclosure.creation_method);
       if (it.creationDisclosure.ai_involvement) {
@@ -870,6 +980,10 @@ export default function UploadPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    // Enter-key presses (or a stray submit) on a non-final step just
+    // advance the wizard instead of firing the batch submit early.
+    if (step < STEPS.length - 1) { goNext(); return; }
+
     if (plan && !plan.can_post) {
       window.location.href = '/pricing';
       return;
@@ -878,24 +992,26 @@ export default function UploadPage() {
     // Validate every draft before sending any of them.
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      if (!it.title.trim()) { setActiveIdx(i); setError(`Piece ${i + 1}: a title is required.`); return; }
-      if (!it.imgFile)      { setActiveIdx(i); setError(`Piece ${i + 1}: an image is required.`); return; }
-      if (!it.price)        { setActiveIdx(i); setError(`Piece ${i + 1}: please set a price.`); return; }
+      if (!it.title.trim()) { setActiveIdx(i); setStep(stepFieldMap.title); setError(`Piece ${i + 1}: a title is required.`); return; }
+      if (!it.imgFile)      { setActiveIdx(i); setStep(stepFieldMap.image); setError(`Piece ${i + 1}: an image is required.`); return; }
+      if (!it.price)        { setActiveIdx(i); setStep(stepFieldMap.price); setError(`Piece ${i + 1}: please set a price.`); return; }
       if (!it.artType && !isGallery) {
-        setActiveIdx(i); setError(`Piece ${i + 1}: please select an art type.`); return;
+        setActiveIdx(i); setStep(stepFieldMap.artType); setError(`Piece ${i + 1}: please select an art type.`); return;
       }
       if (!isGallery && !it.creationDisclosure.creation_method) {
         setActiveIdx(i);
+        setStep(stepFieldMap.creation);
         setError(`Piece ${i + 1}: please tell us how this artwork was created.`);
         return;
       }
       if (it.isLimitedEdition && (!it.editionTotal || Number(it.editionTotal) < 1)) {
-        setActiveIdx(i); setError(`Piece ${i + 1}: enter a valid edition size.`); return;
+        setActiveIdx(i); setStep(stepFieldMap.editions); setError(`Piece ${i + 1}: enter a valid edition size.`); return;
       }
       if (isGallery) {
         const exErrors = validateExhibitionFor(it);
         if (Object.keys(exErrors).length) {
           setActiveIdx(i);
+          setStep(stepFieldMap.exhibition);
           updateItem(i, { exhibitionErrors: exErrors });
           setError(`Piece ${i + 1}: please fix the exhibition details.`);
           return;
@@ -918,9 +1034,6 @@ export default function UploadPage() {
         const rawMessage = err.message || '';
         const isLimitError = status === 403 || rawMessage.includes('403');
 
-        // Post-limit failures send the user straight to /pricing instead of
-        // rendering a partial results screen — no point showing "N of M
-        // published" when the real blocker is the plan, not the piece.
         if (isLimitError) {
           window.location.href = '/pricing';
           return;
@@ -940,6 +1053,7 @@ export default function UploadPage() {
   const reset = () => {
     setItems([makeEmptyItem()]);
     setActiveIdx(0);
+    setStep(0);
     setResults([]);
     setSubmitted(false);
     setError('');
@@ -1037,6 +1151,8 @@ export default function UploadPage() {
     );
   }
 
+  const isLastStep = step === STEPS.length - 1;
+
   return (
     <div className="up-page">
       <div className="up-shell">
@@ -1072,7 +1188,7 @@ export default function UploadPage() {
         <DraftRail
           items={items}
           activeIdx={activeIdx}
-          onSelect={setActiveIdx}
+          onSelect={selectItem}
           onAdd={addItem}
           onRemove={removeItem}
         />
@@ -1089,414 +1205,441 @@ export default function UploadPage() {
           </p>
         )}
 
+        <StepBar steps={STEPS} current={step} />
+
         <form className="up-form" onSubmit={handleSubmit}>
 
-          {/* ── Image drop zone ── */}
-          <div className="up-seg">
-            <p className="up-lbl">
-              {isGallery ? 'Exhibition image' : 'Artwork image'}{' '}
-              <span className="up-req">*</span>
-            </p>
-            <div
-              className={`up-dz ${dragging ? 'is-dragging' : ''} ${item.imgLoaded ? 'has-image' : ''}`}
-              onDragOver={e => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={onDrop}
-              onClick={() => fileRef.current.click()}
-            >
-              {item.imgLoaded
-                ? <p className="up-dz-loaded">Image uploaded · click to change</p>
-                : <>
-                    <div className="up-dz-ic"><IconImage /></div>
-                    <p className="up-dz-lb">
-                      {isGallery ? 'Drop a hero image for this exhibition' : 'Drop your artwork here'}
-                    </p>
-                    <p className="up-dz-sb">JPG, PNG, GIF · High resolution recommended</p>
-                  </>}
-            </div>
-            <input ref={fileRef} type="file" accept="image/*,video/mp4"
-              style={{ display: 'none' }} onChange={e => handleFile(e.target.files[0])} />
-          </div>
-
-          {/* ── Title ── */}
-          <div className="up-seg">
-            <p className="up-lbl">
-              {isGallery ? 'Artwork / work title' : 'Title'}{' '}
-              <span className="up-req">*</span>
-            </p>
-            <input className="up-inp" type="text" value={item.title}
-              onChange={e => updateItem(activeIdx, { title: e.target.value })}
-              placeholder={isGallery ? 'Name of the work or exhibition' : 'Name your piece'}
-              maxLength={255} />
-          </div>
-
-          {/* ── Description ── */}
-          <div className="up-seg">
-            <p className="up-lbl">Description</p>
-            <div className="up-field-wrap">
-              <textarea className="up-inp up-textarea" value={item.description}
-                onChange={e => updateItem(activeIdx, { description: e.target.value })}
-                placeholder={
-                  isGallery
-                    ? 'Exhibition overview, themes, featured artists…'
-                    : 'Medium, process, concept — let the work speak…'
-                }
-                maxLength={800} rows={4} />
-              <span className="up-char-count">{item.description.length}/800</span>
-            </div>
-          </div>
-
-          {/* ── AI Caption ── */}
-          <div className="up-seg">
-            <p className="up-lbl">Caption <span className="up-auto-badge">✦ AI generated</span></p>
-            <textarea className="up-inp up-textarea up-caption-field"
-              value={item.caption}
-              placeholder="Auto-generated from your description…"
-              rows={2} readOnly />
-          </div>
-
-          {/* ── Creation disclosure — artists only ── */}
-          {!isGallery && (
-            <CreationDisclosure
-              value={item.creationDisclosure}
-              onChange={(creationDisclosure) => updateItem(activeIdx, { creationDisclosure })}
-            />
-          )}
-
-          {/* ── Art Type + Price — artists only ── */}
-          {!isGallery && (
-            <div className="up-row2 up-seg">
-              <div>
-                <p className="up-lbl">Art type <span className="up-req">*</span></p>
-                <div className="up-select-wrap">
-                  <select className="up-sel" value={item.artType}
-                    onChange={e => updateItem(activeIdx, { artType: e.target.value })}>
-                    <option value="">Select category</option>
-                    <optgroup label="Fine & Traditional">
-                      <option value="fine_arts">Fine Arts</option>
-                      <option value="painting">Painting</option>
-                      <option value="drawing_illustration">Drawing & Illustration</option>
-                      <option value="sculpture">Sculpture</option>
-                      <option value="printmaking">Printmaking</option>
-                      <option value="ceramics_pottery">Ceramics & Pottery</option>
-                    </optgroup>
-                    <optgroup label="Digital & Modern">
-                      <option value="digital_art">Digital Art</option>
-                      <option value="graphic_design">Graphic Design</option>
-                      <option value="3d_art_rendering">3D Art & Rendering</option>
-                      <option value="animation_motion_graphics">Animation & Motion</option>
-                      <option value="nft_crypto_art">NFT & Crypto Art</option>
-                      <option value="generative_ai_art">Generative AI Art</option>
-                    </optgroup>
-                    <optgroup label="Lens & Screen">
-                      <option value="photography_cinematics">Photography & Cinematics</option>
-                      <option value="film_video">Film & Video</option>
-                      <option value="visual_effects_vfx">Visual Effects (VFX)</option>
-                    </optgroup>
-                    <optgroup label="Conceptual">
-                      <option value="abstract_art">Abstract Art</option>
-                      <option value="conceptual_mixed_media">Conceptual & Mixed Media</option>
-                      <option value="installation_art">Installation Art</option>
-                      <option value="performance_art">Performance Art</option>
-                    </optgroup>
-                    <optgroup label="Street & Cultural">
-                      <option value="street_art_graffiti">Street Art & Graffiti</option>
-                      <option value="tattoo_art">Tattoo Art</option>
-                      <option value="folk_traditional_art">Folk & Traditional Art</option>
-                    </optgroup>
-                  </select>
-                  <span className="up-sel-arrow"><IconChevron /></span>
-                </div>
-              </div>
-              <div>
-                <p className="up-lbl">Price (USD) <span className="up-req">*</span></p>
-                <div className="up-price-wrap">
-                  <span className="up-price-pre">$</span>
-                  <input className="up-inp up-price-inp" type="number"
-                    min="0" step="0.01" value={item.price}
-                    onChange={e => updateItem(activeIdx, { price: e.target.value })} placeholder="0.00" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ── Price only — galleries ── */}
-          {isGallery && (
-            <div className="up-seg">
-              <p className="up-lbl">Price (USD) <span className="up-req">*</span></p>
-              <div className="up-price-wrap" style={{ maxWidth: 200 }}>
-                <span className="up-price-pre">$</span>
-                <input className="up-inp up-price-inp" type="number"
-                  min="0" step="0.01" value={item.price}
-                  onChange={e => updateItem(activeIdx, { price: e.target.value })} placeholder="0.00" />
-              </div>
-              <p className="up-hint">Ticket price, catalogue price, or 0 for free entry</p>
-            </div>
-          )}
-
-          {/* ── Editions ───────────────────────────────────────── */}
-          <div className="up-seg up-toggle-stack">
-            <ToggleRow
-              label="Limited edition"
-              sub={
-                item.isLimitedEdition
-                  ? 'Buyers will see how many copies are left until it sells out'
-                  : 'Track a fixed number of copies for this piece'
-              }
-              value={item.isLimitedEdition}
-              onChange={(next) => updateItem(activeIdx, {
-                isLimitedEdition: next,
-                editionTotal: next ? item.editionTotal : '',
-              })}
-            />
-          </div>
-          {item.isLimitedEdition && (
-            <div className="up-seg">
-              <p className="up-lbl">Edition size <span className="up-req">*</span></p>
-              <input className="up-inp" type="number" min="1" step="1"
-                style={{ maxWidth: 140 }}
-                value={item.editionTotal}
-                onChange={e => updateItem(activeIdx, { editionTotal: e.target.value })}
-                placeholder="e.g. 10" />
-              <p className="up-hint">
-                {item.editionTotal
-                  ? `Listed as "1 of ${item.editionTotal}" until sold out.`
-                  : 'Total number of copies available.'}
-              </p>
-            </div>
-          )}
-
-          {/* ── Tags ── */}
-          <div className="up-seg">
-            <p className="up-lbl">Tags</p>
-            <TagInput tags={item.tags} onChange={(tags) => updateItem(activeIdx, { tags })} />
-            <p className="up-hint">{item.tags.length} / 12 tags</p>
-          </div>
-
-          {/* ── Exhibition fields (gallery only) ── */}
-          {isGallery && (
-            <ExhibitionFields
-              form={item.exhibitionForm}
-              onChange={(exhibitionForm) => updateItem(activeIdx, { exhibitionForm })}
-              errors={item.exhibitionErrors}
-            />
-          )}
-
-          {/* ── Blockchain section — artists only ── */}
-          {!isGallery && (
+          {/* ══════ STEP 0 — Image + Title ══════ */}
+          {step === 0 && (
             <>
-              <div className="up-divider" />
-              <p className="up-section-title">Blockchain &amp; NFT</p>
-
               <div className="up-seg">
-                <p className="up-lbl">Wallet</p>
-                {walletLoading ? (
-                  <p className="up-hint">Checking wallet…</p>
-                ) : walletAddress ? (
-                  <div className="up-wallet-status up-wallet-status--connected">
-                    <span className="up-wallet-dot" />
-                    <span className="up-wallet-addr">{shortWallet}</span>
-                    <span className="up-wallet-label">Connected from your profile</span>
-                  </div>
-                ) : (
-                  <div className="up-wallet-status up-wallet-status--missing">
-                    <span className="up-wallet-dot up-wallet-dot--missing" />
-                    <span className="up-wallet-label">
-                      No wallet on your profile —{' '}
-                      <a href="/settings">add one in settings</a>
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="up-seg">
-                <p className="up-lbl">Network</p>
-                <div className="up-chain-row">
-                  {CHAINS.map(c => (
-                    <div key={c.name}
-                      className={`up-chain-opt ${item.chain === c.name ? 'is-active' : ''}`}
-                      onClick={() => updateItem(activeIdx, { chain: c.name })}>
-                      <div className="up-ch-dot" style={{ background: c.bg }}>{c.icon}</div>
-                      <span>{c.name}</span>
-                    </div>
-                  ))}
+                <p className="up-lbl">
+                  {isGallery ? 'Exhibition image' : 'Artwork image'}{' '}
+                  <span className="up-req">*</span>
+                </p>
+                <div
+                  className={`up-dz ${dragging ? 'is-dragging' : ''} ${item.imgLoaded ? 'has-image' : ''}`}
+                  onDragOver={e => { e.preventDefault(); setDragging(true); }}
+                  onDragLeave={() => setDragging(false)}
+                  onDrop={onDrop}
+                  onClick={() => fileRef.current.click()}
+                >
+                  {item.imgLoaded
+                    ? <p className="up-dz-loaded">Image uploaded · click to change</p>
+                    : <>
+                        <div className="up-dz-ic"><IconImage /></div>
+                        <p className="up-dz-lb">
+                          {isGallery ? 'Drop a hero image for this exhibition' : 'Drop your artwork here'}
+                        </p>
+                        <p className="up-dz-sb">JPG, PNG, GIF · High resolution recommended</p>
+                      </>}
                 </div>
-              </div>
-
-              <div className="up-seg up-toggle-stack">
-                <ToggleRow
-                  label="Mint as NFT"
-                  sub={
-                    walletAddress
-                      ? 'Signs a lazy voucher — mints on-chain when sold, zero gas now'
-                      : 'Add a wallet to your profile to enable minting'
-                  }
-                  value={item.isNFT}
-                  disabled={!walletAddress}
-                  onChange={(next) => {
-                    if (!next) { updateItem(activeIdx, { isNFT: false }); return; }
-                    if (!walletAddress) {
-                      setError('No wallet address found on your profile. Add one in settings.');
-                      return;
-                    }
-                    updateItem(activeIdx, { isNFT: true });
-                  }}
-                />
-                <ToggleRow
-                  label="List for sale"
-                  sub="Makes this piece available to collectors"
-                  value={item.isSale}
-                  onChange={(isSale) => updateItem(activeIdx, { isSale })}
-                />
+                <input ref={fileRef} type="file" accept="image/*,video/mp4"
+                  style={{ display: 'none' }} onChange={e => handleFile(e.target.files[0])} />
               </div>
 
               <div className="up-seg">
                 <p className="up-lbl">
-                  Minting data
-                  <span className="up-auto-badge">✦ Assigned on publish</span>
+                  {isGallery ? 'Artwork / work title' : 'Title'}{' '}
+                  <span className="up-req">*</span>
                 </p>
-                <div className="up-auto-grid">
-                  {[
-                    { label: 'Contract address', pending: item.isNFT ? 'Assigned on publish'  : 'Enable NFT above' },
-                    { label: 'Token ID',         pending: item.isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
-                    { label: 'IPFS metadata',    pending: item.isNFT ? 'Pinned on publish'    : 'Enable NFT above' },
-                    { label: 'Status',           pending: item.isNFT ? 'Voucher signed'       : '—'               },
-                  ].map(({ label, pending }) => (
-                    <div key={label} className="up-auto-field">
-                      <div className="up-auto-field-label">{label}</div>
-                      <div className="up-auto-field-val is-pending">{pending}</div>
-                    </div>
-                  ))}
+                <input className="up-inp" type="text" value={item.title}
+                  onChange={e => updateItem(activeIdx, { title: e.target.value })}
+                  placeholder={isGallery ? 'Name of the work or exhibition' : 'Name your piece'}
+                  maxLength={255} />
+              </div>
+            </>
+          )}
+
+          {/* ══════ STEP 1 — Details ══════ */}
+          {step === 1 && (
+            <>
+              <div className="up-seg">
+                <p className="up-lbl">Description</p>
+                <div className="up-field-wrap">
+                  <textarea className="up-inp up-textarea" value={item.description}
+                    onChange={e => updateItem(activeIdx, { description: e.target.value })}
+                    placeholder={
+                      isGallery
+                        ? 'Exhibition overview, themes, featured artists…'
+                        : 'Medium, process, concept — let the work speak…'
+                    }
+                    maxLength={800} rows={4} />
+                  <span className="up-char-count">{item.description.length}/800</span>
                 </div>
               </div>
+
+              <div className="up-seg">
+                <p className="up-lbl">Caption <span className="up-auto-badge">✦ AI generated</span></p>
+                <textarea className="up-inp up-textarea up-caption-field"
+                  value={item.caption}
+                  placeholder="Auto-generated from your description…"
+                  rows={2} readOnly />
+              </div>
+
+              {!isGallery && (
+                <CreationDisclosure
+                  value={item.creationDisclosure}
+                  onChange={(creationDisclosure) => updateItem(activeIdx, { creationDisclosure })}
+                />
+              )}
+
+              <div className="up-seg">
+                <p className="up-lbl">Tags</p>
+                <TagInput tags={item.tags} onChange={(tags) => updateItem(activeIdx, { tags })} />
+                <p className="up-hint">{item.tags.length} / 12 tags</p>
+              </div>
             </>
           )}
 
-          {/* ── For sale toggle — galleries (no NFT) ── */}
-          {isGallery && (
+          {/* ══════ STEP 2 — Pricing (artist) / Exhibition (gallery) ══════ */}
+          {step === 2 && (
             <>
-              <div className="up-divider" />
-              <p className="up-section-title">Availability</p>
+              {!isGallery && (
+                <div className="up-row2 up-seg">
+                  <div>
+                    <p className="up-lbl">Art type <span className="up-req">*</span></p>
+                    <div className="up-select-wrap">
+                      <select className="up-sel" value={item.artType}
+                        onChange={e => updateItem(activeIdx, { artType: e.target.value })}>
+                        <option value="">Select category</option>
+                        <optgroup label="Fine & Traditional">
+                          <option value="fine_arts">Fine Arts</option>
+                          <option value="painting">Painting</option>
+                          <option value="drawing_illustration">Drawing & Illustration</option>
+                          <option value="sculpture">Sculpture</option>
+                          <option value="printmaking">Printmaking</option>
+                          <option value="ceramics_pottery">Ceramics & Pottery</option>
+                        </optgroup>
+                        <optgroup label="Digital & Modern">
+                          <option value="digital_art">Digital Art</option>
+                          <option value="graphic_design">Graphic Design</option>
+                          <option value="3d_art_rendering">3D Art & Rendering</option>
+                          <option value="animation_motion_graphics">Animation & Motion</option>
+                          <option value="nft_crypto_art">NFT & Crypto Art</option>
+                          <option value="generative_ai_art">Generative AI Art</option>
+                        </optgroup>
+                        <optgroup label="Lens & Screen">
+                          <option value="photography_cinematics">Photography & Cinematics</option>
+                          <option value="film_video">Film & Video</option>
+                          <option value="visual_effects_vfx">Visual Effects (VFX)</option>
+                        </optgroup>
+                        <optgroup label="Conceptual">
+                          <option value="abstract_art">Abstract Art</option>
+                          <option value="conceptual_mixed_media">Conceptual & Mixed Media</option>
+                          <option value="installation_art">Installation Art</option>
+                          <option value="performance_art">Performance Art</option>
+                        </optgroup>
+                        <optgroup label="Street & Cultural">
+                          <option value="street_art_graffiti">Street Art & Graffiti</option>
+                          <option value="tattoo_art">Tattoo Art</option>
+                          <option value="folk_traditional_art">Folk & Traditional Art</option>
+                        </optgroup>
+                      </select>
+                      <span className="up-sel-arrow"><IconChevron /></span>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="up-lbl">Price (USD) <span className="up-req">*</span></p>
+                    <div className="up-price-wrap">
+                      <span className="up-price-pre">$</span>
+                      <input className="up-inp up-price-inp" type="number"
+                        min="0" step="0.01" value={item.price}
+                        onChange={e => updateItem(activeIdx, { price: e.target.value })} placeholder="0.00" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {isGallery && (
+                <div className="up-seg">
+                  <p className="up-lbl">Price (USD) <span className="up-req">*</span></p>
+                  <div className="up-price-wrap" style={{ maxWidth: 200 }}>
+                    <span className="up-price-pre">$</span>
+                    <input className="up-inp up-price-inp" type="number"
+                      min="0" step="0.01" value={item.price}
+                      onChange={e => updateItem(activeIdx, { price: e.target.value })} placeholder="0.00" />
+                  </div>
+                  <p className="up-hint">Ticket price, catalogue price, or 0 for free entry</p>
+                </div>
+              )}
+
               <div className="up-seg up-toggle-stack">
                 <ToggleRow
-                  label="List for sale"
-                  sub="Makes this exhibition / work available to enquire or purchase"
-                  value={item.isSale}
-                  onChange={(isSale) => updateItem(activeIdx, { isSale })}
+                  label="Limited edition"
+                  sub={
+                    item.isLimitedEdition
+                      ? 'Buyers will see how many copies are left until it sells out'
+                      : 'Track a fixed number of copies for this piece'
+                  }
+                  value={item.isLimitedEdition}
+                  onChange={(next) => updateItem(activeIdx, {
+                    isLimitedEdition: next,
+                    editionTotal: next ? item.editionTotal : '',
+                  })}
                 />
               </div>
+              {item.isLimitedEdition && (
+                <div className="up-seg">
+                  <p className="up-lbl">Edition size <span className="up-req">*</span></p>
+                  <input className="up-inp" type="number" min="1" step="1"
+                    style={{ maxWidth: 140 }}
+                    value={item.editionTotal}
+                    onChange={e => updateItem(activeIdx, { editionTotal: e.target.value })}
+                    placeholder="e.g. 10" />
+                  <p className="up-hint">
+                    {item.editionTotal
+                      ? `Listed as "1 of ${item.editionTotal}" until sold out.`
+                      : 'Total number of copies available.'}
+                  </p>
+                </div>
+              )}
+
+              {isGallery && (
+                <ExhibitionFields
+                  form={item.exhibitionForm}
+                  onChange={(exhibitionForm) => updateItem(activeIdx, { exhibitionForm })}
+                  errors={item.exhibitionErrors}
+                />
+              )}
             </>
           )}
 
-          <div className="up-divider" />
-          <p className="up-section-title">Feed preview</p>
+          {/* ══════ STEP 3 — Blockchain (artist) / Availability (gallery) ══════ */}
+          {step === 3 && (
+            <>
+              {!isGallery && (
+                <>
+                  <p className="up-section-title">Blockchain &amp; NFT</p>
 
-          <div className="up-seg up-fp-preview">
-            <div className={`up-fp-img ${item.imgLoaded ? 'has-image' : ''}`}>
-              {item.imgLoaded
-                ? <img src={item.imgUrl} alt="preview" />
-                : <FeedImagePlaceholder />}
-              <div className="up-fp-badges">
-                {item.isNFT  && <span className="up-fp-badge up-fp-badge--nft">NFT</span>}
-                {item.isSale && <span className="up-fp-badge up-fp-badge--sale">For sale</span>}
-                {item.isLimitedEdition && item.editionTotal && (
-                  <span className="up-fp-badge up-fp-badge--edition">Edition of {item.editionTotal}</span>
-                )}
-                {isGallery && item.exhibitionForm.exhibition_type && (
-                  <span className="up-fp-badge up-fp-badge--exhibition">
-                    {EXHIBITION_TYPES.find(t => t.value === item.exhibitionForm.exhibition_type)?.label}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="up-fp-body">
-              {isGallery ? (
-                <>
-                  <p className="up-fp-type">
-                    {exhibitionTypeLabel || 'Exhibition'} · {item.exhibitionForm.venue || 'Venue TBC'}
-                  </p>
-                  <p className="up-fp-title">{item.title || 'Exhibition title'}</p>
-                  {item.exhibitionForm.exhibition_title && (
-                    <p className="up-fp-caption" style={{ fontStyle: 'normal', fontWeight: 500 }}>
-                      {item.exhibitionForm.exhibition_title}
-                    </p>
-                  )}
-                  <p className="up-fp-caption">{item.caption || 'Caption will appear once generated…'}</p>
-                  {(item.exhibitionForm.exhibition_start || item.exhibitionForm.exhibition_end) && (
-                    <p className="up-fp-caption" style={{ opacity: 0.6, fontSize: '0.75rem', marginTop: 4 }}>
-                      {item.exhibitionForm.exhibition_start
-                        ? new Date(item.exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
-                        : 'TBC'}
-                      {' — '}
-                      {item.exhibitionForm.exhibition_end
-                        ? new Date(item.exhibitionForm.exhibition_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                        : 'TBC'}
-                    </p>
-                  )}
-                  <div className="up-fp-meta">
-                    <p className="up-fp-artist">
-                      {item.exhibitionForm.curator ? `Curated by ${item.exhibitionForm.curator}` : 'by @your-gallery'}
-                    </p>
-                    <div>
-                      <p className="up-fp-price">{priceDisplay}</p>
-                      <p className="up-fp-price-sub">USD</p>
+                  <div className="up-seg">
+                    <p className="up-lbl">Wallet</p>
+                    {walletLoading ? (
+                      <p className="up-hint">Checking wallet…</p>
+                    ) : walletAddress ? (
+                      <div className="up-wallet-status up-wallet-status--connected">
+                        <span className="up-wallet-dot" />
+                        <span className="up-wallet-addr">{shortWallet}</span>
+                        <span className="up-wallet-label">Connected from your profile</span>
+                      </div>
+                    ) : (
+                      <div className="up-wallet-status up-wallet-status--missing">
+                        <span className="up-wallet-dot up-wallet-dot--missing" />
+                        <span className="up-wallet-label">
+                          No wallet on your profile —{' '}
+                          <a href="/settings">add one in settings</a>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="up-seg">
+                    <p className="up-lbl">Network</p>
+                    <div className="up-chain-row">
+                      {CHAINS.map(c => (
+                        <div key={c.name}
+                          className={`up-chain-opt ${item.chain === c.name ? 'is-active' : ''}`}
+                          onClick={() => updateItem(activeIdx, { chain: c.name })}>
+                          <div className="up-ch-dot" style={{ background: c.bg }}>{c.icon}</div>
+                          <span>{c.name}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
-                </>
-              ) : (
-                <>
-                  <p className="up-fp-type">{artTypeLabel}</p>
-                  <p className="up-fp-title">{item.title || 'Your artwork title'}</p>
-                  <p className="up-fp-caption">{item.caption || 'Caption will appear here once generated…'}</p>
-                  <div className="up-fp-meta">
-                    <p className="up-fp-artist">by @you</p>
-                    <div>
-                      <p className="up-fp-price">{priceDisplay}</p>
-                      <p className="up-fp-price-sub">USD</p>
-                    </div>
+
+                  <div className="up-seg up-toggle-stack">
+                    <ToggleRow
+                      label="Mint as NFT"
+                      sub={
+                        walletAddress
+                          ? 'Signs a lazy voucher — mints on-chain when sold, zero gas now'
+                          : 'Add a wallet to your profile to enable minting'
+                      }
+                      value={item.isNFT}
+                      disabled={!walletAddress}
+                      onChange={(next) => {
+                        if (!next) { updateItem(activeIdx, { isNFT: false }); return; }
+                        if (!walletAddress) {
+                          setError('No wallet address found on your profile. Add one in settings.');
+                          return;
+                        }
+                        updateItem(activeIdx, { isNFT: true });
+                      }}
+                    />
+                    <ToggleRow
+                      label="List for sale"
+                      sub="Makes this piece available to collectors"
+                      value={item.isSale}
+                      onChange={(isSale) => updateItem(activeIdx, { isSale })}
+                    />
                   </div>
-                  <div className="up-fp-chain">
-                    <div className="up-fp-chain-dot" />
-                    <span className="up-fp-chain-txt">{item.chain} network</span>
-                    <span className="up-fp-chain-addr">{shortWallet || '0x···'}</span>
+
+                  <div className="up-seg">
+                    <p className="up-lbl">
+                      Minting data
+                      <span className="up-auto-badge">✦ Assigned on publish</span>
+                    </p>
+                    <div className="up-auto-grid">
+                      {[
+                        { label: 'Contract address', pending: item.isNFT ? 'Assigned on publish'  : 'Enable NFT above' },
+                        { label: 'Token ID',         pending: item.isNFT ? 'Assigned when sold'   : 'Enable NFT above' },
+                        { label: 'IPFS metadata',    pending: item.isNFT ? 'Pinned on publish'    : 'Enable NFT above' },
+                        { label: 'Status',           pending: item.isNFT ? 'Voucher signed'       : '—'               },
+                      ].map(({ label, pending }) => (
+                        <div key={label} className="up-auto-field">
+                          <div className="up-auto-field-label">{label}</div>
+                          <div className="up-auto-field-val is-pending">{pending}</div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </>
               )}
-            </div>
-          </div>
 
-          <div style={{ height: 36 }} />
+              {isGallery && (
+                <>
+                  <p className="up-section-title">Availability</p>
+                  <div className="up-seg up-toggle-stack">
+                    <ToggleRow
+                      label="List for sale"
+                      sub="Makes this exhibition / work available to enquire or purchase"
+                      value={item.isSale}
+                      onChange={(isSale) => updateItem(activeIdx, { isSale })}
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {/* ══════ STEP 4 — Review ══════ */}
+          {isLastStep && (
+            <>
+              <p className="up-section-title">Feed preview</p>
+
+              <div className="up-seg up-fp-preview">
+                <div className={`up-fp-img ${item.imgLoaded ? 'has-image' : ''}`}>
+                  {item.imgLoaded
+                    ? <img src={item.imgUrl} alt="preview" />
+                    : <FeedImagePlaceholder />}
+                  <div className="up-fp-badges">
+                    {item.isNFT  && <span className="up-fp-badge up-fp-badge--nft">NFT</span>}
+                    {item.isSale && <span className="up-fp-badge up-fp-badge--sale">For sale</span>}
+                    {item.isLimitedEdition && item.editionTotal && (
+                      <span className="up-fp-badge up-fp-badge--edition">Edition of {item.editionTotal}</span>
+                    )}
+                    {isGallery && item.exhibitionForm.exhibition_type && (
+                      <span className="up-fp-badge up-fp-badge--exhibition">
+                        {EXHIBITION_TYPES.find(t => t.value === item.exhibitionForm.exhibition_type)?.label}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="up-fp-body">
+                  {isGallery ? (
+                    <>
+                      <p className="up-fp-type">
+                        {exhibitionTypeLabel || 'Exhibition'} · {item.exhibitionForm.venue || 'Venue TBC'}
+                      </p>
+                      <p className="up-fp-title">{item.title || 'Exhibition title'}</p>
+                      {item.exhibitionForm.exhibition_title && (
+                        <p className="up-fp-caption" style={{ fontStyle: 'normal', fontWeight: 500 }}>
+                          {item.exhibitionForm.exhibition_title}
+                        </p>
+                      )}
+                      <p className="up-fp-caption">{item.caption || 'Caption will appear once generated…'}</p>
+                      {(item.exhibitionForm.exhibition_start || item.exhibitionForm.exhibition_end) && (
+                        <p className="up-fp-caption" style={{ opacity: 0.6, fontSize: '0.75rem', marginTop: 4 }}>
+                          {item.exhibitionForm.exhibition_start
+                            ? new Date(item.exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+                            : 'TBC'}
+                          {' — '}
+                          {item.exhibitionForm.exhibition_end
+                            ? new Date(item.exhibitionForm.exhibition_end).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                            : 'TBC'}
+                        </p>
+                      )}
+                      <div className="up-fp-meta">
+                        <p className="up-fp-artist">
+                          {item.exhibitionForm.curator ? `Curated by ${item.exhibitionForm.curator}` : 'by @your-gallery'}
+                        </p>
+                        <div>
+                          <p className="up-fp-price">{priceDisplay}</p>
+                          <p className="up-fp-price-sub">USD</p>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="up-fp-type">{artTypeLabel}</p>
+                      <p className="up-fp-title">{item.title || 'Your artwork title'}</p>
+                      <p className="up-fp-caption">{item.caption || 'Caption will appear here once generated…'}</p>
+                      <div className="up-fp-meta">
+                        <p className="up-fp-artist">by @you</p>
+                        <div>
+                          <p className="up-fp-price">{priceDisplay}</p>
+                          <p className="up-fp-price-sub">USD</p>
+                        </div>
+                      </div>
+                      <div className="up-fp-chain">
+                        <div className="up-fp-chain-dot" />
+                        <span className="up-fp-chain-txt">{item.chain} network</span>
+                        <span className="up-fp-chain-addr">{shortWallet || '0x···'}</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <p className="up-footer-note" style={{ marginTop: 8 }}>
+                {item.imgLoaded ? 'Image ready' : 'No image'} · {item.tags.length} tag{item.tags.length !== 1 ? 's' : ''} · {item.isSale ? 'For sale' : 'Not for sale'}
+                {item.isLimitedEdition && item.editionTotal ? ` · Edition of ${item.editionTotal}` : ''}
+                {isGallery
+                  ? item.exhibitionForm.exhibition_start
+                    ? ` · Opens ${new Date(item.exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
+                    : ''
+                  : ` · Network: ${item.chain}${item.isNFT ? ' · Lazy mint enabled' : ''}`}
+                {plan && plan.posts_limit && (
+                  <> · {plan.posts_used}/{plan.posts_limit} posts</>
+                )}
+                {items.length > 1 && <> · {items.length} pieces in this batch</>}
+              </p>
+            </>
+          )}
 
           {error && <p className="up-error">{error}</p>}
 
-          {/* ── Footer ── */}
-          <div className="up-footer">
-            <p className="up-footer-note">
-              {item.imgLoaded ? 'Image ready' : 'No image'} · {item.tags.length} tag{item.tags.length !== 1 ? 's' : ''} · {item.isSale ? 'For sale' : 'Not for sale'}
-              {item.isLimitedEdition && item.editionTotal ? ` · Edition of ${item.editionTotal}` : ''}
-              {isGallery
-                ? item.exhibitionForm.exhibition_start
-                  ? ` · Opens ${new Date(item.exhibitionForm.exhibition_start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`
-                  : ''
-                : ` · Network: ${item.chain}${item.isNFT ? ' · Lazy mint enabled' : ''}`}
-              {plan && plan.posts_limit && (
-                <> · {plan.posts_used}/{plan.posts_limit} posts</>
+          {/* ── Step navigation ── */}
+          <div className="up-step-nav" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 20 }}>
+            <div>
+              {step > 0 && (
+                <button type="button" className="up-btn-ghost" onClick={goBack}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <IconChevronBack /> Back
+                </button>
               )}
-              {items.length > 1 && <> · {items.length} pieces in this batch</>}
-            </p>
-            <button
-              type="submit"
-              className={`up-btn-pub ${submitting ? 'is-loading' : ''} ${!canPost ? 'is-locked' : ''}`}
-              disabled={submitting || !canPost}
-            >
-              {submitting
-                ? <span className="up-spinner" />
-                : !canPost
-                ? <><IconLock /> Upgrade to post</>
-                : items.length > 1
-                ? `Publish ${items.length} pieces`
-                : isGallery ? 'Publish exhibition' : 'Publish & mint'}
-            </button>
+            </div>
+            <div>
+              {!isLastStep ? (
+                <button type="button" className="up-btn-pub" onClick={goNext}>
+                  Continue
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className={`up-btn-pub ${submitting ? 'is-loading' : ''} ${!canPost ? 'is-locked' : ''}`}
+                  disabled={submitting || !canPost}
+                >
+                  {submitting
+                    ? <span className="up-spinner" />
+                    : !canPost
+                    ? <><IconLock /> Upgrade to post</>
+                    : items.length > 1
+                    ? `Publish ${items.length} pieces`
+                    : isGallery ? 'Publish exhibition' : 'Publish & mint'}
+                </button>
+              )}
+            </div>
           </div>
           {submitting && items.length > 1 && (
             <p className="up-hint" style={{ textAlign: 'right', marginTop: 6 }}>
