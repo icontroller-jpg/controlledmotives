@@ -552,7 +552,7 @@ function ArtworkOptionsMenu({ res, isGallery, onDeleted, onUpdated }) {
                 onChange={e => setSettingsDraft(d => ({ ...d, title: e.target.value }))}
               />
 
-              <label className="up-opts-label">Price (USD)</label>
+              <label className="up-opts-label">Priced (USD)</label>
               <div className="up-price-wrap">
                 <span className="up-price-pre">$</span>
                 <input
