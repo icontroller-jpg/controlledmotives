@@ -130,6 +130,8 @@ def image_proxy(request):
     except Exception:
         return HttpResponse(status=504)
 
+def robots_txt(request):
+    return HttpResponse("User-agent: *\nAllow: /\n", content_type="text/plain")
 
 # ── Router ─────────────────────────────────────────────────────────────────
 app_name = 'profiles'
@@ -168,6 +170,9 @@ def root(request):
 urlpatterns = [
 
     path('', root, name='root'),
+
+
+    path('robots.txt', robots_txt, name='robots_txt'),
     # ── Admin ─────────────────────────────────────────────────────────────
     path('admin/', admin.site.urls),
     path('auth/callback', google_callback),
