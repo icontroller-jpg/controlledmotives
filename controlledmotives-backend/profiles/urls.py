@@ -8,7 +8,6 @@ from .views import SafeTokenRefreshView
 from django.views.decorators.csrf import csrf_exempt
 from django.http import HttpResponse, JsonResponse
 import requests as req
-from django.views.generic import TemplateView
 from .views import ThrottledTokenObtainPairView
 from . import views
 from .views import (
@@ -130,8 +129,14 @@ def image_proxy(request):
     except Exception:
         return HttpResponse(status=504)
 
+
 def robots_txt(request):
     return HttpResponse("User-agent: *\nAllow: /\n", content_type="text/plain")
+
+
+def root(request):
+    return JsonResponse({"status": "ok"})
+
 
 # ── Router ─────────────────────────────────────────────────────────────────
 app_name = 'profiles'
@@ -159,49 +164,34 @@ router.register(r'conceptual-mixed',   ConceptualMixedMediaViewSet,  basename='c
 router.register(r'fashion-art',        FashionWearableArtViewSet,    basename='fashion-art')
 router.register(r'fine-arts-type',     FineArtsViewSet,              basename='fine-arts')
 
-from django.http import JsonResponse
-
-def root(request):
-    return JsonResponse({
-        "status": "ok"
-    })
 
 # ── URL patterns ───────────────────────────────────────────────────────────
 urlpatterns = [
 
     path('', root, name='root'),
-
-
     path('robots.txt', robots_txt, name='robots_txt'),
+
     # ── Admin ─────────────────────────────────────────────────────────────
     path('admin/', admin.site.urls),
     path('auth/callback', google_callback),
+
     # ── Auth ──────────────────────────────────────────────────────────────
     path('api/auth/google/',        google_auth,                   name='google-auth'),
     path('api/google_auth/',        google_auth,                   name='google_auth'),
     path('api/google-signup/',      views.google_signup,           name='google-signup'),
-    path('api/token/', ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('api/token/refresh/', SafeTokenRefreshView.as_view(), name='token_refresh'),    path('login/',                  LoginView.as_view(),           name='login'),
+    path('api/token/',              ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/refresh/',      SafeTokenRefreshView.as_view(), name='token_refresh'),
+    path('login/',                  LoginView.as_view(),           name='login'),
     path('api/artist-login/',       ArtistLoginView.as_view(),     name='artist_login'),
     path('api/gallery-artists/<int:gallery_id>/', views.gallery_artists, name='gallery_artists'),
     path('api/gallery-invites/', views.gallery_invite, name='gallery_invite'),
     path('api/gallery-invites/pending/', views.gallery_invites_pending, name='gallery_invites_pending'),
-      path(
-          "api/auth/forgot-password/",
-          views.forgot_password,
-          name="forgot_password",
-      ),
-
-      path(
-          "api/auth/reset-password/",
-          views.reset_password,
-          name="reset_password",
-      ),
-path('api/gallery-invites/<int:invite_id>/accept/',
-     views.gallery_invite_accept,  name='gallery_invite_accept'),
-path('api/gallery-invites/<int:invite_id>/decline/',
-     views.gallery_invite_decline, name='gallery_invite_decline'),
-
+    path('api/auth/forgot-password/', views.forgot_password, name='forgot_password'),
+    path('api/auth/reset-password/',  views.reset_password,  name='reset_password'),
+    path('api/gallery-invites/<int:invite_id>/accept/',
+         views.gallery_invite_accept,  name='gallery_invite_accept'),
+    path('api/gallery-invites/<int:invite_id>/decline/',
+         views.gallery_invite_decline, name='gallery_invite_decline'),
 
     path('api/logout/',             auth_views.LogoutView.as_view(next_page='/'), name='logout'),
     path('api/signup/',             RegisterArtistView.as_view(),  name='register-artist'),
@@ -209,22 +199,23 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     path('api/auth/',               include('dj_rest_auth.urls')),
     path('accounts/',               include('allauth.urls')),
 
-# ── Settings ─────────────────────────────────────────────────────────
+    # ── Settings ─────────────────────────────────────────────────────────
     path('api/settings/music-preference/', views.music_preference, name='music_preference'),
     path('api/settings/music-preference/record/', views.record_music_selection,
-       name='record_music_selection'),
+         name='record_music_selection'),
     path('api/settings/',                       views.user_settings,       name='user_settings'),
     path('api/auth/change-password/',           views.change_password,     name='change_password'),
-    path('api/auth/sessions/revoke-all/',        views.revoke_all_sessions, name='revoke_all_sessions'),
-    path('api/settings/deactivate/',             views.deactivate_account,  name='deactivate_account'),
-    path('api/settings/delete-account/',         views.delete_account,      name='delete_account'),
+    path('api/auth/sessions/revoke-all/',       views.revoke_all_sessions, name='revoke_all_sessions'),
+    path('api/settings/deactivate/',            views.deactivate_account,  name='deactivate_account'),
+    path('api/settings/delete-account/',        views.delete_account,      name='delete_account'),
 
     # ── User search — MUST be before the username wildcard re_paths ────────
     path('api/users/search/', search_users, name='search_users'),
-    path('auth/register',   views.register,         name='register'),
+    path('auth/register',     views.register, name='register'),
+
     # ── User / Profile ─────────────────────────────────────────────────────
     path('api/me/',                             me,                           name='me'),
-    path('api/set-account-type/',               views.set_account_type,      name='set_account_type'),
+    path('api/set-account-type/',               views.set_account_type,       name='set_account_type'),
     path('api/my-profile/',                     views.my_profile,             name='my_profile'),
     path('api/artist-profile/<int:artist_id>/', views.artist_profile,         name='artist_profile'),
     path('api/artist-dashboard/',               views.artist_dashboard,       name='artist_dashboard'),
@@ -265,13 +256,13 @@ path('api/gallery-invites/<int:invite_id>/decline/',
     path('api/cancel-plan/',      views.cancel_plan,          name='cancel_plan'),
     path('api/webhooks/stripe/',  views.subscription_webhook, name='stripe_webhook'),
     path('api/my-plan/',          views.my_plan,              name='my_plan'),
-    path('api/razorpay/order/', views.create_razorpay_order),
-    path('api/razorpay/verify/', views.verify_razorpay_payment),
+    path('api/razorpay/order/',   views.create_razorpay_order),
+    path('api/razorpay/verify/',  views.verify_razorpay_payment),
     path('api/razorpay/webhook/', views.razorpay_webhook),
-    path('deposits/create', views.create_deposit, name='create_deposit'),
+    path('deposits/create',       views.create_deposit, name='create_deposit'),
     path('deposits/<str:reference>/status', views.deposit_status, name='deposit_status'),
     path('deposits/paynow/webhook', views.paynow_result_webhook, name='paynow_webhook'),
-    path('wallet/balance', views.my_balance, name='my_balance'),
+    path('wallet/balance',        views.my_balance, name='my_balance'),
 
     # ── Wallet / Ethereum ──────────────────────────────────────────────────
     path('api/create-ethereum-wallet/',  views.create_ethereum_wallet, name='create_ethereum_wallet'),
@@ -312,12 +303,7 @@ path('api/gallery-invites/<int:invite_id>/decline/',
 
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
-
-# ── Catch-all for frontend — production only ───────────────────────────────
-if not settings.DEBUG:
-    urlpatterns += [
-        re_path(
-            r'^(?!api/|admin/|auth/|accounts/|webhook/|media/|static/).*$',
-            TemplateView.as_view(template_name='index.html'),
-        ),
-    ]
+# NOTE: the old production-only catch-all that rendered index.html was
+# removed on purpose. The React frontend is hosted separately, so this API
+# server has no index.html; unknown URLs now return a normal 404 instead of
+# a 500 (TemplateDoesNotExist).
