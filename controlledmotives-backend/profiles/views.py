@@ -176,9 +176,14 @@ def _is_rate_limited(key, limit, period_seconds):
 # SIMPLE VIEWS
 # ──────────────────────────────────────────────
 
+
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def home(request):
-    return Response({"message": "Welcome to Controlled Motives Home", "status": "success"})
+    return Response({
+        "message": "Welcome to Controlled Motives Home",
+        "status": "success"
+    })
 
 
 @api_view(['GET'])
