@@ -1,11 +1,15 @@
 User-agent: *
 Allow: /
 
-Disallow: /admin/
 Disallow: /login
 Disallow: /register
-Disallow: /profile/settings
+Disallow: /settings
+Disallow: /notifications
+Disallow: /upload
 Disallow: /wallet
 Disallow: /checkout
+Disallow: /choose-type
+Disallow: /reset-password
+Disallow: /auth/
 
 Sitemap: https://controlledmotives.com/sitemap.xml

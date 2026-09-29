@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+
+    <link rel="icon" type="image/png" href="/controlled-logo.png" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- Primary SEO meta -->
+    <meta
+      name="description"
+      content="Controlled Motives is a global luxury art marketplace connecting collectors with exceptional art, fashion, design, and culturally significant creative works from emerging and established creators."
+    />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://controlledmotives.com/" />
+    <!-- Set the page-specific canonical URL on non-homepage pages too
+         (e.g. /art/[slug], /artists/[slug], /profile/[username]) — this
+         tag only covers "/". -->
+
+    <title>Controlled Motives</title>
+
+    <!-- Open Graph (controls how links look when shared on social/iMessage/Slack) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Controlled Motives | Luxury Art Marketplace" />
+    <meta
+      property="og:description"
+      content="A global marketplace for exceptional art, fashion, design, and collectible creative works."
+    />
+    <meta property="og:url" content="https://controlledmotives.com/" />
+    <meta property="og:image" content="https://controlledmotives.com/controlled-logo.png" />
+    <!-- ^ create a 1200x630px image for this — a square logo will get
+         cropped oddly in most social unfurls. Without a proper OG image,
+         shared links show no preview at all. -->
+    <meta property="og:site_name" content="Controlled Motives" />
+
+    <!-- Twitter/X card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Controlled Motives | Luxury Art Marketplace" />
+    <meta
+      name="twitter:description"
+      content="A global marketplace for exceptional art, fashion, design, and collectible creative works."
+    />
+    <meta name="twitter:image" content="https://controlledmotives.com/controlled-logo.png" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Google Analytics -->
+    <script
+      async
+      src="https://www.googletagmanager.com/gtag/js?id=G-Z5WY0WGLVK"
+    ></script>
+
+    <script>
+      window.dataLayer = window.dataLayer || [];
+
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+
+      gtag("js", new Date());
+
+      gtag("config", "G-Z5WY0WGLVK");
+    </script>
+
+    <!-- Sitewide JSON-LD structured data -->
+    <!-- Single connected entity graph: Organization <-> Brand <-> OnlineStore
+         <-> WebSite, linked via stable @id references instead of separate,
+         disconnected schema blocks. Page-specific schema (VisualArtwork/
+         Product, Person, Event, BreadcrumbList, ItemList) comes from
+         StructuredData.jsx per page, and references these same @id's
+         (e.g. offers.seller, Person.affiliation) instead of re-declaring
+         an inline Organization on every artwork/artist page. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://controlledmotives.com/#organization",
+          "name": "Controlled Motives",
+          "alternateName": "ControlledMotives",
+          "url": "https://controlledmotives.com/",
+          "logo": {
+            "@type": "ImageObject",
+            "@id": "https://controlledmotives.com/#logo",
+            "url": "https://controlledmotives.com/controlled-logo.png"
+          },
+          "description": "Controlled Motives is a global luxury art marketplace connecting collectors with exceptional art, fashion, design, and culturally significant creative works from emerging and established creators.",
+          "brand": { "@id": "https://controlledmotives.com/#brand" },
+          "sameAs": [
+            "https://www.instagram.com/controlledmotives",
+            "https://www.facebook.com/controlledmotives",
+            "https://www.linkedin.com/company/controlledmotives"
+          ],
+          "contactPoint": {
+            "@type": "ContactPoint",
+            "contactType": "customer service",
+            "email": "notifications@controlledmotives.com"
+          }
+        },
+        {
+          "@type": "Brand",
+          "@id": "https://controlledmotives.com/#brand",
+          "name": "Controlled Motives",
+          "alternateName": "ControlledMotives",
+          "url": "https://controlledmotives.com/",
+          "logo": "https://controlledmotives.com/controlled-logo.png",
+          "sameAs": [
+            "https://www.instagram.com/controlledmotives",
+            "https://www.facebook.com/controlledmotives",
+            "https://www.linkedin.com/company/controlledmotives"
+          ]
+        },
+        {
+          "@type": "OnlineStore",
+          "@id": "https://controlledmotives.com/#store",
+          "name": "Controlled Motives",
+          "url": "https://controlledmotives.com/",
+          "brand": { "@id": "https://controlledmotives.com/#brand" },
+          "parentOrganization": { "@id": "https://controlledmotives.com/#organization" }
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://controlledmotives.com/#website",
+          "name": "Controlled Motives",
+          "url": "https://controlledmotives.com/",
+          "publisher": { "@id": "https://controlledmotives.com/#organization" },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://controlledmotives.com/search?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        }
+      ]
+    }
+    </script>
+    <script type="module" crossorigin src="/assets/index-lGv4VFR4.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DD1Qv5Bd.css">
+  </head>
+
+  <body>
+    <div id="root"></div>
+
+  </body>
+</html>
