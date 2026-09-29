@@ -38,16 +38,16 @@ const ICONS = {
       <circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.582-7 8-7s8 3 8 7" />
     </svg>
   ),
-moments:(
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="18" height="18" rx="2" />
-        <circle cx="12" cy="12" r="4" />
-        <line x1="12" y1="3" x2="12" y2="7" />
-        <line x1="12" y1="17" x2="12" y2="21" />
-        <line x1="3" y1="12" x2="7" y2="12" />
-        <line x1="17" y1="12" x2="21" y2="12" />
-      </svg>
-    ),
+  moments: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <circle cx="12" cy="12" r="4" />
+      <line x1="12" y1="3" x2="12" y2="7" />
+      <line x1="12" y1="17" x2="12" y2="21" />
+      <line x1="3" y1="12" x2="7" y2="12" />
+      <line x1="17" y1="12" x2="21" y2="12" />
+    </svg>
+  ),
   settings: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="3" />
@@ -59,8 +59,7 @@ moments:(
 const NAV_ITEMS = [
   { icon: ICONS.home,    label: 'Home',          to: '/' },
   { icon: ICONS.search,  label: 'Search',        to: '/search' },
-  { icon: ICONS.moments,  label: 'Moments',        to: '/moments' },
-
+  { icon: ICONS.moments, label: 'Moments',       to: '/moments' },
   { icon: ICONS.bell,    label: 'Notifications', to: '/notifications' },
   { icon: ICONS.upload,  label: 'Create',        to: '/upload' },
   { icon: ICONS.profile, label: 'Profile',       to: '/profile' },
@@ -113,8 +112,7 @@ function getAvatarColor(u) {
   return colors[(u?.charCodeAt(0) ?? 0) % colors.length];
 }
 
-// Single suggested-user row, shared between the sidebar list and the
-// "see all" modal so they always stay visually in sync.
+/* ── Single suggested-user row, shared by the sidebar and modal ── */
 function SuggestionRow({ user, isFollowing, onFollow }) {
   return (
     <div className="rs-suggest">
@@ -143,7 +141,50 @@ function SuggestionRow({ user, isFollowing, onFollow }) {
   );
 }
 
-// Overlay modal showing the full suggestions list, opened by "see all".
+/* ── Skeletons ───────────────────────────────────────────────── */
+function ProfileSkeleton() {
+  return (
+    <div className="rs-profile" aria-hidden="true">
+      <div className="skel skel-av skel-av--lg" />
+      <div className="rs-info">
+        <div className="skel skel-line skel-line--name" />
+        <div className="skel skel-line skel-line--sub" />
+      </div>
+    </div>
+  );
+}
+
+function SuggestionRowSkeleton() {
+  return (
+    <div className="rs-suggest" aria-hidden="true">
+      <div className="skel skel-av" />
+      <div className="rs-suggest-info">
+        <div className="skel skel-line skel-line--name" />
+        <div className="skel skel-line skel-line--sub" />
+      </div>
+      <div className="skel skel-btn" />
+    </div>
+  );
+}
+
+/* ── Suggestions list (loading / data) ───────────────────────── */
+function SuggestionsList({ suggestions, loading, followed, onFollow, skeletonCount = 4 }) {
+  if (loading) {
+    return Array.from({ length: skeletonCount }).map((_, i) => (
+      <SuggestionRowSkeleton key={i} />
+    ));
+  }
+  return suggestions.map(u => (
+    <SuggestionRow
+      key={u.id}
+      user={u}
+      isFollowing={!!followed[u.id]}
+      onFollow={onFollow}
+    />
+  ));
+}
+
+/* ── Overlay modal showing the full suggestions list ─────────── */
 function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -200,47 +241,48 @@ function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
   );
 }
 
+/* ── Right sidebar ───────────────────────────────────────────── */
 function RightSidebar() {
+  // Decide guest status once, synchronously, so there's no flash of the wrong state.
+  const [isGuest] = useState(() => !localStorage.getItem('access_token'));
+
   const [suggestions, setSuggestions] = useState([]);
   const [followed,    setFollowed]    = useState({});
   const [me,          setMe]          = useState(null);
-  const [loading,     setLoading]     = useState(true);
+  const [loading,     setLoading]     = useState(!isGuest);
+  const [failed,      setFailed]      = useState(false);
   const [showAllOpen, setShowAllOpen] = useState(false);
 
   useEffect(() => {
-    // Guests (no access_token) never had a session to expire — skip the
-    // authed fetch entirely instead of firing it, catching the "Session
-    // expired" throw, and rendering a blank profile row + empty
-    // suggestions section that looks like something broke.
-    const token = localStorage.getItem('access_token');
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (isGuest) return;
+    let cancelled = false;
 
     Promise.all([api.getMyProfile(), api.getSuggestedUsers()])
       .then(([profile, suggested]) => {
+        if (cancelled) return;
         setMe({
           username: profile.user?.username ?? null,
           avatar:   profile.artist?.profile_picture ?? null,
         });
         setSuggestions(Array.isArray(suggested) ? suggested : []);
       })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(err => { console.error(err); if (!cancelled) setFailed(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+
+    return () => { cancelled = true; };
+  }, [isGuest]);
 
   const handleFollow = async (user) => {
-    setFollowed(f => ({ ...f, [user.id]: !f[user.id] }));
+    setFollowed(f => ({ ...f, [user.id]: !f[user.id] }));   // optimistic
     try { await api.toggleFollow(user.id); }
-    catch { setFollowed(f => ({ ...f, [user.id]: !f[user.id] })); }
+    catch { setFollowed(f => ({ ...f, [user.id]: !f[user.id] })); } // rollback
   };
 
-  const previewSuggestions = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
-  const isGuest = !me && !loading;
+  const preview = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
 
   return (
     <aside className="rightsidebar">
+      {/* ── Profile row ── */}
       {isGuest ? (
         <div className="rs-profile">
           <div className="rs-info">
@@ -248,58 +290,63 @@ function RightSidebar() {
             <span className="rs-handle">to see your profile &amp; suggestions</span>
           </div>
         </div>
-      ) : (
+      ) : loading ? (
+        <ProfileSkeleton />
+      ) : me ? (
         <div className="rs-profile">
-          <div className="rs-avatar" style={{
-            background: me?.avatar ? 'transparent' : getAvatarColor(me?.username),
-            overflow: 'hidden', display: 'flex', alignItems: 'center',
-            justifyContent: 'center', fontSize: 14, fontWeight: 500, color: 'var(--text-secondary)',
-          }}>
-            {me?.avatar
-              ? <img src={me.avatar} alt={me.username} style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
-              : getInitials(me?.username)}
+          <div
+            className="rs-avatar"
+            style={{
+              background: me.avatar ? 'transparent' : getAvatarColor(me.username),
+              overflow: 'hidden', display: 'flex', alignItems: 'center',
+              justifyContent: 'center', fontSize: 14, fontWeight: 500,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {me.avatar
+              ? <img src={me.avatar} alt={me.username}
+                     style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+              : getInitials(me.username)}
           </div>
           <div className="rs-info">
-            <Link to={`/profile`} className="rs-name">{me?.username ?? '—'}</Link>
-
-            <span className="rs-handle">@{me?.username ?? '—'}</span>
+            <Link to="/profile" className="rs-name">{me.username ?? '—'}</Link>
+            <span className="rs-handle">@{me.username ?? '—'}</span>
           </div>
           <button className="rs-switch-btn">Switch</button>
         </div>
-      )}
+      ) : null}
 
-      {!isGuest && (
-        <div className="rs-section">
+      {/* ── Suggestions ── */}
+      {!isGuest && !failed && (loading || suggestions.length > 0) && (
+        <div className="rs-section" aria-busy={loading}>
           <div className="rs-section-head">
-            <span className="rs-section-title">suggested for you</span>
-            {!loading && suggestions.length > 0 && (
+            <span className="rs-section-title">Suggested for you</span>
+            {!loading && suggestions.length > SIDEBAR_PREVIEW_COUNT && (
               <button className="rs-section-action" onClick={() => setShowAllOpen(true)}>
-                see all
+                See all
               </button>
             )}
           </div>
-          {loading && Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="rs-suggest" style={{ opacity: 0.4 }}>
-              <div className="rs-suggest-av" style={{ background: '#eee' }} />
-              <div className="rs-suggest-info"><span className="rs-suggest-name">loading…</span></div>
-            </div>
-          ))}
-          {!loading && previewSuggestions.map(u => (
-            <SuggestionRow
-              key={u.id}
-              user={u}
-              isFollowing={!!followed[u.id]}
-              onFollow={handleFollow}
-            />
-          ))}
+
+          <SuggestionsList
+            suggestions={preview}
+            loading={loading}
+            followed={followed}
+            onFollow={handleFollow}
+            skeletonCount={SIDEBAR_PREVIEW_COUNT}
+          />
         </div>
       )}
 
-        <p className="rs-footer">
-          <a href="/about">About</a> · <a href="/help">Help</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
-          <br />
-          © 2026 Controlled Motives
-        </p>
+      {!isGuest && failed && (
+        <p className="rs-error">Couldn't load suggestions right now.</p>
+      )}
+
+      <p className="rs-footer">
+        <a href="/about">About</a> · <a href="/help">Help</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+        <br />
+        © 2026 Controlled Motives
+      </p>
 
       {showAllOpen && (
         <SuggestionsModal
@@ -313,6 +360,7 @@ function RightSidebar() {
   );
 }
 
+/* ── Page ────────────────────────────────────────────────────── */
 export default function Home() {
   const [artworks, setArtworks] = useState([]);
   const [loading,  setLoading]  = useState(true);
