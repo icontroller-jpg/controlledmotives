@@ -7,6 +7,8 @@ from .models import (
     AssetBalance,
     PlatformTreasury,
     SwapTransaction,
+    LedgerEntry,
+    IdempotencyKey,
 )
 
 # -------------------------------------------------------------------
@@ -200,4 +202,110 @@ class SwapTransactionAdmin(admin.ModelAdmin):
     ordering = ("-created_at",)
 
     def has_add_permission(self, request):
+        return False
+
+
+# -------------------------------------------------------------------
+# Ledger Entries — immutable audit trail. This is where every credit/
+# debit this session built (wallet_transfer, buy_artwork, execute_swap)
+# actually shows up. Read-only everywhere: no add, no edit, no delete —
+# matches LedgerEntry.save()/.delete() raising on any attempted mutation,
+# so the admin can't do what the model already refuses to let you do.
+# -------------------------------------------------------------------
+
+@admin.register(LedgerEntry)
+class LedgerEntryAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "created_at",
+        "user",
+        "asset",
+        "entry_type",
+        "amount",
+        "balance_after",
+        "reason",
+        "reference_type",
+        "reference_id",
+    )
+
+    list_filter = ("entry_type", "reason", "asset", "created_at")
+    search_fields = (
+        "user__username",
+        "user__email",
+        "reference_type",
+        "reference_id",
+        "idempotency_key",
+        "note",
+    )
+
+    readonly_fields = (
+        "user",
+        "asset",
+        "entry_type",
+        "amount",
+        "balance_after",
+        "reason",
+        "reference_type",
+        "reference_id",
+        "idempotency_key",
+        "note",
+        "created_at",
+    )
+
+    ordering = ("-created_at",)
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+# -------------------------------------------------------------------
+# Idempotency Keys — lets you see exactly which requests were deduped
+# (status=completed and seen more than once means a client actually
+# retried) vs which are mid-flight (in_progress) or failed and open to
+# a fresh retry.
+# -------------------------------------------------------------------
+
+@admin.register(IdempotencyKey)
+class IdempotencyKeyAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "created_at",
+        "user",
+        "endpoint",
+        "key",
+        "status",
+        "response_status",
+    )
+
+    list_filter = ("endpoint", "status", "created_at")
+    search_fields = ("user__username", "user__email", "key", "endpoint")
+
+    readonly_fields = (
+        "user",
+        "endpoint",
+        "key",
+        "request_hash",
+        "status",
+        "response_status",
+        "response_body",
+        "created_at",
+        "updated_at",
+    )
+
+    ordering = ("-created_at",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False
