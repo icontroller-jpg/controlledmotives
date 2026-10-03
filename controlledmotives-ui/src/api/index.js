@@ -9,6 +9,17 @@ const getAuthHeaders = () => {
     : { 'Content-Type': 'application/json' };
 };
 
+// ── Idempotency keys ─────────────────────────────────────────────────────
+// Generate ONE key per logical user action, before the first attempt, and
+// reuse that SAME key if the action is retried (network error, timeout,
+// user double-clicks). A NEW key on retry defeats the whole point — the
+// backend would treat it as a brand-new request and double-charge/double-
+// send. Call sites below generate the key inline since each is a single
+// fire-and-forget call; if you add client-side retry logic later, generate
+// the key before the retry loop starts, not inside it.
+const newIdempotencyKey = () =>
+  (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 // ── Error surfacing ────────────────────────────────────────────────────────
 // Previously every non-ok response threw a bare `API error <status>` and the
 // body was discarded. That's fine for background reads, but useless for
@@ -147,12 +158,19 @@ const get = async (path, auth = false, _retry = true, redirectOnExpiry = true) =
   return res.json();
 };
 
-const post = async (path, body, auth = true, _retry = true, redirectOnExpiry = true) => {
+// POST — now takes an optional trailing `idempotencyKey`. When present, it
+// is sent as the `Idempotency-Key` header, and the SAME key is reused on
+// the 401-refresh-retry recursive call below (that retry is still the same
+// logical attempt, not a new one, so it must carry the same key).
+const post = async (path, body, auth = true, _retry = true, redirectOnExpiry = true, idempotencyKey = null) => {
+  const headers = getAuthHeaders();
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers,
       body: JSON.stringify(body),
     });
   } catch (networkErr) {
@@ -162,7 +180,7 @@ const post = async (path, body, auth = true, _retry = true, redirectOnExpiry = t
   if (res.status === 401 && auth && _retry) {
     try {
       await doRefreshToken();
-      return post(path, body, auth, false, redirectOnExpiry);
+      return post(path, body, auth, false, redirectOnExpiry, idempotencyKey);
     } catch {
       return handleSessionExpired(redirectOnExpiry);
     }
@@ -355,6 +373,18 @@ export const refreshToken = doRefreshToken;
 //    when the user clicks something that requires being logged in (buy,
 //    delete, follow, upload, subscribe, withdraw, ...). If their session
 //    is gone at that point, sending them to /login is the right call.
+//
+//  • MONEY-MOVING calls (sendInternal, buyArtwork, requestPayoutRazorpayX)
+//    additionally carry a fresh Idempotency-Key per call, matching the
+//    @idempotent-wrapped endpoints on the backend (wallet_transfer,
+//    buy_artwork, razorpayx_withdraw). This key is generated inline here,
+//    which is a safe floor against a single click producing two network
+//    attempts — but it is NOT reused across a user-initiated manual retry
+//    (e.g. a "try again" button after a shown error), since each call to
+//    these functions mints a new key. If you add an explicit retry button
+//    anywhere that calls one of these three again for the same attempt,
+//    generate the key in that component and pass it through instead of
+//    relying on the inline default.
 
 export const api = {
   // ── Auth ──────────────────────────────────────────────────────────────
@@ -493,7 +523,9 @@ export const api = {
   // actions — buying is exactly the kind of click that should prompt login
   createRazorpayOrder:   (data) => post('/api/razorpay/order/', data),
   verifyRazorpayPayment: (data) => post('/api/razorpay/verify/', data),
-  buyArtwork: ({ artwork_id, asset }) => post('/api/art/buy/', { artwork_id, asset }),
+  // ← carries Idempotency-Key — backend's buy_artwork is @idempotent-wrapped
+  buyArtwork: ({ artwork_id, asset }) =>
+    post('/api/art/buy/', { artwork_id, asset }, true, true, true, newIdempotencyKey()),
 
   // ── Notifications ──────────────────────────────────────────────────────
   // reads — bell icon / feed, runs on load, should stay silent
@@ -539,7 +571,9 @@ export const api = {
   getWallet:            ()               => get('/api/wallet/', true, true, false),
   getOnChainBalance:    ()               => get('/api/wallet/balance/', true, true, false),
   // actions — moving money should always be gated behind a real session
-  sendInternal:         (body)           => post('/api/wallet/transfer/', body),
+  // ← carries Idempotency-Key — backend's wallet_transfer is @idempotent-wrapped
+  sendInternal:         (body)           =>
+    post('/api/wallet/transfer/', body, true, true, true, newIdempotencyKey()),
   estimateGas:          (body)           => post('/api/wallet/gas/estimate/', body),
   sendOnChain:          (body)           => post('/api/wallet/transfer/onchain/', body),
 
@@ -556,7 +590,9 @@ export const api = {
   // actions
   addPayoutBankAccount:    (body)        => post('/api/wallet/payout/bank-accounts/add/', body),
   deletePayoutBankAccount: (id)          => del(`/api/wallet/payout/bank-accounts/${id}/`),
-  requestPayoutRazorpayX:  (body)        => post('/api/wallet/payout/razorpayx/withdraw/', body),
+  // ← carries Idempotency-Key — backend's razorpayx_withdraw is @idempotent-wrapped
+  requestPayoutRazorpayX:  (body)        =>
+    post('/api/wallet/payout/razorpayx/withdraw/', body, true, true, true, newIdempotencyKey()),
 
   requestWithdrawalOtp: ()               => post('/api/wallet/otp/request/', {}),
   createDeposit:        (body)           => post('/api/wallet/deposit/create/', body),
