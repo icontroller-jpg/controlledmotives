@@ -39,6 +39,16 @@ from web3 import Web3
 from profiles.emails import send_otp_email, EmailSendError
 from profiles.models import Post
 
+# CHANGED — these three used to be imported twice (once here, once again
+# right above wallet_transfer further down). Harmless in Python, but it
+# hid the fact that there were two of something else that WASN'T
+# harmless — see the buy_artwork removal note near the bottom of this
+# file. One import site now, used by wallet_transfer, buy_artwork and
+# execute_swap below.
+from .idempotency import idempotent
+from . import ledger
+from .models import LedgerEntry, SwapTransaction
+
 from .binance import get_quote, get_market_price
 from .crypto import encrypt_key, decrypt_key
 from .models import (
@@ -145,10 +155,11 @@ def wallet_balance_onchain(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@idempotent("wallet_transfer")
 def wallet_transfer(request):
-    to_username   = request.data.get("to_username", "").strip()
-    amount_usd    = request.data.get("amount_usd")   # ← USD now
-    note          = request.data.get("note", "")
+    to_username = request.data.get("to_username", "").strip()
+    amount_usd  = request.data.get("amount_usd")
+    note        = request.data.get("note", "")
 
     try:
         amount_usd = Decimal(str(amount_usd))
@@ -165,18 +176,28 @@ def wallet_transfer(request):
     if recipient == request.user:
         return Response({"error": "Cannot send to yourself."}, status=400)
 
+    idem_key = request.headers.get("Idempotency-Key", "")
+
     with db_transaction.atomic():
-        sender_bal    = get_or_create_balance(request.user, "USD")
-        receiver_bal  = get_or_create_balance(recipient, "USD")
-        sender_bal.debit(amount_usd)      # raises ValueError if broke
-        receiver_bal.credit(amount_usd)
+        debit_entry = ledger.debit(
+            request.user, "USD", amount_usd,
+            reason=LedgerEntry.Reason.INTERNAL_TRANSFER_OUT,
+            reference_type="transfer_to", reference_id=recipient.id,
+            idempotency_key=idem_key, note=note,
+        )
+        ledger.credit(
+            recipient, "USD", amount_usd,
+            reason=LedgerEntry.Reason.INTERNAL_TRANSFER_IN,
+            reference_type="transfer_from", reference_id=request.user.id,
+            idempotency_key=idem_key, note=note,
+        )
 
     return Response({
-        "success":     True,
-        "to":          recipient.username,
-        "amount_usd":  str(amount_usd),
+        "success":    True,
+        "to":         recipient.username,
+        "amount_usd": str(amount_usd),
+        "ledger_id":  debit_entry.id,
     })
-
 
 # --------------------------------------------------------------------------- #
 #  On-chain send                                                               #
@@ -517,10 +538,11 @@ def settle_art_sale(
 
     Steps:
         1. Lock buyer, seller, and treasury AssetBalance rows.
-        2. Debit buyer the full gross amount.
-        3. Credit seller their net share (gross - fee).
-        4. Credit TREASURY the platform fee.
-        5. Write an ArtSale record.
+        2. Write the ArtSale record first, so every ledger entry below can
+           reference its id.
+        3. Debit buyer the full gross amount (ledger entry: ART_SALE_BUYER).
+        4. Credit seller their net share (ledger entry: ART_SALE_SELLER).
+        5. Credit TREASURY the platform fee (ledger entry: ART_SALE_FEE).
         6. Mark the Post as sold.
 
     Returns the saved ArtSale instance.
@@ -542,7 +564,9 @@ def settle_art_sale(
     with db_transaction.atomic():
         # ── Lock all three balance rows in a deterministic order ───────── #
         # Ordering by user PK prevents deadlocks when two concurrent buys
-        # involve the same parties in opposite order.
+        # involve the same parties in opposite order. ledger.apply_entry()
+        # takes its own select_for_update() on the same rows below — that's
+        # a no-op re-lock inside this same transaction, not a second lock.
         participants = sorted(
             [buyer, seller, treasury],
             key=lambda u: u.pk,
@@ -555,24 +579,15 @@ def settle_art_sale(
         }
 
         buyer_bal = locked_balances[buyer.pk]
-        seller_bal = locked_balances[seller.pk]
-        treasury_bal = locked_balances[treasury.pk]
 
-        # ── Check and debit buyer ──────────────────────────────────────── #
+        # ── Check buyer can cover it before writing anything ──────────── #
         if buyer_bal.balance < gross_amount:
             raise InsufficientFundsError(
                 f"Balance {buyer_bal.balance} {asset} < {gross_amount} {asset} required."
             )
 
-        buyer_bal.debit(gross_amount)
-
-        # ── Credit seller ──────────────────────────────────────────────── #
-        seller_bal.credit(seller_amount)
-
-        # ── Credit treasury ────────────────────────────────────────────── #
-        treasury_bal.credit(platform_fee)
-
-        # ── Record the sale ────────────────────────────────────────────── #
+        # ── Record the sale FIRST — every ledger entry below references
+        # sale.id, so this has to exist before they're written ──────────── #
         sale = ArtSale.objects.create(
             buyer=buyer,
             seller=seller,
@@ -582,6 +597,39 @@ def settle_art_sale(
             platform_fee=platform_fee,
             seller_amount=seller_amount,
             fee_percent=fee_percent,
+        )
+
+        # ── Debit buyer ────────────────────────────────────────────────── #
+        ledger.apply_entry(
+            user=buyer,
+            asset=asset,
+            entry_type=LedgerEntry.EntryType.DEBIT,
+            amount=gross_amount,
+            reason=LedgerEntry.Reason.ART_SALE_BUYER,
+            reference_type="art_sale",
+            reference_id=sale.id,
+        )
+
+        # ── Credit seller ──────────────────────────────────────────────── #
+        ledger.apply_entry(
+            user=seller,
+            asset=asset,
+            entry_type=LedgerEntry.EntryType.CREDIT,
+            amount=seller_amount,
+            reason=LedgerEntry.Reason.ART_SALE_SELLER,
+            reference_type="art_sale",
+            reference_id=sale.id,
+        )
+
+        # ── Credit treasury ────────────────────────────────────────────── #
+        ledger.apply_entry(
+            user=treasury,
+            asset=asset,
+            entry_type=LedgerEntry.EntryType.CREDIT,
+            amount=platform_fee,
+            reason=LedgerEntry.Reason.ART_SALE_FEE,
+            reference_type="art_sale",
+            reference_id=sale.id,
         )
 
         # ── Mark artwork as sold ───────────────────────────────────────── #
@@ -596,12 +644,28 @@ def settle_art_sale(
 # =========================================================================== #
 #  Buy artwork endpoint                                                        #
 # =========================================================================== #
-
+#
+# CHANGED — this file previously defined buy_artwork TWICE: this
+# @idempotent-decorated version, and an identical-bodied duplicate further
+# down with no decorator at all. Python keeps only the last definition of
+# a name in a module, so whichever one URLconf pointed at was silently
+# running the UNDECORATED copy in production — meaning every double-click
+# or client/network retry on "Own Now" could settle the same sale twice,
+# with no Idempotency-Key check, no 409 on concurrent duplicates, nothing.
+# The duplicate has been deleted. This is now the only buy_artwork in the
+# module, so there is nothing left for Django to accidentally pick instead.
+#
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@idempotent("buy_artwork")
 def buy_artwork(request):
     """
     POST /api/art/buy/
+
+    Requires an Idempotency-Key header — without it, @idempotent rejects
+    the request with 400 before this body ever runs. A retried request
+    (same key, same body) replays the cached response instead of settling
+    the sale twice.
 
     Body:
         artwork_id  : int   — ID of the Post to purchase
@@ -704,9 +768,13 @@ def buy_artwork(request):
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@idempotent("execute_swap")
 def execute_swap(request):
     """
     POST /api/wallet/swap/execute/
+
+    Requires an Idempotency-Key header — a retried request (same key, same
+    body) replays the cached response instead of executing the swap twice.
 
     Body:
         from_asset : str
@@ -745,29 +813,67 @@ def execute_swap(request):
 
     try:
         with db_transaction.atomic():
+            # ── Lock both of the user's balance rows up front ──────────── #
             from_balance = (
                 AssetBalance.objects
                 .select_for_update()
                 .get_or_create(user=request.user, asset=from_asset)[0]
             )
-            to_balance = (
-                AssetBalance.objects
-                .select_for_update()
-                .get_or_create(user=request.user, asset=to_asset)[0]
+            AssetBalance.objects.select_for_update().get_or_create(user=request.user, asset=to_asset)
+            # (to_balance itself is re-fetched inside ledger.apply_entry below —
+            # the line above just claims the lock early, alongside from_balance,
+            # so both rows for this user are locked together before any write.)
+
+            if from_balance.balance < amount:
+                raise ValueError(f"Insufficient {from_asset} balance.")
+
+            # ── Record the swap FIRST — ledger entries reference its id ── #
+            swap = SwapTransaction.objects.create(
+                user=request.user,
+                from_asset=from_asset,
+                to_asset=to_asset,
+                amount_in=amount,
+                amount_out=received_amount,
+                market_price=Decimal(str(market_price)),
+                executed_price=effective_price,
+                spread_percent=spread_percent,
+                spread_profit=spread_profit,
             )
 
-            from_balance.debit(amount)
-            to_balance.credit(received_amount)
+            # ── Debit from_asset ────────────────────────────────────────── #
+            ledger.apply_entry(
+                user=request.user,
+                asset=from_asset,
+                entry_type=LedgerEntry.EntryType.DEBIT,
+                amount=amount,
+                reason=LedgerEntry.Reason.SWAP_OUT,
+                reference_type="swap",
+                reference_id=swap.id,
+            )
+
+            # ── Credit to_asset ─────────────────────────────────────────── #
+            ledger.apply_entry(
+                user=request.user,
+                asset=to_asset,
+                entry_type=LedgerEntry.EntryType.CREDIT,
+                amount=received_amount,
+                reason=LedgerEntry.Reason.SWAP_IN,
+                reference_type="swap",
+                reference_id=swap.id,
+            )
 
             # ── Treasury gets the spread profit ───────────────────────── #
             if spread_profit > 0:
                 treasury = get_treasury_user()
-                treasury_bal = (
-                    AssetBalance.objects
-                    .select_for_update()
-                    .get_or_create(user=treasury, asset=to_asset)[0]
+                ledger.apply_entry(
+                    user=treasury,
+                    asset=to_asset,
+                    entry_type=LedgerEntry.EntryType.CREDIT,
+                    amount=spread_profit,
+                    reason=LedgerEntry.Reason.SWAP_SPREAD_FEE,
+                    reference_type="swap",
+                    reference_id=swap.id,
                 )
-                treasury_bal.credit(spread_profit)
 
     except ValueError as e:
         return Response({"error": str(e)}, status=400)
@@ -781,5 +887,6 @@ def execute_swap(request):
             "received": str(round(received_amount, 8)),
             "price": str(round(effective_price, 2)),
             "spread_profit": str(spread_profit),  # informational
+            "swap_id": swap.id,
         }
     )

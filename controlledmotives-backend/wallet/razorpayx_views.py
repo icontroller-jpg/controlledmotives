@@ -481,8 +481,8 @@ def razorpayx_withdraw(request):
         return Response({"error": "Converted amount is below the minimum payout amount."}, status=400)
 
     amount_paise = int((amount_inr * 100).to_integral_value())
-    idempotency_key = f"payout_{request.user.id}_{int(time.time() * 1000)}"
-
+    idempotency_key = request.headers.get("Idempotency-Key")  # guaranteed present — @idempotent requires it
+    
     # ── Debit internal USD balance + allocate against settled treasury,
     #    atomically. ──
     allocations = None

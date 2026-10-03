@@ -838,7 +838,106 @@ class RazorpayXPayoutAllocation(models.Model):
     reversed    = models.BooleanField(default=False)
     created_at  = models.DateTimeField(auto_now_add=True)
 
+# --------------------------------------------------------------------------- #
+#  IdempotencyKey — see wallet/idempotency.py                                 #
+# --------------------------------------------------------------------------- #
 
+class IdempotencyKey(models.Model):
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", "In progress"
+        COMPLETED   = "completed",   "Completed"
+        FAILED      = "failed",      "Failed"
+
+    user     = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="idempotency_keys")
+    endpoint = models.CharField(max_length=100)
+    key      = models.CharField(max_length=128)
+
+    request_hash    = models.CharField(max_length=64)
+    status          = models.CharField(max_length=12, choices=Status.choices, default=Status.IN_PROGRESS)
+    response_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    response_body   = models.JSONField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wallet_idempotency_key"
+        unique_together = ("user", "endpoint", "key")
+
+    def __str__(self):
+        return f"{self.user.username} {self.endpoint} {self.key} [{self.status}]"
+
+
+# --------------------------------------------------------------------------- #
+#  LedgerEntry — immutable, append-only. See wallet/ledger.py for how to      #
+#  write to it; nothing else should ever INSERT into this table directly,    #
+#  and NOTHING should ever UPDATE or DELETE a row here (enforced below, and  #
+#  should also be enforced at the DB level — see migration note).            #
+# --------------------------------------------------------------------------- #
+
+class LedgerEntry(models.Model):
+    class EntryType(models.TextChoices):
+        CREDIT = "credit", "Credit"
+        DEBIT  = "debit",  "Debit"
+
+    class Reason(models.TextChoices):
+        ART_SALE_BUYER        = "art_sale_buyer",        "Art sale — buyer debit"
+        ART_SALE_SELLER       = "art_sale_seller",        "Art sale — seller credit"
+        ART_SALE_FEE          = "art_sale_fee",            "Art sale — platform fee"
+        INTERNAL_TRANSFER_OUT = "internal_transfer_out",   "Internal transfer — sent"
+        INTERNAL_TRANSFER_IN  = "internal_transfer_in",    "Internal transfer — received"
+        SWAP_OUT              = "swap_out",                 "Swap — debited asset"
+        SWAP_IN                = "swap_in",                  "Swap — credited asset"
+        SWAP_SPREAD_FEE        = "swap_spread_fee",          "Swap — spread profit to treasury"
+        DEPOSIT                = "deposit",                   "Deposit credited"
+        PAYOUT_DEBIT            = "payout_debit",              "Payout — withdrawn from balance"
+        PAYOUT_REFUND           = "payout_refund",             "Payout — refunded after failure"
+        ONCHAIN_WITHDRAW        = "onchain_withdraw",          "On-chain withdrawal"
+
+    user   = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="ledger_entries")
+    asset  = models.CharField(max_length=10)
+    entry_type = models.CharField(max_length=6, choices=EntryType.choices)
+    amount = models.DecimalField(max_digits=30, decimal_places=18)
+
+    # Balance AFTER this entry — self-verifying: sum(entries) for a user+asset
+    # must always equal AssetBalance.balance, and this lets you spot-check
+    # that without resumming the whole table.
+    balance_after = models.DecimalField(max_digits=30, decimal_places=18)
+
+    reason = models.CharField(max_length=30, choices=Reason.choices)
+
+    # Not a real FK — the source row's table varies by reason (ArtSale.id,
+    # RazorpayXPayout.id, DepositOrder.id, SwapTransaction.id, ...).
+    reference_type = models.CharField(max_length=40, blank=True)
+    reference_id   = models.CharField(max_length=40, blank=True)
+
+    idempotency_key = models.CharField(max_length=128, blank=True)
+    note            = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)  # no updated_at — never updated
+
+    class Meta:
+        db_table = "wallet_ledger_entry"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "asset", "created_at"]),
+            models.Index(fields=["reference_type", "reference_id"]),
+        ]
+
+    def __str__(self):
+        sign = "+" if self.entry_type == self.EntryType.CREDIT else "-"
+        return f"{self.user.username} {sign}{self.amount} {self.asset} [{self.reason}]"
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("LedgerEntry rows are immutable — never update an existing row.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("LedgerEntry rows cannot be deleted. Post a reversing entry instead.")
+
+
+auditlog.register(LedgerEntry)
 auditlog.register(AssetBalance)
 auditlog.register(PayoutTransaction)
 auditlog.register(RazorpayXPayout)
