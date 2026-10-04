@@ -9,6 +9,7 @@ from .models import (
     SwapTransaction,
     LedgerEntry,
     IdempotencyKey,
+    PurchaseAttemptLog,
 )
 
 # -------------------------------------------------------------------
@@ -307,5 +308,55 @@ class IdempotencyKeyAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(PurchaseAttemptLog)
+class PurchaseAttemptLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "created_at",
+        "user",
+        "content_type",
+        "item_id",
+        "amount_inr",
+        "status",
+        "razorpay_order_id",
+    )
+
+    list_filter = ("status", "content_type", "created_at")
+    search_fields = (
+        "user__username",
+        "user__email",
+        "item_id",
+        "razorpay_order_id",
+        "razorpay_payment_id",
+        "failure_reason",
+    )
+
+    readonly_fields = (
+        "user",
+        "content_type",
+        "item_id",
+        "razorpay_order_id",
+        "razorpay_payment_id",
+        "amount_inr",
+        "status",
+        "failure_reason",
+        "created_at",
+        "updated_at",
+    )
+
+    ordering = ("-created_at",)
+    date_hierarchy = "created_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    # Unlike LedgerEntry, this one's allowed to be hand-corrected by staff
+    # (e.g. annotating a failure_reason after investigating), so change
+    # permission is left at the default rather than locked like the
+    # ledger/idempotency admins.
     def has_delete_permission(self, request, obj=None):
         return False

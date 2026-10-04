@@ -31,7 +31,7 @@ from .serializers import (
     ArtCategorySerializer, ConceptualMixedMediaSerializer, FashionArtSerializer,
     VirtualInteractiveArtSerializer, ArtistSerializer, CustomUserSerializer, get_file_url
 )
-
+from wallet.models import PurchaseAttemptLog
 from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework.response import Response
@@ -2427,9 +2427,29 @@ def create_razorpay_order(request):
             except Exception:
                 description = str(e)
             print(f"[create_razorpay_order] Razorpay rejected order: {description}")
+            # CHANGED — log the attempt even though no order was ever
+            # created. This is the "tried to buy, Razorpay said no" case —
+            # bad card details caught at order-creation time, account
+            # restrictions, etc. Previously invisible anywhere.
+            PurchaseAttemptLog.objects.create(
+                user=request.user,
+                content_type=content_type,
+                item_id=str(obj.id),
+                amount_inr=Decimal(str(price_inr)),
+                status=PurchaseAttemptLog.Status.ORDER_FAILED,
+                failure_reason=description,
+            )
             return Response({'error': f'Razorpay: {description}'}, status=400)
         except requests.exceptions.RequestException as e:
             print(f"[create_razorpay_order] Razorpay network error: {e}")
+            PurchaseAttemptLog.objects.create(
+                user=request.user,
+                content_type=content_type,
+                item_id=str(obj.id),
+                amount_inr=Decimal(str(price_inr)),
+                status=PurchaseAttemptLog.Status.ORDER_FAILED,
+                failure_reason=f"Network error: {e}",
+            )
             return Response({'error': f'Could not create Razorpay order: {e}'}, status=502)
 
         obj.buyer = request.user
@@ -2438,6 +2458,18 @@ def create_razorpay_order(request):
         if model is Post:
             obj.mint_status = 'pending'
         obj.save()
+
+        # CHANGED — this is the main new signal: an order was actually
+        # created, meaning this user genuinely attempted to buy this item.
+        # Queryable by email (via .user.email), item, or date from here.
+        PurchaseAttemptLog.objects.create(
+            user=request.user,
+            content_type=content_type,
+            item_id=str(obj.id),
+            razorpay_order_id=order['id'],
+            amount_inr=Decimal(str(price_inr)),
+            status=PurchaseAttemptLog.Status.ORDER_CREATED,
+        )
 
         return Response({
             'order_id': order['id'],
@@ -2455,6 +2487,22 @@ def create_razorpay_order(request):
     except Exception as e:
         traceback.print_exc()
         return Response({'error': f'Unexpected server error: {e}'}, status=500)
+
+
+def _update_attempt_log(order_id, **fields):
+    """
+    Best-effort update of the PurchaseAttemptLog row for this order_id.
+    Swallows DoesNotExist/MultipleObjectsReturned rather than raising —
+    losing a status update on the attempt log must never break the real
+    payment-verification flow it's attached to.
+    """
+    try:
+        log = PurchaseAttemptLog.objects.filter(razorpay_order_id=order_id).latest('created_at')
+    except PurchaseAttemptLog.DoesNotExist:
+        return
+    for field, value in fields.items():
+        setattr(log, field, value)
+    log.save(update_fields=list(fields.keys()) + ["updated_at"])
 
 
 @api_view(['POST'])
@@ -2506,9 +2554,28 @@ def verify_razorpay_payment(request):
     ).hexdigest()
 
     if not hmac.compare_digest(expected, signature):
+        # CHANGED — previously silent. Now recorded: this buyer's browser
+        # claimed a payment_id that doesn't match what Razorpay signed for
+        # this order. Legitimate cause is almost always a client bug/replay,
+        # not fraud, but you want it visible either way.
+        _update_attempt_log(
+            order_id,
+            status=PurchaseAttemptLog.Status.SIGNATURE_MISMATCH,
+            razorpay_payment_id=payment_id,
+            failure_reason="HMAC signature did not match.",
+        )
         return Response({'error': 'Signature verification failed.'}, status=400)
 
     _mark_sold(obj, model, payment_id)
+
+    # CHANGED — mark the attempt as settled. _mark_sold's own idempotent
+    # guard means this is safe to run again if the webhook also fires for
+    # the same order; _update_attempt_log just re-writes the same status.
+    _update_attempt_log(
+        order_id,
+        status=PurchaseAttemptLog.Status.PAYMENT_CAPTURED,
+        razorpay_payment_id=payment_id,
+    )
 
     serializer_cls = PostSerializer if model is Post else ArtworkSerializer
     serializer = serializer_cls(obj, context={'request': request})
@@ -2535,6 +2602,7 @@ def razorpay_webhook(request):
     payment_id = payload.get('id')
     notes = payload.get('notes', {}) or {}
     content_type = notes.get('content_type', 'post')
+    error_description = payload.get('error_description', '')
 
     if not order_id:
         return Response({'ok': True, 'ignored': True})
@@ -2554,12 +2622,30 @@ def razorpay_webhook(request):
 
     if event_type == 'payment.captured':
         _mark_sold(obj, model, payment_id)
+        # CHANGED — same idempotent update as verify_razorpay_payment.
+        # Covers the case where the webhook (not the frontend verify call)
+        # is what actually confirms the sale — e.g. the buyer closed the
+        # tab right after paying.
+        _update_attempt_log(
+            order_id,
+            status=PurchaseAttemptLog.Status.PAYMENT_CAPTURED,
+            razorpay_payment_id=payment_id,
+        )
     elif event_type == 'payment.failed':
         if not _is_sold(obj, model):
             obj.is_for_sale = True
             if model is Post:
                 obj.mint_status = 'failed'
             obj.save()
+        # CHANGED — this is the main gap being closed: a declined card or
+        # abandoned checkout after the order was created now shows up as
+        # PAYMENT_FAILED instead of vanishing with no trace.
+        _update_attempt_log(
+            order_id,
+            status=PurchaseAttemptLog.Status.PAYMENT_FAILED,
+            razorpay_payment_id=payment_id or "",
+            failure_reason=error_description or "Payment failed (no reason given by Razorpay).",
+        )
 
     return Response({'ok': True})
 

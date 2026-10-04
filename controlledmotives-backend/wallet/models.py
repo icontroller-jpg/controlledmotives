@@ -937,6 +937,48 @@ class LedgerEntry(models.Model):
         raise ValueError("LedgerEntry rows cannot be deleted. Post a reversing entry instead.")
 
 
+from django.conf import settings
+from django.db import models
+
+
+class PurchaseAttemptLog(models.Model):
+    class Status(models.TextChoices):
+        ORDER_CREATED = "order_created", "Razorpay order created"
+        ORDER_FAILED = "order_failed", "Razorpay order creation failed"
+        PAYMENT_CAPTURED = "payment_captured", "Payment captured — sale settled"
+        PAYMENT_FAILED = "payment_failed", "Payment failed"
+        SIGNATURE_MISMATCH = "signature_mismatch", "Signature verification failed"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="purchase_attempts",
+        help_text="The buyer who initiated this attempt.",
+    )
+    content_type = models.CharField(max_length=20)  # 'post' | 'artwork' | 'subscription'
+    item_id = models.CharField(max_length=40, blank=True, default="")
+    razorpay_order_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    razorpay_payment_id = models.CharField(max_length=64, blank=True, default="")
+    amount_inr = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices)
+    failure_reason = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wallet_purchase_attempt_log"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["status", "created_at"]),
+            models.Index(fields=["user", "created_at"]),
+        ]
+
+    def __str__(self):
+        who = self.user.username if self.user_id else "anon"
+        return f"{self.content_type}:{self.item_id} by {who} — {self.status}"
+    
+
 auditlog.register(LedgerEntry)
 auditlog.register(AssetBalance)
 auditlog.register(PayoutTransaction)
