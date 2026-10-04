@@ -2139,3 +2139,24 @@ class UserSettings(models.Model):
 
     def __str__(self):
         return f"Settings<{self.user.username}>"
+
+
+BLOOM_BITS = 1 << 20  # 1,048,576 bits = 128 KB
+BLOOM_BYTES = BLOOM_BITS // 8
+
+
+class UsernameBloomFilter(models.Model):
+    """
+    One row, id always 1. `bits` is the raw bitset, read/written as a
+    Python bytearray. See profiles/bloom.py for how it's built and
+    queried — this model is just the storage.
+    """
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    bits = models.BinaryField(default=bytes(BLOOM_BYTES))
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "profiles_username_bloom_filter"
+
+    def __str__(self):
+        return f"UsernameBloomFilter (updated {self.updated_at})"
