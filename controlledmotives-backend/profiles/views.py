@@ -32,6 +32,7 @@ from .serializers import (
     VirtualInteractiveArtSerializer, ArtistSerializer, CustomUserSerializer, get_file_url
 )
 from wallet.models import PurchaseAttemptLog
+from decimal import Decimal
 from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework.response import Response
