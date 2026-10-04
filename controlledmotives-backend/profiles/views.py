@@ -73,6 +73,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import EmailOrUsernameTokenObtainPairSerializer
 from .emails import send_welcome_email, send_payment_status_email
 from .signals import _ensure_wallet
+from .bloom import add_username, might_contain
 from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, create_lazy_voucher
 from .limits import can_post
 from .notifications import notify_flower, notify_follow
@@ -224,6 +225,8 @@ def google_signup(request):
         'is_collector': (resolved_type == 'collector'),
         'has_chosen_type': was_explicit,
     })
+    if created:
+        add_username(user.username)  # CHANGED — only on first creation
 
     # CHANGED — needs_type_selection is now read from the persistent
     # has_chosen_type field rather than computed from `created`. See
@@ -321,6 +324,7 @@ def google_auth(request):
             is_collector=(resolved_type == 'collector'),
             has_chosen_type=was_explicit,
         )
+        add_username(user.username)  # CHANGED
         try:
             send_welcome_email(user)
         except Exception as e:
@@ -425,6 +429,7 @@ def google_callback(request):
             is_collector=(resolved_type == 'collector'),
             has_chosen_type=was_explicit,
         )
+        add_username(user.username)  # CHANGED
         try:
             send_welcome_email(user)
         except Exception as e:
@@ -743,6 +748,7 @@ def register(request):
         # collector from the start, not only after a first purchase.
         is_collector=(user_type == 'collector'),
     )
+    add_username(user.username)  # CHANGED — feed the search Bloom filter
 
     if user_type == 'gallery':
         user.gallery_name = gallery_name or username
@@ -785,6 +791,7 @@ def artist_signup(request):
             is_artist=True,
             user_type='artist',
         )
+        add_username(user.username)  # CHANGED
         artist = Artist.objects.create(user=user, bio=bio, category=category, profile_picture=profile_picture)
         artist_data = ArtistSerializer(artist)
         return Response({'artist': artist_data.data, 'message': 'Account created successfully!'},
@@ -2675,7 +2682,13 @@ def search(request):
         return Response(cached)
 
     artworks = Artwork.objects.filter(Q(title__icontains=query))
-    users = CustomUser.objects.filter(username__icontains=query)
+
+    # CHANGED — Bloom pre-check before the username query.
+    if might_contain(query):
+        users = CustomUser.objects.filter(username__icontains=query)
+    else:
+        users = CustomUser.objects.none()
+
     paginator = CustomPagination()
     result = {
         'artworks': [{'id': a.id, 'title': a.title} for a in paginator.paginate_queryset(artworks, request)],
@@ -2697,6 +2710,12 @@ def search_users(request):
     cached = cache.get(cache_key)
     if cached is not None:
         return Response(cached)
+
+    # CHANGED — Bloom pre-check. This is the main payoff.
+    if not might_contain(q):
+        payload = {'results': []}
+        cache.set(cache_key, payload, TTL["search"])
+        return Response(payload)
 
     users = CustomUser.objects.filter(username__icontains=q).select_related('artist')[:10]
     results = []
