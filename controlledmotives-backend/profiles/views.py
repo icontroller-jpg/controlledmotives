@@ -69,6 +69,19 @@ from django.utils import timezone
 from datetime import timedelta
 from random import choices
 from django.core.cache import cache
+
+
+def _edge_cacheable(response, max_age=30, swr=120):
+    # CHANGED — lets Cloudflare cache this response at the edge and, once
+    # it expires, keep serving the stale copy for up to `swr` more seconds
+    # while it quietly re-fetches from this backend in the background.
+    # That's what makes the home feed / gallery load instantly for every
+    # visitor even while the backend is cold-starting, not just repeat
+    # visitors on the same browser (that's what offlineCache.js on the
+    # frontend covers instead). Only ever call this on responses that are
+    # genuinely public and carry no per-user data or Set-Cookie.
+    response['Cache-Control'] = f'public, max-age={max_age}, stale-while-revalidate={swr}'
+    return response
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import EmailOrUsernameTokenObtainPairSerializer
 from .emails import send_welcome_email, send_payment_status_email
@@ -1157,11 +1170,11 @@ class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
         cache_key = build_key("artwork_list")
         cached = cache.get(cache_key)
         if cached is not None:
-            return Response(cached)
+            return _edge_cacheable(Response(cached))  # CHANGED
 
         response = super().list(request, *args, **kwargs)
         cache.set(cache_key, response.data, TTL["artwork_list"])
-        return response
+        return _edge_cacheable(response)  # CHANGED
 
     def retrieve(self, request, *args, **kwargs):
         cache_key = build_key("artwork_detail", pk=kwargs.get('pk'))
@@ -2888,7 +2901,7 @@ class CatalogueView(APIView):
             if cached is not None:
                 if cached == {}:
                     return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-                return Response(cached)
+                return _edge_cacheable(Response(cached))  # CHANGED
 
             items = load_catalogue()
             match = next((i for i in items if i.get("id") == artwork_id), None)
@@ -2904,7 +2917,7 @@ class CatalogueView(APIView):
             other = [i for i in items if i.get("id") != artwork_id and i.get("category") != category]
             payload = {**match, "recommendations": (same + other)[:20]}
             cache.set(cache_key, payload, TTL["homepage"])
-            return Response(payload)
+            return _edge_cacheable(Response(payload))  # CHANGED
 
         page = int(request.GET.get("page", 1))
         per_page = min(int(request.GET.get("per_page", 24)), 100)
@@ -2914,7 +2927,7 @@ class CatalogueView(APIView):
         cache_key = build_key("homepage", page=page, per_page=per_page, category=category, q=q)
         cached = cache.get(cache_key)
         if cached is not None:
-            return Response(cached)
+            return _edge_cacheable(Response(cached))  # CHANGED
 
         items = load_catalogue()
         if q:
@@ -2931,7 +2944,7 @@ class CatalogueView(APIView):
             "total_pages": total_pages, "items": items[start: start + per_page],
         }
         cache.set(cache_key, payload, TTL["homepage"])
-        return Response(payload)
+        return _edge_cacheable(Response(payload))  # CHANGED
 
 
 class IngestView(APIView):
