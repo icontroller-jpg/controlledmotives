@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import StoriesBar from '../components/StoriesBar';
 import CollectorCard from '../components/CollectorCard';
+import { getCached, setCached } from '../lib/offlineCache'; // CHANGED — offline-first cache
 import './Home.css';
 
 const ICONS = {
@@ -361,19 +362,61 @@ function RightSidebar() {
 }
 
 /* ── Page ────────────────────────────────────────────────────── */
+// CHANGED — cache key for the offline-first artwork feed.
+const ARTWORKS_CACHE_KEY = 'home:artworks';
+
 export default function Home() {
   const [artworks, setArtworks] = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState(null);
+  const [stale,    setStale]    = useState(false); // CHANGED — true while showing a cached (not live) copy
 
   useEffect(() => {
-    api.getArtworks()
-      .then(data => {
-        const items = Array.isArray(data) ? data : (data.results ?? []);
-        setArtworks(items);
-      })
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    let hasData = false; // CHANGED — tracks whether we have anything (cached or live) to show
+
+    // CHANGED — offline-first: paint the last-cached feed immediately,
+    // even with zero network, instead of a blank skeleton.
+    getCached(ARTWORKS_CACHE_KEY).then(cached => {
+      if (cancelled || !cached || !cached.length) return;
+      hasData = true;
+      setArtworks(cached);
+      setStale(true);
+      setLoading(false);
+    });
+
+    const load = () => {
+      api.getArtworks()
+        .then(data => {
+          if (cancelled) return;
+          const items = Array.isArray(data) ? data : (data.results ?? []);
+          hasData = true;
+          setArtworks(items);
+          setError(null);
+          setStale(false); // CHANGED — this is now a live, confirmed-fresh copy
+          setCached(ARTWORKS_CACHE_KEY, items); // CHANGED — update the cache for next time
+        })
+        .catch(err => {
+          if (cancelled) return;
+          // CHANGED — only surface an error if we have nothing (not even
+          // a cached copy) to fall back on; otherwise keep showing the
+          // cached feed and quietly retry later (see the 'online' listener).
+          if (!hasData) setError(err.message);
+        })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    };
+
+    load();
+
+    // CHANGED — if the connection/backend comes back mid-session, retry
+    // automatically rather than making the user refresh the page.
+    const onOnline = () => load();
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', onOnline);
+    };
   }, []);
 
   return (
@@ -383,11 +426,18 @@ export default function Home() {
         <main className="feed-main">
           <StoriesBar />
 
-          {loading && Array.from({ length: 3 }).map((_, i) => (
+          {/* CHANGED — subtle banner while what's on screen is a cached copy, not a confirmed-live one. */}
+          {stale && (
+            <p style={{ padding: '0.5rem 1rem', margin: 0, textAlign: 'center', color: '#888', fontSize: '0.85rem' }}>
+              Showing saved artworks — reconnecting…
+            </p>
+          )}
+
+          {loading && artworks.length === 0 && Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="cc-skeleton" />
           ))}
 
-          {error && (
+          {error && artworks.length === 0 && (
             <p style={{ padding: '2rem', color: '#c00', textAlign: 'center' }}>
               Could not load artworks: {error}
             </p>
@@ -399,7 +449,7 @@ export default function Home() {
             </p>
           )}
 
-          {!loading && artworks
+          {artworks
             .filter(a => a && a.id)
             .map((artwork, i) => (
               <CollectorCard

@@ -5,6 +5,7 @@ import {
   buildItemListSchema,
   buildBreadcrumbSchema
 } from "../components/SEO/StructuredData";
+import { getCached, setCached } from '../lib/offlineCache'; // CHANGED — offline-first cache
 import './Gallery.css';
 
 const CATEGORIES = ['All', 'Paintings', 'Photography', 'Abstract', 'Digital', 'Drawing', 'Fashion', 'Sculpture'];
@@ -14,6 +15,12 @@ const PROXY      = 'https://api.controlledmotives.com';
 // infinite-scroll interaction — cap the ItemList so the JSON-LD payload
 // doesn't grow unbounded as the user scrolls and `items` accumulates.
 const ITEMLIST_CAP = 100;
+
+// CHANGED — only the true default view (page 1, no category/search filter)
+// gets cached. That's the one every visitor hits on first paint, and the
+// one "come back online" should restore; caching every filter/category/
+// page combination isn't worth the complexity for what this is solving.
+const GALLERY_CACHE_KEY = 'gallery:default';
 
 const CATEGORY_MAP = {
   Paintings:   'painting',
@@ -61,6 +68,7 @@ export default function Gallery() {
   const [userUploads, setUserUploads]       = useState([]);
   const [ingestStatus, setIngestStatus]     = useState(null);
   const [catalogueReady, setCatalogueReady] = useState(false);
+  const [stale, setStale]                   = useState(false); // CHANGED — showing a cached, not confirmed-live, snapshot
 
   const loaderRef     = useRef(null);
   const searchTimeout = useRef(null);
@@ -69,14 +77,35 @@ export default function Gallery() {
   const isFirstRender = useRef(true);
 
   const fetchPage = useCallback(async (pg, category, q, reset = false) => {
+    // CHANGED — only the unfiltered first page is eligible for the cache.
+    const isDefaultFirstPage = reset && pg === 1 && category === 'All' && q === '';
     setLoading(true);
     try {
       const data = await fetchCataloguePage(category, q, pg);
-      if (!data) return;
+      if (!data) {
+        // CHANGED — network/backend unreachable. For the default view,
+        // fall back to the last cached snapshot instead of an empty grid;
+        // for any other view there's nothing sensible to fall back to.
+        if (isDefaultFirstPage) {
+          const cached = await getCached(GALLERY_CACHE_KEY);
+          if (cached) {
+            setTotalCount(cached.total);
+            setTotalPages(cached.total_pages);
+            setCatalogueReady(cached.total > 0);
+            setItems(cached.items);
+            setStale(true);
+          }
+        }
+        return;
+      }
       setTotalCount(data.total);
       setTotalPages(data.total_pages);
       setCatalogueReady(data.total > 0);
       setItems(prev => reset ? data.items : [...prev, ...data.items]);
+      if (isDefaultFirstPage) {
+        setStale(false); // CHANGED — confirmed live
+        setCached(GALLERY_CACHE_KEY, data); // CHANGED — refresh the cache for next time
+      }
     } finally {
       setLoading(false);
       setInitialLoad(false);
@@ -102,6 +131,18 @@ export default function Gallery() {
 
   useEffect(() => {
     (async () => {
+      // CHANGED — offline-first: paint the last-cached default view
+      // immediately (even with zero network), then reconcile below.
+      const cached = await getCached(GALLERY_CACHE_KEY);
+      if (cached) {
+        setTotalCount(cached.total);
+        setTotalPages(cached.total_pages);
+        setCatalogueReady(cached.total > 0);
+        setItems(cached.items);
+        setStale(true);
+        setInitialLoad(false);
+      }
+
       const status = await fetchIngestStatus();
       if (status?.running) {
         setIngestStatus(status);
@@ -145,6 +186,20 @@ export default function Gallery() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [loading, page, totalPages, fetchPage]);
+
+  // CHANGED — if the connection/backend comes back mid-session, re-fetch
+  // whatever the user is currently viewing (from page 1) rather than
+  // waiting for them to refresh or change a filter.
+  useEffect(() => {
+    const onOnline = () => {
+      setPage(1);
+      setItems([]);
+      setInitialLoad(true);
+      fetchPage(1, currentQuery.current.category, currentQuery.current.search, true);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [fetchPage]);
 
   const handleBulkUpload = newItems => {
     setUserUploads(prev => [...newItems, ...prev]);
@@ -194,6 +249,13 @@ export default function Gallery() {
             &nbsp;({ingestStatus.pct ?? 0}%)
           </span>
         </div>
+      )}
+
+      {/* CHANGED — subtle banner while what's on screen is a cached copy, not a confirmed-live one. */}
+      {stale && (
+        <p style={{ padding: '0.5rem 1rem', margin: 0, textAlign: 'center', color: '#888', fontSize: '0.85rem' }}>
+          Showing saved collection — reconnecting…
+        </p>
       )}
 
       <div className="gallery__header">
