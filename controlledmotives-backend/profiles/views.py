@@ -81,6 +81,16 @@ def _edge_cacheable(response, max_age=30, swr=120):
     # frontend covers instead). Only ever call this on responses that are
     # genuinely public and carry no per-user data or Set-Cookie.
     response['Cache-Control'] = f'public, max-age={max_age}, stale-while-revalidate={swr}'
+    # CHANGED — django-cors-headers adds "Vary: Origin" and DRF's content
+    # negotiation adds "Vary: Accept" to every response. Cloudflare treats
+    # ANY Vary value other than Accept-Encoding as a signal the response is
+    # dynamic and refuses to cache it at the edge, full stop — that's why
+    # cf-cache-status showed DYNAMIC even with Cache-Control set correctly.
+    # Both endpoints this wraps return the same public JSON for every
+    # origin and every Accept header a real client sends, so dropping Vary
+    # here is safe. Keep Accept-Encoding so Cloudflare still serves
+    # gzip/br correctly to clients that support it.
+    response['Vary'] = 'Accept-Encoding'
     return response
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import EmailOrUsernameTokenObtainPairSerializer
