@@ -2,10 +2,6 @@ from rest_framework import serializers
 from .models import Story, StoryView
 
 
-from rest_framework import serializers
-from .models import Story, StoryView
-
-
 class StorySerializer(serializers.ModelSerializer):
     username     = serializers.CharField(source='user.username', read_only=True)
     media_url    = serializers.SerializerMethodField()
@@ -16,8 +12,10 @@ class StorySerializer(serializers.ModelSerializer):
         model  = Story
         fields = [
             'id', 'username', 'media_url', 'media_type', 'caption',
+            'caption_x', 'caption_y',
             'music_title', 'music_artist', 'music_url', 'music_art',
             'music_start_time', 'music_duration', 'story_duration',
+            'music_lyrics_url',
             'created_at', 'expires_at', 'views_count', 'viewed_by_me',
         ]
 
@@ -40,7 +38,6 @@ class StorySerializer(serializers.ModelSerializer):
         return obj.views.filter(viewer=request.user).exists()
 
 
-# serializers.py — add alongside StorySerializer
 class StoryViewerSerializer(serializers.ModelSerializer):
     username        = serializers.CharField(source='viewer.username', read_only=True)
     profile_picture = serializers.SerializerMethodField()
@@ -62,22 +59,37 @@ class StoryViewerSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return getattr(user, 'profile_image_url', None)
-    
+
 
 class StoryUploadSerializer(serializers.ModelSerializer):
     music_title      = serializers.CharField(max_length=200, required=False, allow_blank=True)
     music_artist     = serializers.CharField(max_length=200, required=False, allow_blank=True)
-    music_url        = serializers.CharField(max_length=500, required=False, allow_blank=True)  # ← not URLField
-    music_art        = serializers.CharField(max_length=500, required=False, allow_blank=True)  # ← not URLField
+    # CharField, not URLField — iTunes/Genius URLs can trip strict URL validation.
+    music_url        = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    music_art        = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    music_lyrics_url = serializers.CharField(max_length=500, required=False, allow_blank=True)
     music_start_time = serializers.FloatField(required=False, default=0)
     music_duration   = serializers.IntegerField(required=False, default=15)
     story_duration   = serializers.FloatField(required=False, default=9)
 
+    # Caption position as fractions of the story (0–1), centre of the caption.
+    # Declared explicitly so the range is enforced on input.
+    caption_x = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=1)
+    caption_y = serializers.FloatField(required=False, allow_null=True, min_value=0, max_value=1)
+
     class Meta:
         model  = Story
         fields = [
-            'media', 'media_type', 'caption',
+            'media', 'media_type', 'caption', 'caption_x', 'caption_y',
             'music_title', 'music_artist', 'music_url', 'music_art',
+            'music_lyrics_url',
             'music_start_time', 'music_duration', 'story_duration',
         ]
 
+    def validate(self, attrs):
+        # Position only makes sense as a pair.
+        if (attrs.get('caption_x') is None) != (attrs.get('caption_y') is None):
+            raise serializers.ValidationError(
+                "caption_x and caption_y must be sent together."
+            )
+        return attrs

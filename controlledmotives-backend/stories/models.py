@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
+from django.core.validators import MinValueValidator, MaxValueValidator
 import datetime
 
 def story_expiry():
@@ -34,7 +35,14 @@ class Story(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(default=story_expiry)
     is_active  = models.BooleanField(default=True)
-
+    caption_x = models.FloatField(
+        blank=True, null=True,
+        validators=[MinValueValidator(0), MaxValueValidator(1)],
+    )  # centre of the caption, 0 = left edge, 1 = right edge
+    caption_y = models.FloatField(
+        blank=True, null=True,
+        validators=[MinValueValidator(0), MaxValueValidator(1)],
+    )
     objects = models.Manager()
 
     def is_expired(self):
