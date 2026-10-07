@@ -24,7 +24,6 @@ const GENRE_HINTS = {
 const PREVIEW_DURATION = 30;
 const CLIP_DURATION = 15;
 
-const STEPS = ['Media', 'Compose'];
 
 // ─── Personalization ────────────────────────────────────────────────────────
 // Backed by UserSettings on the server (profiles/views.py: music_preference /
@@ -521,9 +520,9 @@ function MusicPicker({ onSelect, onClose }) {
   );
 }
 
-// ─── Story Upload (3-step flow) ────────────────────────────────────────────
+// ─── Story Upload ──────────────────────────────────────────────────────────
+// Two screens, Instagram-style: pick media, then edit directly on top of it.
 export default function StoryUpload({ onComplete, onClose }) {
-  const [step,          setStep]          = useState(1);
   const [file,          setFile]          = useState(null);
   const [preview,       setPreview]       = useState(null);
   const [caption,       setCaption]       = useState('');
@@ -535,13 +534,13 @@ export default function StoryUpload({ onComplete, onClose }) {
 
   const isVideo = !!file?.type.startsWith('video');
 
-  // Free the blob URL when it's replaced or the composer closes.
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const handleFile = (f) => {
     if (!f) return;
     setFile(f);
     setPreview(URL.createObjectURL(f));
+    setError(null);
   };
 
   const handleDrop = (e) => {
@@ -549,20 +548,22 @@ export default function StoryUpload({ onComplete, onClose }) {
     handleFile(e.dataTransfer.files[0]);
   };
 
-  const clearFile = () => { setFile(null); setPreview(null); };
+  const clearFile = () => {
+    if (uploading) return;
+    setFile(null);
+    setPreview(null);
+    setCaption('');
+    setSelectedMusic(null);
+    setError(null);
+  };
 
   const handleMusicSelect = (track) => {
     setSelectedMusic(track);
     setShowPicker(false);
   };
 
-  const canNext = !!file;
-
-  const goNext = () => { if (canNext && step < STEPS.length) setStep(step + 1); };
-  const goBack = () => { if (step > 1 && !uploading) setStep(step - 1); };
-
   const handleSubmit = async () => {
-    if (!file) return;
+    if (!file || uploading) return;
     setUploading(true);
     setError(null);
     try {
@@ -593,17 +594,6 @@ export default function StoryUpload({ onComplete, onClose }) {
     }
   };
 
-  // Whole image is always visible (contain); a blurred copy fills the
-  // 9:16 frame behind it so nothing is cropped and nothing looks empty.
-  const mediaEl = (cls) => (
-    isVideo
-      ? <video src={preview} className={cls} autoPlay muted loop playsInline />
-      : <>
-          <div className="su-backdrop" style={{ backgroundImage: `url(${preview})` }} />
-          <img src={preview} alt="Story preview" className={cls} />
-        </>
-  );
-
   return (
     <>
       {showPicker && (
@@ -611,205 +601,101 @@ export default function StoryUpload({ onComplete, onClose }) {
       )}
 
       <div className="su-page">
-        {/* Top bar */}
-        <div className="su-topbar">
-          <button className="su-back" onClick={onClose} aria-label="Close">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 6L6 18M6 6l12 12"/>
-            </svg>
-            <span className="su-back-text">Close</span>
-          </button>
-          <span className="su-topbar-title">New story</span>
-          <span className="su-step-count">{step} / {STEPS.length}</span>
-        </div>
+        {/* Soft blurred copy of the post fills the whole page behind it */}
+        {preview && !isVideo && (
+          <div className="su-page-bg" style={{ backgroundImage: `url(${preview})` }} />
+        )}
 
-        {/* Stepper */}
-        <ol className="su-stepper" aria-label="Progress">
-          {STEPS.map((label, i) => {
-            const n = i + 1;
-            const state = n < step ? 'done' : n === step ? 'on' : '';
-            return (
-              <li key={label} className={`su-stepper-item${state ? ` su-stepper-item--${state}` : ''}`}
-                  aria-current={n === step ? 'step' : undefined}>
-                <span className="su-stepper-dot">
-                  {n < step ? '✓' : n}
-                </span>
-                <span className="su-stepper-label">{label}</span>
-              </li>
-            );
-          })}
-        </ol>
-
-        {/* Body */}
-        <div className="su-body">
-          {/* ── Step 1: Media ── */}
-          {step === 1 && (
-            <div className="su-card">
-              <div className="su-stage">
-                <div className="su-frame">
-                  {!preview ? (
-                    <div
-                      className="su-dropzone"
-                      onDragOver={e => e.preventDefault()}
-                      onDrop={handleDrop}
-                      onClick={() => inputRef.current.click()}
-                    >
-                      <div className="su-drop-icon">↑</div>
-                      <p>Drag a photo or video here</p>
-                      <span>or click to browse</span>
-                    </div>
-                  ) : (
-                    <div className="su-preview-wrap">{mediaEl('su-preview')}</div>
-                  )}
-                </div>
-              </div>
-
-              <div className="su-side">
-                <h2 className="su-side-title">{file ? 'Looking good' : 'Choose your photo or video'}</h2>
-                <p className="su-side-text">
-                  {file
-                    ? 'Next, add a caption and a song, and see exactly how your story will look.'
-                    : 'Pick something from your device. You can add a caption and music in the next step.'}
-                </p>
-
-                {file && (
-                  <ul className="su-file">
-                    <li><span>File</span><b title={file.name}>{file.name}</b></li>
-                    <li><span>Type</span><b>{isVideo ? 'Video' : 'Photo'}</b></li>
-                    <li><span>Size</span><b>{(file.size / (1024 * 1024)).toFixed(1)} MB</b></li>
-                    <li><span>Plays for</span><b>{isVideo ? '15' : '10'} seconds</b></li>
-                  </ul>
-                )}
-
-                <button className="su-btn su-btn--ghost su-pick"
-                  onClick={() => (file ? clearFile() : inputRef.current.click())}>
-                  {file ? 'Choose a different file' : 'Choose file'}
-                </button>
-                <p className="su-help">JPG, PNG, WebP or MP4</p>
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
-                  style={{ display: 'none' }}
-                  onChange={e => handleFile(e.target.files[0])}
-                />
-              </div>
+        {/* ── Screen 1: pick media ── */}
+        {!file && (
+          <>
+            <button className="su-tool su-tool--page" onClick={onClose} aria-label="Close">✕</button>
+            <div
+              className="su-pick-area"
+              onDragOver={e => e.preventDefault()}
+              onDrop={handleDrop}
+              onClick={() => inputRef.current.click()}
+            >
+              <div className="su-drop-icon">↑</div>
+              <h2>Add to your story</h2>
+              <p>Drag a photo or video here</p>
+              <span className="su-btn su-btn--primary">Select from device</span>
             </div>
-          )}
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
+              style={{ display: 'none' }}
+              onChange={e => handleFile(e.target.files[0])}
+            />
+          </>
+        )}
 
-          {/* ── Step 2: Compose (live preview + controls) ── */}
-          {step === 2 && (
-            <div className="su-card">
-              <div className="su-stage">
-              <div className="su-frame su-frame--live">
-                <div className="su-preview-wrap">
-                  {mediaEl('su-preview')}
-                  {(caption || selectedMusic) && (
-                    <div className="su-overlay">
-                      {selectedMusic && (
-                        <div className="su-overlay-music">
-                          <span className="su-overlay-art">
-                            {selectedMusic.album_image
-                              ? <img src={selectedMusic.album_image} alt="" />
-                              : '♪'}
-                          </span>
-                          <span className="su-overlay-meta">
-                            <b>{selectedMusic.name}</b>
-                            <i>{selectedMusic.artist_name}</i>
-                          </span>
-                        </div>
-                      )}
-                      {caption && <p className="su-overlay-caption">{caption}</p>}
-                    </div>
-                  )}
-                </div>
-              </div>
-              </div>
+        {/* ── Screen 2: edit on top of the post ── */}
+        {file && (
+          <div className="su-canvas">
+            {isVideo
+              ? <video src={preview} className="su-media" autoPlay muted loop playsInline />
+              : <>
+                  <div className="su-media-fill" style={{ backgroundImage: `url(${preview})` }} />
+                  <img src={preview} alt="Story preview" className="su-media" />
+                </>}
+            <div className="su-shade su-shade--top" />
+            <div className="su-shade su-shade--bottom" />
 
-              <div className="su-side su-controls">
-                <h2 className="su-side-title">Make it yours</h2>
-                <p className="su-side-text">Everything you add shows up on the preview as you go.</p>
-                <label className="su-field-label" htmlFor="su-caption">Caption</label>
-                <input
-                  id="su-caption"
-                  type="text"
-                  placeholder="Say something about this moment…"
-                  value={caption}
-                  maxLength={200}
-                  onChange={e => setCaption(e.target.value)}
-                  className="su-caption-field"
-                />
-                <span className="su-count">{caption.length}/200</span>
-
-                <p className="su-field-label">Music</p>
-                {selectedMusic ? (
-                  <div className="su-music-filled" onClick={() => setShowPicker(true)}>
-                    <div className="su-music-art">
-                      {selectedMusic.album_image && (
-                        <img src={selectedMusic.album_image} alt=""
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      )}
-                    </div>
-                    <div className="su-music-meta">
-                      <p className="su-music-name">{selectedMusic.name}</p>
-                      <p className="su-music-artist">{selectedMusic.artist_name}</p>
-                    </div>
-                    <span className="su-music-clip">from {fmt(selectedMusic.startTime || 0)}</span>
-                    <button
-                      className="su-music-remove"
-                      aria-label="Remove music"
-                      onClick={e => { e.stopPropagation(); setSelectedMusic(null); }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <button className="su-music-empty" onClick={() => setShowPicker(true)}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M9 18V5l12-2v13"/>
-                      <circle cx="6" cy="18" r="3"/>
-                      <circle cx="18" cy="16" r="3"/>
-                    </svg>
-                    Add music
-                  </button>
-                )}
-
-                <p className="su-credit">
-                  Previews via{' '}
-                  <a href="https://music.apple.com" target="_blank" rel="noreferrer">Apple Music</a>
-                  {selectedMusic?.geniusUrl && (
-                    <> · Lyrics via{' '}
-                      <a href="https://genius.com" target="_blank" rel="noreferrer">Genius</a>
-                    </>
-                  )}
-                </p>
-              </div>
+            {/* top tools */}
+            <div className="su-tools">
+              <button className="su-tool" onClick={clearFile} aria-label="Choose different media" disabled={uploading}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+              </button>
+              <button className="su-tool" onClick={() => setShowPicker(true)} aria-label="Add music" disabled={uploading}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+                </svg>
+              </button>
             </div>
-          )}
 
-          {error && <p className="su-error">{error}</p>}
-        </div>
+            {/* centre: music sticker + caption, edited in place */}
+            <div className="su-center">
+              {selectedMusic && (
+                <div className="su-sticker" onClick={() => setShowPicker(true)}>
+                  <span className="su-sticker-art">
+                    {selectedMusic.album_image ? <img src={selectedMusic.album_image} alt="" /> : '♪'}
+                  </span>
+                  <span className="su-sticker-meta">
+                    <b>{selectedMusic.name}</b>
+                    <i>{selectedMusic.artist_name} · from {fmt(selectedMusic.startTime || 0)}</i>
+                  </span>
+                  <button
+                    className="su-sticker-x"
+                    aria-label="Remove music"
+                    onClick={e => { e.stopPropagation(); setSelectedMusic(null); }}
+                  >✕</button>
+                </div>
+              )}
+              <textarea
+                className="su-caption"
+                rows={2}
+                maxLength={200}
+                placeholder="Add a caption…"
+                value={caption}
+                disabled={uploading}
+                onChange={e => setCaption(e.target.value)}
+                aria-label="Caption"
+              />
+            </div>
 
-        {/* Footer nav */}
-        <div className={`su-footer${step === 2 ? ' su-footer--wide' : ''}`}>
-          <button className="su-btn su-btn--ghost" onClick={goBack}
-            disabled={step === 1 || uploading}
-            style={{ visibility: step === 1 ? 'hidden' : 'visible' }}>
-            Back
-          </button>
-          {step < STEPS.length ? (
-            <button className="su-btn su-btn--primary" onClick={goNext} disabled={!canNext}>
-              Next
-            </button>
-          ) : (
-            <button className="su-btn su-btn--primary" onClick={handleSubmit}
-              disabled={!file || uploading}>
-              {uploading ? 'Sharing…' : 'Share to story'}
-            </button>
-          )}
-        </div>
+            {/* bottom: share */}
+            <div className="su-bottom">
+              {error && <p className="su-error">{error}</p>}
+              <button className="su-share" onClick={handleSubmit} disabled={uploading}>
+                {uploading ? 'Sharing…' : 'Share to story'}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </>
   );
