@@ -6,6 +6,7 @@
     <link rel="icon" type="image/png" href="/controlled-logo.png" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="msvalidate.01" content="6B8601606BDB0CDD126269F2E6ED5FAA" />
 
     <!-- Primary SEO meta -->
     <meta
@@ -13,10 +14,10 @@
       content="Controlled Motives is a global luxury art marketplace connecting collectors with exceptional art, fashion, design, and culturally significant creative works from emerging and established creators."
     />
     <meta name="robots" content="index, follow" />
-    <link rel="canonical" href="https://controlledmotives.com/" />
-    <!-- Set the page-specific canonical URL on non-homepage pages too
-         (e.g. /art/[slug], /artists/[slug], /profile/[username]) — this
-         tag only covers "/". -->
+    <!-- NOTE: no static <link rel="canonical"> or og:url here on purpose.
+         A hardcoded canonical in index.html is served on EVERY route of the
+         SPA, which tells Google every page is a duplicate of "/".
+         Both are now set per-route by src/components/Canonical.jsx. -->
 
     <title>Controlled Motives</title>
 
@@ -27,7 +28,6 @@
       property="og:description"
       content="A global marketplace for exceptional art, fashion, design, and collectible creative works."
     />
-    <meta property="og:url" content="https://controlledmotives.com/" />
     <meta property="og:image" content="https://controlledmotives.com/controlled-logo.png" />
     <!-- ^ create a 1200x630px image for this — a square logo will get
          cropped oddly in most social unfurls. Without a proper OG image,
@@ -142,8 +142,8 @@
       ]
     }
     </script>
-    <script type="module" crossorigin src="/assets/index-lGv4VFR4.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DD1Qv5Bd.css">
+    <script type="module" crossorigin src="/assets/index-GRqbGtTv.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-B0o6xF_W.css">
   </head>
 
   <body>

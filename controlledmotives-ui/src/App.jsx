@@ -1,8 +1,10 @@
 import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Helmet } from 'react-helmet-async';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import Canonical from './components/Canonical';
 import Home from './pages/Home';
 import Gallery from './pages/Gallery';
 import ArtworkDetail from './pages/ArtworkDetail';
@@ -95,6 +97,12 @@ function NotFound() {
       fontFamily: 'var(--font-display)',
       textAlign: 'center',
     }}>
+      {/* The server returns HTTP 200 for unknown SPA routes, which Google
+          reports as a "Soft 404". noindex tells it not to index this view. */}
+      <Helmet>
+        <meta name="robots" content="noindex, nofollow" />
+        <title>Page not found | Controlled Motives</title>
+      </Helmet>
       <p style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 16 }}>
         404
       </p>
@@ -116,6 +124,10 @@ export default function App() {
       {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
 
       <BrowserRouter>
+        {/* Per-route <link rel="canonical"> and og:url. Replaces the static
+            canonical that used to live in index.html. */}
+        <Canonical />
+
         <Routes>
 
           {/* ── Fully public — no navbar, no auth ── */}
