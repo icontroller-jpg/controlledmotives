@@ -3,14 +3,12 @@ import { api } from '../api';
 import './StoriesUpload.css';
 
 const BASE = import.meta.env.VITE_API_URL ?? '';
-const GN_TOKEN = import.meta.env.REACT_APP_GENIUS_TOKEN || '';
 
 const GENRES = [
   'All', 'Hip-Hop', 'R&B', 'Pop', 'Afrobeats',
   'Electronic', 'Rock', 'Jazz', 'Classical', 'Gospel', 'Reggae',
 ];
 
-// iTunes genre → media/attribute search hints
 const GENRE_HINTS = {
   'Hip-Hop':    'hip hop',
   'R&B':        'r&b soul',
@@ -23,24 +21,17 @@ const GENRE_HINTS = {
   'Reggae':     'reggae',
 };
 
-
 const PREVIEW_DURATION = 30;
 const CLIP_DURATION = 15;
 
-// ─── Personalization ────────────────────────────────────────────────────────
-// Backed by UserSettings on the server now (profiles/views.py:
-// music_preference / record_music_selection) — follows the account across
-// devices instead of living in this browser's localStorage. Both calls are
-// best-effort background calls: a failed fetch just leaves the picker at
-// its 'All' default, and a failed record shouldn't block story creation.
+const STEPS = ['Media', 'Compose'];
 
-// iTunes' primaryGenreName vocabulary doesn't line up with our fixed
-// genre chips — Zimbabwean/regional African tracks commonly come back
-// as "African", "World", or "Afrobeat" rather than "Afrobeats", so two
-// picks from the same artist can land in two different, never-matching
-// buckets and never accumulate into a visible trend. Normalize to the
-// nearest chip before anything gets recorded so repeat picks actually
-// count toward the same genre.
+// ─── Personalization ────────────────────────────────────────────────────────
+// Backed by UserSettings on the server (profiles/views.py: music_preference /
+// record_music_selection). Both calls are best-effort background calls.
+
+// iTunes' primaryGenreName vocabulary doesn't line up with our genre chips,
+// so normalize to the nearest chip before recording a pick.
 const GENRE_ALIASES = {
   'african':            'Afrobeats',
   'afrobeat':           'Afrobeats',
@@ -73,11 +64,7 @@ function normalizeGenre(raw) {
 }
 
 function topGenre(genreCounts, recent) {
-  // Weight what the user *just* did more than the lifetime tally. A
-  // large historical count from months ago shouldn't bury a trend
-  // that's forming right now — if 2+ of the last 5 picks agree on a
-  // genre, that's a strong enough live signal to lead with, regardless
-  // of what's biggest in the all-time counts.
+  // Weight what the user just did more than the lifetime tally.
   const recentGenres = (recent || [])
     .slice(0, 5)
     .map(t => normalizeGenre(t.genre))
@@ -97,16 +84,12 @@ function topGenre(genreCounts, recent) {
   return entries[0][0];
 }
 
-
 async function searchiTunes(query, genre) {
   let term = query.trim();
   if (!term && genre !== 'All') term = GENRE_HINTS[genre] || genre;
   if (!term) term = 'top hits';
 
   const params = new URLSearchParams({ term, genre });
-  // In dev: Vite proxies /api/ → http://127.0.0.1:8000
-  // In prod: /api/ hits your Render backend directly
-
   const res = await fetch(`${BASE}/api/stories/itunes-search/?${params}`);
   if (!res.ok) throw new Error(`Search failed ${res.status}`);
   const data = await res.json();
@@ -128,8 +111,7 @@ async function searchiTunes(query, genre) {
 
 async function getGeniusUrl(trackName, artistName) {
   try {
-    const q      = `${trackName} ${artistName}`;
-    const params = new URLSearchParams({ q });
+    const params = new URLSearchParams({ q: `${trackName} ${artistName}` });
     const res = await fetch(`${BASE}/api/stories/genius-search/?${params}`);
     if (!res.ok) return null;
     const data = await res.json();
@@ -184,15 +166,14 @@ function WaveformScrubber({ track, startTime, onChange }) {
       const bh     = Math.max(3, amp * H * 0.82);
       const y      = (H - bh) / 2;
       const inClip = x >= clipX && x <= clipX + clipW;
-      // Brass for the selected clip region, muted ivory elsewhere —
-      // matches the Atelier Noir palette instead of the old Apple red.
-      ctx.fillStyle = inClip ? '#B4894F' : '#3A352F';
+      // Selected clip in ink, everything else in a soft warm grey.
+      ctx.fillStyle = inClip ? '#111110' : '#d9d8d2';
       ctx.beginPath();
       ctx.roundRect(x + 1, y, Math.max(1.5, bw - 2), bh, 2);
       ctx.fill();
     });
     // clip boundary handles
-    ctx.fillStyle = '#B4894F';
+    ctx.fillStyle = '#3a7fff';
     ctx.fillRect(clipX, 0, 2, H);
     ctx.fillRect(clipX + clipW - 2, 0, 2, H);
   }, [duration]);
@@ -268,11 +249,8 @@ function MusicPicker({ onSelect, onClose }) {
   const [playingId, setPlayingId] = useState(null);
   const [geniusUrl, setGeniusUrl] = useState(null);
 
-  // Learned prefs — start empty, filled in once the background fetch
-  // resolves. genreApplied guards against re-applying the learned default
-  // after the user has already touched a genre chip themselves.
-  const [recent, setRecent]           = useState([]);
-  const genreAppliedRef = useRef(false);
+  const [recent, setRecent] = useState([]);
+  const genreAppliedRef     = useRef(false);
   const userTouchedGenreRef = useRef(false);
 
   const audioRef  = useRef(null);
@@ -294,10 +272,6 @@ function MusicPicker({ onSelect, onClose }) {
     }
   }, []);
 
-  // Load trending with 'All' immediately so the picker never sits blank
-  // waiting on network — then, if the learned-preference fetch comes back
-  // with a genre the user prefers (and they haven't already picked one
-  // themselves in the meantime), swap to it silently.
   useEffect(() => {
     search('', 'All');
 
@@ -314,10 +288,7 @@ function MusicPicker({ onSelect, onClose }) {
           search('', preferred);
         }
       })
-      .catch(() => {
-        // No saved prefs yet, or a stale session — picker just stays at
-        // its default. Not worth surfacing an error for a nice-to-have.
-      });
+      .catch(() => {});
 
     return () => { cancelled = true; };
   }, []); // eslint-disable-line
@@ -356,11 +327,6 @@ function MusicPicker({ onSelect, onClose }) {
     setPicked(track);
     setStartTime(0);
     setGeniusUrl(null);
-    // Selecting a track starts the full preview playing immediately —
-    // the user shouldn't have to hit play separately just to hear what
-    // they picked. Starts from 0 since startTime just got reset above;
-    // scrubbing afterward re-seeks this same audio element via
-    // handleStartTime.
     const audio = audioRef.current;
     if (audio) {
       audio.src = track.audio;
@@ -368,7 +334,6 @@ function MusicPicker({ onSelect, onClose }) {
       audio.play().catch(err => console.warn('Play blocked:', err));
       setPlayingId(track.id);
     }
-    // Fetch Genius lyrics link silently in background
     getGeniusUrl(track.name, track.artist_name).then(url => setGeniusUrl(url));
   };
 
@@ -381,9 +346,6 @@ function MusicPicker({ onSelect, onClose }) {
 
   const handleConfirm = () => {
     if (!picked) return;
-    // Best-effort — fire and forget. A confirmed clip is a real signal,
-    // unlike a preview tap, which is what teaches the genre default and
-    // "recently used" list for next time.
     api.recordMusicSelection({
       id:           picked.id,
       name:         picked.name,
@@ -409,17 +371,15 @@ function MusicPicker({ onSelect, onClose }) {
       <div className="mp-panel">
         <audio ref={audioRef} onEnded={() => setPlayingId(null)} />
 
-        {/* Header */}
         <div className="mp-head">
           <span className="mp-title">Add music</span>
           <button className="mp-x" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
-        {/* Search */}
         <div className="mp-search-row">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
-            style={{ flexShrink: 0, color: '#aaa' }}>
+            style={{ flexShrink: 0, color: '#b0afa9' }}>
             <circle cx="11" cy="11" r="7"/><path d="M16.5 16.5l4 4"/>
           </svg>
           <input
@@ -431,8 +391,6 @@ function MusicPicker({ onSelect, onClose }) {
           />
         </div>
 
-        {/* Genre chips — wraps instead of scrolling, so every category is
-            visible at once and nothing sits in a clipped scroll region. */}
         <div className="mp-genres">
           {GENRES.map(g => (
             <button
@@ -445,8 +403,6 @@ function MusicPicker({ onSelect, onClose }) {
           ))}
         </div>
 
-        {/* Recently used — only while not actively searching, so it reads
-            as a shortcut rather than competing with search results. */}
         {showRecent && (
           <div className="mp-recent">
             <span className="mp-recent-label">Recently used</span>
@@ -470,7 +426,6 @@ function MusicPicker({ onSelect, onClose }) {
           </div>
         )}
 
-        {/* Track list */}
         <div className="mp-list">
           {loading && Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="mp-skel" style={{ animationDelay: `${i * 0.07}s` }} />
@@ -488,8 +443,7 @@ function MusicPicker({ onSelect, onClose }) {
                 <div className="mp-art">
                   {track.album_image
                     ? <img src={track.album_image} alt="" />
-                    : <div className="mp-art-fb">♪</div>
-                  }
+                    : <div className="mp-art-fb">♪</div>}
                 </div>
                 <div className="mp-meta">
                   <p className="mp-name">{track.name}</p>
@@ -509,15 +463,13 @@ function MusicPicker({ onSelect, onClose }) {
                       </svg>
                     : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M8 5v14l11-7z"/>
-                      </svg>
-                  }
+                      </svg>}
                 </button>
               </div>
             );
           })}
         </div>
 
-        {/* Scrubber — shown when a track is picked */}
         {picked && (
           <div className="mp-scrubber">
             <div className="mp-scrubber-head">
@@ -525,19 +477,13 @@ function MusicPicker({ onSelect, onClose }) {
                 <div className="mp-scrubber-art">
                   {picked.album_image
                     ? <img src={picked.album_image} alt="" />
-                    : <div className="mp-art-fb">♪</div>
-                  }
+                    : <div className="mp-art-fb">♪</div>}
                 </div>
                 <div>
                   <p className="mp-name" style={{ marginBottom: 2 }}>{picked.name}</p>
                   <p className="mp-artist">{picked.artist_name}</p>
                   {geniusUrl && (
-                    <a
-                      className="mp-genius-link"
-                      href={geniusUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
+                    <a className="mp-genius-link" href={geniusUrl} target="_blank" rel="noreferrer">
                       View lyrics on Genius ↗
                     </a>
                   )}
@@ -548,11 +494,7 @@ function MusicPicker({ onSelect, onClose }) {
               </span>
             </div>
             <p className="mp-scrubber-hint">Drag to choose your 15‑second clip</p>
-            <WaveformScrubber
-              track={picked}
-              startTime={startTime}
-              onChange={handleStartTime}
-            />
+            <WaveformScrubber track={picked} startTime={startTime} onChange={handleStartTime} />
             <div className="mp-scrubber-times">
               <span>0:00</span>
               <span>{fmt(picked.duration)}</span>
@@ -560,7 +502,6 @@ function MusicPicker({ onSelect, onClose }) {
           </div>
         )}
 
-        {/* Footer */}
         <div className="mp-footer">
           <p className="mp-credit">
             Previews via{' '}
@@ -580,8 +521,9 @@ function MusicPicker({ onSelect, onClose }) {
   );
 }
 
-// ─── Story Upload ──────────────────────────────────────────────────────────
+// ─── Story Upload (3-step flow) ────────────────────────────────────────────
 export default function StoryUpload({ onComplete, onClose }) {
+  const [step,          setStep]          = useState(1);
   const [file,          setFile]          = useState(null);
   const [preview,       setPreview]       = useState(null);
   const [caption,       setCaption]       = useState('');
@@ -590,6 +532,11 @@ export default function StoryUpload({ onComplete, onClose }) {
   const [selectedMusic, setSelectedMusic] = useState(null);
   const [showPicker,    setShowPicker]    = useState(false);
   const inputRef = useRef();
+
+  const isVideo = !!file?.type.startsWith('video');
+
+  // Free the blob URL when it's replaced or the composer closes.
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const handleFile = (f) => {
     if (!f) return;
@@ -602,10 +549,17 @@ export default function StoryUpload({ onComplete, onClose }) {
     handleFile(e.dataTransfer.files[0]);
   };
 
+  const clearFile = () => { setFile(null); setPreview(null); };
+
   const handleMusicSelect = (track) => {
     setSelectedMusic(track);
     setShowPicker(false);
   };
+
+  const canNext = !!file;
+
+  const goNext = () => { if (canNext && step < STEPS.length) setStep(step + 1); };
+  const goBack = () => { if (step > 1 && !uploading) setStep(step - 1); };
 
   const handleSubmit = async () => {
     if (!file) return;
@@ -614,9 +568,9 @@ export default function StoryUpload({ onComplete, onClose }) {
     try {
       const form = new FormData();
       form.append('media',          file);
-      form.append('media_type',     file.type.startsWith('video') ? 'video' : 'image');
+      form.append('media_type',     isVideo ? 'video' : 'image');
       form.append('caption',        caption);
-      form.append('story_duration', file.type.startsWith('video') ? '15' : '10');
+      form.append('story_duration', isVideo ? '15' : '10');
 
       if (selectedMusic) {
         form.append('music_title',      selectedMusic.name);
@@ -639,49 +593,72 @@ export default function StoryUpload({ onComplete, onClose }) {
     }
   };
 
+  const mediaEl = (cls) => (
+    isVideo
+      ? <video src={preview} className={cls} autoPlay muted loop playsInline />
+      : <img src={preview} alt="Story preview" className={cls} />
+  );
+
   return (
     <>
       {showPicker && (
-        <MusicPicker
-          onSelect={handleMusicSelect}
-          onClose={() => setShowPicker(false)}
-        />
+        <MusicPicker onSelect={handleMusicSelect} onClose={() => setShowPicker(false)} />
       )}
 
-      {/* Full-page composer — the story is the primary task, not an
-          interruption of one, so it takes the whole screen rather than
-          floating as a dialog on top of whatever was behind it. */}
       <div className="su-page">
+        {/* Top bar */}
         <div className="su-topbar">
           <button className="su-back" onClick={onClose} aria-label="Close">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7"/>
+              <path d="M18 6L6 18M6 6l12 12"/>
             </svg>
             <span className="su-back-text">Close</span>
           </button>
-          <span className="su-topbar-title">Compose your story</span>
-          <button
-            className="su-share"
-            disabled={!file || uploading}
-            onClick={handleSubmit}
-          >
-            {uploading ? 'Sharing…' : 'Share to story'}
-          </button>
+          <span className="su-topbar-title">New story</span>
+          <span className="su-step-count">{step} / {STEPS.length}</span>
         </div>
 
+        {/* Stepper */}
+        <ol className="su-stepper" aria-label="Progress">
+          {STEPS.map((label, i) => {
+            const n = i + 1;
+            const state = n < step ? 'done' : n === step ? 'on' : '';
+            return (
+              <li key={label} className={`su-stepper-item${state ? ` su-stepper-item--${state}` : ''}`}
+                  aria-current={n === step ? 'step' : undefined}>
+                <span className="su-stepper-dot">
+                  {n < step ? '✓' : n}
+                </span>
+                <span className="su-stepper-label">{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        {/* Body */}
         <div className="su-body">
-          <div className="su-media-pane">
-            {!preview ? (
-              <div
-                className="su-dropzone"
-                onDragOver={e => e.preventDefault()}
-                onDrop={handleDrop}
-                onClick={() => inputRef.current.click()}
-              >
-                <div className="su-drop-icon">↑</div>
-                <p>Drag a photo or video here</p>
-                <span>or click to browse</span>
+          {/* ── Step 1: Media ── */}
+          {step === 1 && (
+            <div className="su-step su-step--media">
+              <div className="su-frame">
+                {!preview ? (
+                  <div
+                    className="su-dropzone"
+                    onDragOver={e => e.preventDefault()}
+                    onDrop={handleDrop}
+                    onClick={() => inputRef.current.click()}
+                  >
+                    <div className="su-drop-icon">↑</div>
+                    <p>Drag a photo or video here</p>
+                    <span>or click to browse</span>
+                  </div>
+                ) : (
+                  <div className="su-preview-wrap">
+                    {mediaEl('su-preview')}
+                    <button className="su-change" onClick={clearFile}>Change</button>
+                  </div>
+                )}
                 <input
                   ref={inputRef}
                   type="file"
@@ -690,84 +667,112 @@ export default function StoryUpload({ onComplete, onClose }) {
                   onChange={e => handleFile(e.target.files[0])}
                 />
               </div>
-            ) : (
-              <div className="su-preview-wrap">
-                {file?.type.startsWith('video')
-                    ? <video
-                        src={preview}
-                        className="su-preview"
-                        autoPlay
-                        loop
-                        playsInline
-                      />
-                  : <img src={preview} alt="preview" className="su-preview" />
-                }
-                <button className="su-change" onClick={() => { setFile(null); setPreview(null); }}>
-                  Change
-                </button>
-              </div>
-            )}
-          </div>
+              <p className="su-help">JPG, PNG, WebP or MP4. Videos play for 15 seconds, photos for 10.</p>
+            </div>
+          )}
 
-          <div className="su-content-pane">
-            <p className="su-field-label">Caption</p>
-            <input
-              type="text"
-              placeholder="Say something about this moment…"
-              value={caption}
-              maxLength={200}
-              onChange={e => setCaption(e.target.value)}
-              className="su-caption-field"
-            />
-
-            <p className="su-field-label">Music</p>
-            {selectedMusic ? (
-              <div className="su-music-filled" onClick={() => setShowPicker(true)}>
-                <div className="su-music-art">
-                  {selectedMusic.album_image && (
-                    <img src={selectedMusic.album_image} alt=""
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          {/* ── Step 2: Compose (live preview + controls) ── */}
+          {step === 2 && (
+            <div className="su-compose">
+              <div className="su-frame su-frame--live">
+                <div className="su-preview-wrap">
+                  {mediaEl('su-preview')}
+                  {(caption || selectedMusic) && (
+                    <div className="su-overlay">
+                      {selectedMusic && (
+                        <div className="su-overlay-music">
+                          <span className="su-overlay-note">♪</span>
+                          <span className="su-overlay-song">
+                            {selectedMusic.name} · {selectedMusic.artist_name}
+                          </span>
+                        </div>
+                      )}
+                      {caption && <p className="su-overlay-caption">{caption}</p>}
+                    </div>
                   )}
                 </div>
-                <div className="su-music-meta">
-                  <p className="su-music-name">{selectedMusic.name}</p>
-                  <p className="su-music-artist">{selectedMusic.artist_name}</p>
-                </div>
-                <span className="su-music-clip">
-                  from {fmt(selectedMusic.startTime || 0)}
-                </span>
-                <button
-                  className="su-music-remove"
-                  aria-label="Remove music"
-                  onClick={e => { e.stopPropagation(); setSelectedMusic(null); }}
-                >
-                  ✕
-                </button>
               </div>
-            ) : (
-              <button className="su-music-empty" onClick={() => setShowPicker(true)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 18V5l12-2v13"/>
-                  <circle cx="6" cy="18" r="3"/>
-                  <circle cx="18" cy="16" r="3"/>
-                </svg>
-                Add music
-              </button>
-            )}
 
-            {error && <p className="su-error">{error}</p>}
+              <div className="su-controls">
+                <label className="su-field-label" htmlFor="su-caption">Caption</label>
+                <input
+                  id="su-caption"
+                  type="text"
+                  placeholder="Say something about this moment…"
+                  value={caption}
+                  maxLength={200}
+                  onChange={e => setCaption(e.target.value)}
+                  className="su-caption-field"
+                />
+                <span className="su-count">{caption.length}/200</span>
 
-            <p className="su-credit">
-              Previews via{' '}
-              <a href="https://music.apple.com" target="_blank" rel="noreferrer">Apple Music</a>
-              {selectedMusic?.geniusUrl && (
-                <> · Lyrics via{' '}
-                  <a href="https://genius.com" target="_blank" rel="noreferrer">Genius</a>
-                </>
-              )}
-            </p>
-          </div>
+                <p className="su-field-label">Music</p>
+                {selectedMusic ? (
+                  <div className="su-music-filled" onClick={() => setShowPicker(true)}>
+                    <div className="su-music-art">
+                      {selectedMusic.album_image && (
+                        <img src={selectedMusic.album_image} alt=""
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      )}
+                    </div>
+                    <div className="su-music-meta">
+                      <p className="su-music-name">{selectedMusic.name}</p>
+                      <p className="su-music-artist">{selectedMusic.artist_name}</p>
+                    </div>
+                    <span className="su-music-clip">from {fmt(selectedMusic.startTime || 0)}</span>
+                    <button
+                      className="su-music-remove"
+                      aria-label="Remove music"
+                      onClick={e => { e.stopPropagation(); setSelectedMusic(null); }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ) : (
+                  <button className="su-music-empty" onClick={() => setShowPicker(true)}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 18V5l12-2v13"/>
+                      <circle cx="6" cy="18" r="3"/>
+                      <circle cx="18" cy="16" r="3"/>
+                    </svg>
+                    Add music
+                  </button>
+                )}
+
+                <p className="su-credit">
+                  Previews via{' '}
+                  <a href="https://music.apple.com" target="_blank" rel="noreferrer">Apple Music</a>
+                  {selectedMusic?.geniusUrl && (
+                    <> · Lyrics via{' '}
+                      <a href="https://genius.com" target="_blank" rel="noreferrer">Genius</a>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {error && <p className="su-error">{error}</p>}
+        </div>
+
+        {/* Footer nav */}
+        <div className="su-footer">
+          <button className="su-btn su-btn--ghost" onClick={goBack}
+            disabled={step === 1 || uploading}
+            style={{ visibility: step === 1 ? 'hidden' : 'visible' }}>
+            Back
+          </button>
+          {step < STEPS.length ? (
+            <button className="su-btn su-btn--primary" onClick={goNext} disabled={!canNext}>
+              Next
+            </button>
+          ) : (
+            <button className="su-btn su-btn--primary" onClick={handleSubmit}
+              disabled={!file || uploading}>
+              {uploading ? 'Sharing…' : 'Share to story'}
+            </button>
+          )}
         </div>
       </div>
     </>
