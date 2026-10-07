@@ -593,10 +593,15 @@ export default function StoryUpload({ onComplete, onClose }) {
     }
   };
 
+  // Whole image is always visible (contain); a blurred copy fills the
+  // 9:16 frame behind it so nothing is cropped and nothing looks empty.
   const mediaEl = (cls) => (
     isVideo
       ? <video src={preview} className={cls} autoPlay muted loop playsInline />
-      : <img src={preview} alt="Story preview" className={cls} />
+      : <>
+          <div className="su-backdrop" style={{ backgroundImage: `url(${preview})` }} />
+          <img src={preview} alt="Story preview" className={cls} />
+        </>
   );
 
   return (
@@ -640,25 +645,48 @@ export default function StoryUpload({ onComplete, onClose }) {
         <div className="su-body">
           {/* ── Step 1: Media ── */}
           {step === 1 && (
-            <div className="su-step su-step--media">
-              <div className="su-frame">
-                {!preview ? (
-                  <div
-                    className="su-dropzone"
-                    onDragOver={e => e.preventDefault()}
-                    onDrop={handleDrop}
-                    onClick={() => inputRef.current.click()}
-                  >
-                    <div className="su-drop-icon">↑</div>
-                    <p>Drag a photo or video here</p>
-                    <span>or click to browse</span>
-                  </div>
-                ) : (
-                  <div className="su-preview-wrap">
-                    {mediaEl('su-preview')}
-                    <button className="su-change" onClick={clearFile}>Change</button>
-                  </div>
+            <div className="su-card">
+              <div className="su-stage">
+                <div className="su-frame">
+                  {!preview ? (
+                    <div
+                      className="su-dropzone"
+                      onDragOver={e => e.preventDefault()}
+                      onDrop={handleDrop}
+                      onClick={() => inputRef.current.click()}
+                    >
+                      <div className="su-drop-icon">↑</div>
+                      <p>Drag a photo or video here</p>
+                      <span>or click to browse</span>
+                    </div>
+                  ) : (
+                    <div className="su-preview-wrap">{mediaEl('su-preview')}</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="su-side">
+                <h2 className="su-side-title">{file ? 'Looking good' : 'Choose your photo or video'}</h2>
+                <p className="su-side-text">
+                  {file
+                    ? 'Next, add a caption and a song, and see exactly how your story will look.'
+                    : 'Pick something from your device. You can add a caption and music in the next step.'}
+                </p>
+
+                {file && (
+                  <ul className="su-file">
+                    <li><span>File</span><b title={file.name}>{file.name}</b></li>
+                    <li><span>Type</span><b>{isVideo ? 'Video' : 'Photo'}</b></li>
+                    <li><span>Size</span><b>{(file.size / (1024 * 1024)).toFixed(1)} MB</b></li>
+                    <li><span>Plays for</span><b>{isVideo ? '15' : '10'} seconds</b></li>
+                  </ul>
                 )}
+
+                <button className="su-btn su-btn--ghost su-pick"
+                  onClick={() => (file ? clearFile() : inputRef.current.click())}>
+                  {file ? 'Choose a different file' : 'Choose file'}
+                </button>
+                <p className="su-help">JPG, PNG, WebP or MP4</p>
                 <input
                   ref={inputRef}
                   type="file"
@@ -667,13 +695,13 @@ export default function StoryUpload({ onComplete, onClose }) {
                   onChange={e => handleFile(e.target.files[0])}
                 />
               </div>
-              <p className="su-help">JPG, PNG, WebP or MP4. Videos play for 15 seconds, photos for 10.</p>
             </div>
           )}
 
           {/* ── Step 2: Compose (live preview + controls) ── */}
           {step === 2 && (
-            <div className="su-compose">
+            <div className="su-card">
+              <div className="su-stage">
               <div className="su-frame su-frame--live">
                 <div className="su-preview-wrap">
                   {mediaEl('su-preview')}
@@ -681,9 +709,14 @@ export default function StoryUpload({ onComplete, onClose }) {
                     <div className="su-overlay">
                       {selectedMusic && (
                         <div className="su-overlay-music">
-                          <span className="su-overlay-note">♪</span>
-                          <span className="su-overlay-song">
-                            {selectedMusic.name} · {selectedMusic.artist_name}
+                          <span className="su-overlay-art">
+                            {selectedMusic.album_image
+                              ? <img src={selectedMusic.album_image} alt="" />
+                              : '♪'}
+                          </span>
+                          <span className="su-overlay-meta">
+                            <b>{selectedMusic.name}</b>
+                            <i>{selectedMusic.artist_name}</i>
                           </span>
                         </div>
                       )}
@@ -692,8 +725,11 @@ export default function StoryUpload({ onComplete, onClose }) {
                   )}
                 </div>
               </div>
+              </div>
 
-              <div className="su-controls">
+              <div className="su-side su-controls">
+                <h2 className="su-side-title">Make it yours</h2>
+                <p className="su-side-text">Everything you add shows up on the preview as you go.</p>
                 <label className="su-field-label" htmlFor="su-caption">Caption</label>
                 <input
                   id="su-caption"
@@ -757,7 +793,7 @@ export default function StoryUpload({ onComplete, onClose }) {
         </div>
 
         {/* Footer nav */}
-        <div className="su-footer">
+        <div className={`su-footer${step === 2 ? ' su-footer--wide' : ''}`}>
           <button className="su-btn su-btn--ghost" onClick={goBack}
             disabled={step === 1 || uploading}
             style={{ visibility: step === 1 ? 'hidden' : 'visible' }}>
