@@ -3,9 +3,7 @@
   position: fixed;
   inset: 0;
   /* dvh accounts for mobile browser chrome (address bar) showing/hiding;
-     vh is a fallback for browsers that don't support dvh yet. Without
-     this, content gets clipped or the layout jumps as the chrome
-     collapses on scroll. */
+     vh is a fallback for browsers that don't support dvh yet. */
   height: 100vh;
   height: 100dvh;
   z-index: 1000;
@@ -15,11 +13,14 @@
   justify-content: center;
 }
 
+/* 9:16 frame — same ratio as the story composer, so a caption placed
+   there lands on the same spot of the photo here. */
 .sv-phone {
   position: relative;
-  width: 375px;
   height: 720px;
-  max-height: 96vh;
+  height: min(720px, 96vh);
+  width: auto;
+  aspect-ratio: 9 / 16;
   border-radius: 44px;
   background: #000;
   box-shadow:
@@ -54,6 +55,8 @@
   user-select: none;
   border-radius: 44px;
   overflow: hidden;
+  /* lets the placed caption scale with the story width (cqw units) */
+  container-type: inline-size;
 }
 
 /* ── progress bars ─────────────────────────────────── */
@@ -363,18 +366,33 @@
 }
 
 /* ── media ─────────────────────────────────────────── */
+/* The whole photo is shown (contain), with a blurred copy filling the
+   frame behind it — identical to the composer's canvas, so nothing is
+   cropped and captions line up. */
 .sv-media-wrap {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.sv-media-fill {
+  position: absolute;
+  inset: -20px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(28px) saturate(1.1);
+  opacity: 0.6;
 }
 
 .sv-media {
+  position: relative;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 /* ── bottom row ────────────────────────────────────── */
@@ -391,7 +409,7 @@
   z-index: 10;
 }
 
-/* ── caption ───────────────────────────────────────── */
+/* ── caption (legacy: stories with no saved position) ─ */
 .sv-caption {
   width: 100%;
   color: #fff;
@@ -402,11 +420,32 @@
   text-align: center;
 }
 
+/* ── caption at the author's chosen position ───────── */
+/* left/top come from inline style (fractions of the story box). Sits
+   above the media (z 5 = same layer as tap zones, later in DOM order is
+   not needed because pointer-events is off) and below header (10). */
+.sv-caption-placed {
+  position: absolute;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  max-width: 84%;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.38);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  color: #fff;
+  font-size: 16px;                         /* fallback */
+  font-size: clamp(13px, 3.8cqw, 20px);    /* scales with story width */
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;                    /* taps still reach prev/next + pause */
+}
+
 /* ── views pill ────────────────────────────────────── */
-/* Now a <button> (was a <div>) so it can carry an onClick that opens
-   the viewers sheet — reset default button chrome, keep the same look,
-   and add a pointer cursor + hover/active feedback so it reads as
-   tappable. */
 .sv-views-pill {
   display: flex;
   align-items: center;
@@ -574,12 +613,9 @@
 
 /* ── viewers sheet ──────────────────────────────────── */
 /* Backdrop sits inside .sv-overlay (position: absolute; inset: 0), which
-   is itself clipped to the phone's rounded corners — so this inherits
-   that clipping for free and never needs its own border-radius on the
-   backdrop layer. z-index 50 clears the tap zones (5), progress row and
-   header (10) and the loading spinner (20), but stays under the
-   three-dot dropdown menu (200) and the phone notch (100) is irrelevant
-   here since the sheet is a bottom sheet. */
+   is itself clipped to the phone's rounded corners. z-index 50 clears the
+   tap zones (5), placed caption (6), progress row and header (10) and the
+   loading spinner (20), but stays under the three-dot dropdown (200). */
 .sv-viewers-backdrop {
   position: absolute;
   inset: 0;
@@ -701,23 +737,16 @@
 }
 
 /* ── responsive: tablet / small desktop ────────────── */
-/* Shrunk phone-mockup preview. Starts just above the 480px full-bleed
-   breakpoint below so the two ranges meet cleanly instead of overlapping
-   (they previously met at 421px, while full-bleed only started at
-   420px and under — a 1px gap that's now closed at 480/481). */
+/* Shrunk phone-mockup preview, just above the 480px full-bleed breakpoint. */
 @media (max-width: 600px) and (min-width: 481px) {
   .sv-phone {
-    width: 340px;
-    height: 660px;
+    width: auto;
+    height: 640px;
+    height: min(640px, 96vh);
   }
 }
 
 /* ── responsive: full-screen, edge-to-edge on phones ─── */
-/* Raised from 420px to 480px — 420 missed a lot of real phones (iPhone
-   14/15 at 390-430px logical width, common Android phones around
-   412-430px) that would otherwise still show the little floating
-   phone-mockup frame instead of going true edge-to-edge like
-   Instagram's actual story viewer does. */
 @media (max-width: 480px) {
   .sv-scene {
     background: #000;
@@ -729,6 +758,7 @@
     height: 100dvh;
     max-height: 100vh;
     max-height: 100dvh;
+    aspect-ratio: auto;
     border-radius: 0;
     box-shadow: none;
   }
@@ -742,8 +772,7 @@
   }
 
   /* Safe-area insets so content clears the notch/status bar up top and
-     the home indicator down below on real devices, instead of sitting
-     under them the way plain fixed pixel offsets would. */
+     the home indicator down below on real devices. */
   .sv-progress-row {
     top: calc(12px + env(safe-area-inset-top, 0px));
   }
@@ -777,9 +806,7 @@
   }
 }
 
-/* Below common small-phone widths (e.g. iPhone SE at 375px, older/
-   compact Androids), tighten spacing further so the header, progress
-   bar, and bottom row don't crowd the shorter viewport. */
+/* Below common small-phone widths, tighten spacing further. */
 @media (max-width: 380px) {
   .sv-progress-row {
     top: calc(10px + env(safe-area-inset-top, 0px));

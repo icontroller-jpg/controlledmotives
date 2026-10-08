@@ -113,9 +113,9 @@ function StoryMenu({ onDelete, onClose: pauseTimer, onOpen: resumeTimer }) {
   );
 }
 
-// ─── Views pill is now a button — clicking it opens the ViewersModal via
-// the `onClick` handler passed down from StoryViewer. Event propagation
-// is stopped on mousedown/touchstart/mouseup/touchend the same way
+// ─── Views pill is a button — clicking it opens the ViewersModal via the
+// `onClick` handler passed down from StoryViewer. Event propagation is
+// stopped on mousedown/touchstart/mouseup/touchend the same way
 // StoryMenu's button does it, so a tap here doesn't also trigger the
 // sv-overlay's pause/resume handlers or the tap-prev/tap-next zones.
 function ViewsPill({ count, onClick }) {
@@ -143,8 +143,7 @@ function ViewsPill({ count, onClick }) {
 // ─── ViewersModal ────────────────────────────────────────────────────────
 // Bottom-sheet style modal listing who viewed a story. Fetches on mount
 // via api.getStoryViewers(storyId) and re-fetches if storyId changes
-// while open (shouldn't normally happen since the parent closes the
-// modal on index change, but keeps it correct either way).
+// while open.
 //
 // Backdrop click closes; clicking inside the sheet does not (stopped via
 // stopPropagation on the sheet itself). mousedown/touchstart are also
@@ -220,14 +219,12 @@ function ViewersModal({ storyId, onClose }) {
   );
 }
 
-// ─── Added isOwn, onViewed, and onFinished props ─────────────────────────────
 // onFinished: called when the LAST story in `stories` ends naturally
 //   (auto-advance timer elapsing, or tapping/pressing past it). This is
 //   what lets the parent hop to the next person in the stories bar.
-// onClose: still the explicit exit — the "X" button and Escape — which
-//   should fully close the viewer rather than advancing to anyone else.
-//   Falls back to onClose if onFinished isn't provided, so this stays
-//   backward-compatible with any other caller that only passes onClose.
+// onClose: the explicit exit — the "X" button and Escape — which should
+//   fully close the viewer rather than advancing to anyone else.
+//   Falls back to onClose if onFinished isn't provided.
 export default function StoryViewer({ stories, username, isOwn, onClose, onFinished, onDelete, onViewed }) {
   const [index,        setIndex]        = useState(0);
   const [progress,     setProgress]     = useState(0);
@@ -245,26 +242,10 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
   const videoRef      = useRef(null);
   const viewedIdsRef  = useRef(new Set());
 
-  // Local, per-story view counts so the pill updates instantly for a
-  // non-owner's own optimistic bump without waiting on a round trip.
-  //
-  // CHANGED — this used to be a useState(() => {...}) lazy initializer,
-  // which only runs once on mount. As the *owner*, nothing in this
-  // component ever bumps your own view count (correctly — your own
-  // views shouldn't count), so the only way your displayed count could
-  // ever change is if a fresher `stories` prop comes in later (e.g.
-  // StoriesBar refetches after someone else views your story) — and the
-  // lazy initializer straight up ignores prop changes. On top of that,
-  // every entry was seeded to `?? 0`, a real number, so the JSX fallback
-  // `viewCounts[id] ?? current.views_count` could never fall through to
-  // a fresh prop value either: 0 is not nullish. Net effect: the owner's
-  // count was frozen at whatever it was the instant this mounted — i.e.
-  // permanently 0 if you opened your own story before anyone had seen it.
-  //
-  // Fixed by starting empty and re-syncing from `stories` whenever it
-  // changes, merging rather than overwriting so a just-recorded local
-  // optimistic bump (from the non-owner path below) doesn't get
-  // stomped back down by a slower-to-arrive prop update.
+  // Local, per-story view counts. Starts empty and re-syncs from `stories`
+  // whenever it changes, merging rather than overwriting so a just-recorded
+  // optimistic bump (non-owner path below) isn't stomped back down by a
+  // slower-to-arrive prop update.
   const [viewCounts, setViewCounts] = useState({});
 
   useEffect(() => {
@@ -288,6 +269,12 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
 
   const current = stories[index];
   const isVideo = current?.media_type === 'video';
+
+  // Stories posted with the new composer carry a caption position
+  // (fractions 0–1 of the story). Older stories don't, so they keep the
+  // original bottom-row caption.
+  const capPlaced =
+    !!current?.caption && current.caption_x != null && current.caption_y != null;
 
   const storyDurationMs = (() => {
     const d = parseFloat(current?.story_duration);
@@ -389,7 +376,7 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
 
       // Mark story as viewed + notify parent — but never for the owner's
       // own story. Opening your own story to check on it shouldn't count
-      // as a "view" of it, the same way it doesn't on Instagram/etc.
+      // as a "view" of it.
       if (!isOwn) {
         const storyId = stories[index]?.id;
         if (storyId && !viewedIdsRef.current.has(storyId)) {
@@ -403,14 +390,9 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
                 ...prev,
                 [storyId]: serverCount ?? (prev[storyId] ?? 0) + 1,
               }));
-              onViewed?.(storyId, serverCount); // ← notify StoriesBar to update views_count & viewed_by_me
+              onViewed?.(storyId, serverCount); // notify StoriesBar to update views_count & viewed_by_me
             })
             .catch((err) => {
-              // CHANGED — this used to swallow the error completely, so
-              // an auth/404/network failure here looked identical to a
-              // legitimate "no one has viewed this yet" from the outside.
-              // Logging it doesn't fix a broken endpoint, but it turns an
-              // invisible failure into a visible one.
               console.error('markStoryViewed failed:', err);
               // Request failed — don't touch the local count, and don't
               // tell the parent a view happened that the server doesn't
@@ -469,8 +451,7 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
       if (e.key === 'ArrowLeft')  setIndex(i => Math.max(0, i - 1));
       if (e.key === 'Escape') {
         // Escape closes the viewers sheet first if it's open, otherwise
-        // closes the whole story viewer — mirrors typical modal-on-modal
-        // escape behavior.
+        // closes the whole story viewer.
         if (viewersOpen) {
           setViewersOpen(false);
           resumeTimer();
@@ -487,10 +468,8 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
   useEffect(() => () => { audioRef.current?.pause(); }, []);
 
   // ─── lock background scroll while the viewer is open ────────────────────
-  // Instagram-style takeover: the page behind the story viewer shouldn't
-  // scroll while it's open. Restore whatever overflow value was set
-  // before mounting, rather than blindly clearing it, in case the app
-  // shell already relies on a non-default value.
+  // Restore whatever overflow value was set before mounting, rather than
+  // blindly clearing it.
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -503,9 +482,8 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
     const storyId = current.id;
 
     if (stories.length === 1) {
-      // Deleting your only story here counts as "finished" this entry,
-      // not an explicit close — so the bar can hop onward the same way
-      // it would once a normal last story ends.
+      // Deleting your only story counts as "finished" this entry, not an
+      // explicit close — so the bar can hop onward like a normal last story.
       setTimeout(() => (onFinishedRef.current || onCloseRef.current)(), 0);
     } else {
       const nextIndex = index < stories.length - 1 ? index : index - 1;
@@ -592,6 +570,14 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
           </div>
 
           <div className="sv-media-wrap">
+            {/* Blurred copy of the photo fills the 9:16 frame behind the
+                (uncropped) image, same as in the composer. */}
+            {!isVideo && current?.media_url && (
+              <div
+                className="sv-media-fill"
+                style={{ backgroundImage: `url(${current.media_url})` }}
+              />
+            )}
             {isVideo ? (
               <video
                 key={current.id}
@@ -628,7 +614,8 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
           )}
 
           <div className="sv-bottom-row">
-            {current?.caption && (
+            {/* Legacy bottom caption — only for stories with no saved position */}
+            {current?.caption && !capPlaced && (
               <div className="sv-caption">{current.caption}</div>
             )}
             {/* Views pill only shown for your own stories — tapping it
@@ -643,12 +630,24 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
             <MusicTag music={music} playing={musicPlaying} />
           </div>
 
+          {/* Caption at the position the author chose in the composer */}
+          {capPlaced && (
+            <div
+              className="sv-caption-placed"
+              style={{
+                left: `${current.caption_x * 100}%`,
+                top:  `${current.caption_y * 100}%`,
+              }}
+            >
+              {current.caption}
+            </div>
+          )}
+
           <div className="sv-tap-prev" onClick={() => setIndex(i => Math.max(0, i - 1))} />
           <div className="sv-tap-next" onClick={advance} />
 
           {/* Viewers bottom sheet — only reachable via the owner-only pill
-              above, but gated again here on isOwn as defense in depth in
-              case viewersOpen is ever true for a non-owner render path. */}
+              above, but gated again here on isOwn as defense in depth. */}
           {isOwn && viewersOpen && current && (
             <ViewersModal storyId={current.id} onClose={closeViewers} />
           )}

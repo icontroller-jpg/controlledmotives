@@ -93,7 +93,7 @@
 }
 .su-shade { position: absolute; left: 0; right: 0; pointer-events: none; }
 .su-shade--top    { top: 0;    height: 120px; background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0)); }
-.su-shade--bottom { bottom: 0; height: 160px; background: linear-gradient(0deg,   rgba(0,0,0,0.4),  rgba(0,0,0,0)); }
+.su-shade--bottom { bottom: 0; height: 200px; background: linear-gradient(0deg,   rgba(0,0,0,0.5),  rgba(0,0,0,0)); }
 
 .su-tools {
   position: absolute; top: 0; left: 0; right: 0; z-index: 2;
@@ -101,11 +101,13 @@
   padding: 14px;
 }
 
-/* centre stack: music sticker + caption */
+/* bottom stack: music sticker + caption, sits just above the Share button */
 .su-center {
-  position: absolute; inset: 90px 0 110px; z-index: 2;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: 0 20px;
+  position: absolute; left: 0; right: 0; top: 90px;
+  bottom: calc(80px + env(safe-area-inset-bottom)); /* clears the Share button */
+  z-index: 2;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  gap: 12px; padding: 0 20px 8px;
   pointer-events: none;
 }
 .su-center > * { pointer-events: auto; }
