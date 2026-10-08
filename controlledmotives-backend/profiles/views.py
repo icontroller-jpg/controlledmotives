@@ -71,27 +71,17 @@ from random import choices
 from django.core.cache import cache
 
 
-def _edge_cacheable(response, max_age=30, swr=120):
-    # CHANGED — lets Cloudflare cache this response at the edge and, once
-    # it expires, keep serving the stale copy for up to `swr` more seconds
-    # while it quietly re-fetches from this backend in the background.
-    # That's what makes the home feed / gallery load instantly for every
-    # visitor even while the backend is cold-starting, not just repeat
-    # visitors on the same browser (that's what offlineCache.js on the
-    # frontend covers instead). Only ever call this on responses that are
-    # genuinely public and carry no per-user data or Set-Cookie.
-    response['Cache-Control'] = f'public, max-age={max_age}, stale-while-revalidate={swr}'
-    # CHANGED — django-cors-headers adds "Vary: Origin" and DRF's content
-    # negotiation adds "Vary: Accept" to every response. Cloudflare treats
-    # ANY Vary value other than Accept-Encoding as a signal the response is
-    # dynamic and refuses to cache it at the edge, full stop — that's why
-    # cf-cache-status showed DYNAMIC even with Cache-Control set correctly.
-    # Both endpoints this wraps return the same public JSON for every
-    # origin and every Accept header a real client sends, so dropping Vary
-    # here is safe. Keep Accept-Encoding so Cloudflare still serves
-    # gzip/br correctly to clients that support it.
+def _edge_cacheable(response, max_age=30, s_maxage=300, swr=120):
+    # Browsers: max_age. Cloudflare edge: s_maxage. SWR lets the edge serve
+    # a stale copy while it refetches from Render in the background.
+    response['Cache-Control'] = (
+        f'public, max-age={max_age}, s-maxage={s_maxage}, '
+        f'stale-while-revalidate={swr}'
+    )
+    # Cloudflare won't cache when Vary contains anything but Accept-Encoding.
     response['Vary'] = 'Accept-Encoding'
     return response
+
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import EmailOrUsernameTokenObtainPairSerializer
 from .emails import send_welcome_email, send_payment_status_email
