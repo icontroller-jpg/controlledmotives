@@ -369,19 +369,18 @@ export default function Home() {
   const [artworks, setArtworks] = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [error,    setError]    = useState(null);
-  const [stale,    setStale]    = useState(false); // CHANGED — true while showing a cached (not live) copy
 
   useEffect(() => {
     let cancelled = false;
     let hasData = false; // CHANGED — tracks whether we have anything (cached or live) to show
 
     // CHANGED — offline-first: paint the last-cached feed immediately,
-    // even with zero network, instead of a blank skeleton.
+    // even with zero network, instead of a blank skeleton. No banner —
+    // the cached feed looks identical to the live one.
     getCached(ARTWORKS_CACHE_KEY).then(cached => {
       if (cancelled || !cached || !cached.length) return;
       hasData = true;
       setArtworks(cached);
-      setStale(true);
       setLoading(false);
     });
 
@@ -393,7 +392,6 @@ export default function Home() {
           hasData = true;
           setArtworks(items);
           setError(null);
-          setStale(false); // CHANGED — this is now a live, confirmed-fresh copy
           setCached(ARTWORKS_CACHE_KEY, items); // CHANGED — update the cache for next time
         })
         .catch(err => {
@@ -425,13 +423,6 @@ export default function Home() {
       <div className="page-body">
         <main className="feed-main">
           <StoriesBar />
-
-          {/* CHANGED — subtle banner while what's on screen is a cached copy, not a confirmed-live one. */}
-          {stale && (
-            <p style={{ padding: '0.5rem 1rem', margin: 0, textAlign: 'center', color: '#888', fontSize: '0.85rem' }}>
-              Showing saved artworks — reconnecting…
-            </p>
-          )}
 
           {loading && artworks.length === 0 && Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="cc-skeleton" />
