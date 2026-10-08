@@ -35,6 +35,13 @@ class Story(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField(default=story_expiry)
     is_active  = models.BooleanField(default=True)
+
+    # CHANGED — marks seeded placeholder stories (see the
+    # seed_demo_stories management command). Demo stories never expire
+    # and always sort after real users' stories in the feed. Never set
+    # this from user-facing upload serializers.
+    is_demo    = models.BooleanField(default=False, db_index=True)
+
     caption_x = models.FloatField(
         blank=True, null=True,
         validators=[MinValueValidator(0), MaxValueValidator(1)],
@@ -46,6 +53,9 @@ class Story(models.Model):
     objects = models.Manager()
 
     def is_expired(self):
+        # CHANGED — demo stories are never expired.
+        if self.is_demo:
+            return False
         return timezone.now() > self.expires_at
 
     def save(self, *args, **kwargs):

@@ -4,6 +4,7 @@ import os
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.exceptions import PermissionDenied
 from django.utils import timezone
+from django.db.models import Q
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework import generics, permissions, status
@@ -38,9 +39,10 @@ class StoryListCreateView(generics.ListCreateAPIView):
         return StorySerializer
 
     def get_queryset(self):
+        # CHANGED — demo stories (is_demo=True) never expire.
         return Story.objects.filter(
+            Q(expires_at__gt=timezone.now()) | Q(is_demo=True),
             is_active=True,
-            expires_at__gt=timezone.now()
         ).select_related('user')
 
     def create(self, request, *args, **kwargs):
@@ -129,9 +131,10 @@ class StoryFeedView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        # CHANGED — demo stories (is_demo=True) never expire.
         return Story.objects.filter(
+            Q(expires_at__gt=timezone.now()) | Q(is_demo=True),
             is_active=True,
-            expires_at__gt=timezone.now()
             # FIX: added 'user__artist' — without this, reading
             # user.artist.profile_picture below triggers one extra
             # query per distinct user in the feed (classic N+1).
@@ -159,6 +162,10 @@ class StoryFeedView(generics.ListAPIView):
                 'user_id': user_id,
                 'username': user.username,
                 'avatar': avatar,
+                # CHANGED — a user's group is "demo" when its stories are
+                # seeded placeholders; used only to sort them after real
+                # users in list() below.
+                'is_demo': all(s.is_demo for s in stories),
                 'stories': list(serialized),
             })
 
@@ -194,14 +201,21 @@ class StoryFeedView(generics.ListAPIView):
                 'user_id': group['user_id'],
                 'username': group['username'],
                 'avatar': group['avatar'],
+                # .get() so a feed cached before this change (no
+                # is_demo key yet) still works until it expires.
+                'is_demo': group.get('is_demo', False),
                 'story_count': len(stories_data),
                 'has_unseen': any(not s['viewed_by_me'] for s in stories_data),
                 'stories': stories_data,
             })
 
         me_id = request.user.id
+        # CHANGED — order: me, then real users, then demo users. Within
+        # each tier, unseen first. Real stories therefore always come
+        # before any demo placeholder, regardless of seen/unseen.
         feed.sort(key=lambda x: (
             x['user_id'] != me_id,
+            x['is_demo'],
             not x['has_unseen'],
         ))
 
@@ -363,6 +377,3 @@ def genius_search(request):
         return Response(payload)
     except Exception:
         return Response({'url': None})
-
-
-
