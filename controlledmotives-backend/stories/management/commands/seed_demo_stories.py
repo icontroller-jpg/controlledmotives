@@ -29,6 +29,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 from profiles.cache_utils import invalidate_namespace
+from profiles.models import Artist
 from stories.models import Story  # change "stories" if your app label differs
 
 User = get_user_model()
@@ -38,6 +39,7 @@ User = get_user_model()
 IMAGE_DIR = Path(__file__).resolve().parents[2] / 'demo_images'
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp')
 STORY_SIZE = (1080, 1920)
+AVATAR_SIZE = (600, 600)
 
 DEMO_EMAIL_DOMAIN = 'demo.controlledmotives.invalid'
 DEMO_EXPIRY = datetime(2100, 1, 1)
@@ -82,19 +84,21 @@ def _gradient_jpeg(index, total, size=(1080, 1920)):
     return buf.getvalue()
 
 
-def _curated_jpeg(username):
+def _curated_jpeg(username, size=STORY_SIZE):
     """
-    Returns story-sized JPEG bytes from stories/demo_images/<username>.*,
-    or None if no curated photo exists for this account. Any aspect ratio
-    works: the photo is rotated per its EXIF, cropped to fill 9:16, and
-    re-encoded, so you can drop in originals straight from a camera/site.
+    Returns JPEG bytes (default story size, 9:16) from
+    stories/demo_images/<username>.*, or None if no curated photo exists
+    for this account. Any aspect ratio works: the photo is rotated per its
+    EXIF, cropped to fill `size`, and re-encoded, so you can drop in
+    originals straight from a camera/site. Pass AVATAR_SIZE for a square
+    profile picture cut from the same photo.
     """
     for ext in IMAGE_EXTS:
         path = IMAGE_DIR / f'{username}{ext}'
         if path.exists():
             img = Image.open(path)
             img = ImageOps.exif_transpose(img).convert('RGB')
-            img = ImageOps.fit(img, STORY_SIZE, Image.LANCZOS)
+            img = ImageOps.fit(img, size, Image.LANCZOS)
             buf = BytesIO()
             img.save(buf, 'JPEG', quality=85)
             return buf.getvalue()
@@ -144,6 +148,20 @@ class Command(BaseCommand):
                 user.set_unusable_password()
                 user.save(update_fields=['password'])
 
+            # Profile photo: the same curated picture as the story, cropped
+            # square. The stories feed and profile pages read the avatar
+            # from Artist.profile_picture, so the account needs an Artist
+            # row. get_or_create in case a signal already made one.
+            artist, _ = Artist.objects.get_or_create(
+                user=user,
+                defaults={'bio': caption, 'category': 'upcoming'},
+            )
+            if not artist.profile_picture:
+                avatar_bytes = _curated_jpeg(username, AVATAR_SIZE)
+                if avatar_bytes is not None:
+                    artist.profile_picture.save(
+                        f'demo_{username}_avatar.jpg', ContentFile(avatar_bytes), save=True)
+
             if Story.objects.filter(user=user, is_demo=True).exists():
                 self.stdout.write(f'  skip   {username} (already has a demo story)')
                 continue
@@ -167,6 +185,8 @@ class Command(BaseCommand):
                 f'  create {username} ({"photo" if curated is not None else "gradient fallback"})')
 
         invalidate_namespace('story_feed')
+        invalidate_namespace('user_profile')
+        invalidate_namespace('artist_profile')
         self.stdout.write(self.style.SUCCESS(f'Done. {created} demo stories created.'))
 
     def _clear(self):
@@ -176,6 +196,13 @@ class Command(BaseCommand):
             if story.media:
                 story.media.delete(save=False)  # remove the stored file too
             story.delete()
+        # Remove the stored avatar files first; deleting the user cascades
+        # the Artist row but leaves the file behind in storage.
+        for artist in Artist.objects.filter(
+                user__email__endswith='@' + DEMO_EMAIL_DOMAIN,
+                user__is_staff=False, user__is_superuser=False):
+            if artist.profile_picture:
+                artist.profile_picture.delete(save=False)
         # Matches by the reserved email domain, so it also removes accounts
         # created by the earlier demo_* version of this command.
         deleted_rows, _ = User.objects.filter(
