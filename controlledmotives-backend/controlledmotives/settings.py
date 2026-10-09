@@ -100,7 +100,7 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "user": "200/hour",
+        "user": "5000/hour",
         "otp": "5/hour",
         "withdrawal": "7/hour",
         "withdrawal_otp": "5/hour",
