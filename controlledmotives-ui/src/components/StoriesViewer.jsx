@@ -225,7 +225,10 @@ function ViewersModal({ storyId, onClose }) {
 // onClose: the explicit exit — the "X" button and Escape — which should
 //   fully close the viewer rather than advancing to anyone else.
 //   Falls back to onClose if onFinished isn't provided.
-export default function StoryViewer({ stories, username, isOwn, onClose, onFinished, onDelete, onViewed }) {
+// avatar: profile picture URL for the header; falls back to initials.
+// trackViews: false for logged-out visitors, so no markStoryViewed call
+//   is made (it needs a login and would fail on every story).
+export default function StoryViewer({ stories, username, avatar, isOwn, trackViews = true, onClose, onFinished, onDelete, onViewed }) {
   const [index,        setIndex]        = useState(0);
   const [progress,     setProgress]     = useState(0);
   const [paused,       setPaused]       = useState(false);
@@ -375,9 +378,10 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
       }
 
       // Mark story as viewed + notify parent — but never for the owner's
-      // own story. Opening your own story to check on it shouldn't count
-      // as a "view" of it.
-      if (!isOwn) {
+      // own story (opening your own story to check on it shouldn't count
+      // as a "view" of it), and never for logged-out visitors, whose
+      // request would be rejected.
+      if (!isOwn && trackViews) {
         const storyId = stories[index]?.id;
         if (storyId && !viewedIdsRef.current.has(storyId)) {
           viewedIdsRef.current.add(storyId);
@@ -402,7 +406,7 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
         }
       }
     }, INTRO_HOLD_MS);
-  }, [ready, isVideo, music, storyDurationMs, startTimer, stories, index, onViewed, isOwn]);
+  }, [ready, isVideo, music, storyDurationMs, startTimer, stories, index, onViewed, isOwn, trackViews]);
 
   // ─── reset on story index change ─────────────────────────────────────────
   useEffect(() => {
@@ -540,7 +544,15 @@ export default function StoryViewer({ stories, username, isOwn, onClose, onFinis
 
           <div className="sv-header">
             <div className="sv-user">
-              <div className="sv-avatar">{username.slice(0, 2).toUpperCase()}</div>
+              <div className="sv-avatar">
+                {avatar
+                  ? <img
+                      src={avatar}
+                      alt=""
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+                    />
+                  : username.slice(0, 2).toUpperCase()}
+              </div>
               <div className="sv-user-info">
                 <div className="sv-user-top">
                   <span className="sv-username">{username}</span>
