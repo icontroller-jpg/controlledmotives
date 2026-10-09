@@ -25,12 +25,19 @@ from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from django.utils import timezone
-from PIL import Image, ImageDraw
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageOps
 
 from profiles.cache_utils import invalidate_namespace
 from stories.models import Story  # change "stories" if your app label differs
 
 User = get_user_model()
+
+# Curated photos live in stories/demo_images/<username>.jpg (or .jpeg/.png/.webp).
+# commands -> management -> stories
+IMAGE_DIR = Path(__file__).resolve().parents[2] / 'demo_images'
+IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp')
+STORY_SIZE = (1080, 1920)
 
 DEMO_EMAIL_DOMAIN = 'demo.controlledmotives.invalid'
 DEMO_EXPIRY = datetime(2100, 1, 1)
@@ -75,8 +82,27 @@ def _gradient_jpeg(index, total, size=(1080, 1920)):
     return buf.getvalue()
 
 
+def _curated_jpeg(username):
+    """
+    Returns story-sized JPEG bytes from stories/demo_images/<username>.*,
+    or None if no curated photo exists for this account. Any aspect ratio
+    works: the photo is rotated per its EXIF, cropped to fill 9:16, and
+    re-encoded, so you can drop in originals straight from a camera/site.
+    """
+    for ext in IMAGE_EXTS:
+        path = IMAGE_DIR / f'{username}{ext}'
+        if path.exists():
+            img = Image.open(path)
+            img = ImageOps.exif_transpose(img).convert('RGB')
+            img = ImageOps.fit(img, STORY_SIZE, Image.LANCZOS)
+            buf = BytesIO()
+            img.save(buf, 'JPEG', quality=85)
+            return buf.getvalue()
+    return None
+
+
 class Command(BaseCommand):
-    help = 'Create (or clear) placeholder accounts with never-expiring demo stories.'
+    help ='Create (or clear) placeholder accounts with never-expiring demo stories.'
 
     def add_arguments(self, parser):
         parser.add_argument('--clear', action='store_true',
@@ -132,11 +158,13 @@ class Command(BaseCommand):
                 is_demo=True,
                 expires_at=expires_at,
             )
-            story.media.save(f'demo_{username}.jpg',
-                             ContentFile(_gradient_jpeg(i, total)), save=False)
+            curated = _curated_jpeg(username)
+            image_bytes = curated if curated is not None else _gradient_jpeg(i, total)
+            story.media.save(f'demo_{username}.jpg', ContentFile(image_bytes), save=False)
             story.save()
             created += 1
-            self.stdout.write(f'  create {username}')
+            self.stdout.write(
+                f'  create {username} ({"photo" if curated is not None else "gradient fallback"})')
 
         invalidate_namespace('story_feed')
         self.stdout.write(self.style.SUCCESS(f'Done. {created} demo stories created.'))
