@@ -1335,6 +1335,9 @@ export default function CollectorCard({
   // infer it reliably from the object's shape alone, so callers must
   // say which one they're rendering.
   contentType = 'artwork',
+  // true = don't print the artist/username line under the title on the
+  // resting card. Used by the profile grids, where it's redundant.
+  hideArtist = false,
 }) {
   const [imgError, setImgError] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -1880,7 +1883,7 @@ export default function CollectorCard({
                     'Untitled'}
                 </h2>
 
-                {curator && (
+                {curator && !hideArtist && (
 
                   <p className="cc__artist">
 
@@ -1922,18 +1925,22 @@ export default function CollectorCard({
                 </h2>
 
 
-                <p
-                  className="cc__artist"
-                  onClick={goToArtist}
-                  style={{
-                    cursor:
-                      artistUsername
-                        ? 'pointer'
-                        : 'default',
-                  }}
-                >
-                  {artistName}
-                </p>
+                {!hideArtist && (
+
+                  <p
+                    className="cc__artist"
+                    onClick={goToArtist}
+                    style={{
+                      cursor:
+                        artistUsername
+                          ? 'pointer'
+                          : 'default',
+                    }}
+                  >
+                    {artistName}
+                  </p>
+
+                )}
 
               </>
 
