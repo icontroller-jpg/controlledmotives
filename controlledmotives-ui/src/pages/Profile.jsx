@@ -538,6 +538,7 @@ export default function Profile() {
                   key={post.id}
                   index={i}
                   expandable={true}
+                  hideArtist
                   contentType="post"
                   artwork={{
                     ...post,
