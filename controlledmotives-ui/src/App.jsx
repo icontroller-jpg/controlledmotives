@@ -8,6 +8,7 @@ import Canonical from './components/Canonical';
 import Home from './pages/Home';
 import Gallery from './pages/Gallery';
 import ArtworkDetail from './pages/ArtworkDetail';
+import OwnPage from './pages/OwnPage';
 import Artists from './pages/Artists';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
@@ -162,6 +163,10 @@ export default function App() {
             {/* Public — indexable content. No auth required to view. */}
             <Route path="gallery"              element={<Gallery />} />
             <Route path="artwork/:id"          element={<ArtworkDetail />} />
+            {/* Provenance page shown after "Own" is clicked. Public on
+                purpose: it is the case for owning the piece. Its button
+                asks logged-out visitors to sign in before paying. */}
+            <Route path="own/:type/:id"        element={<OwnPage />} />
             <Route path="artists"              element={<Artists />} />
             <Route path="profile/:username"    element={<ViewProfile />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />

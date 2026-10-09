@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 
 const RAZORPAY_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js'
@@ -40,11 +41,40 @@ function resolveItemId(post, contentType) {
   return post?.id;
 }
 
-export default function BuyArtwork({ post, contentType = 'post', onSuccess }) {
+// NEW — props:
+//   skipProvenance: false (default) → clicking "Own" first opens the
+//     provenance page (/own/:type/:id), which shows why the piece is worth
+//     owning. That page renders this same component with skipProvenance
+//     set, so its button goes straight to payment.
+//   label: text on the idle button ("Own" by default; the provenance page
+//     uses "Proceed to own").
+export default function BuyArtwork({
+  post,
+  contentType = 'post',
+  onSuccess,
+  skipProvenance = false,
+  label = 'Own',
+}) {
   const [step, setStep]   = useState('idle') // idle | loading | checkout | verifying | done | error
   const [error, setError] = useState('')
+  const navigate = useNavigate()
 
   const handleBuy = async () => {
+    if (!skipProvenance) {
+      const provenanceId = resolveItemId(post, contentType)
+      if (provenanceId) {
+        const path = `/own/${contentType}/${provenanceId}`
+        try {
+          // Carry the artwork along so the page opens instantly and
+          // survives a refresh (router state lives in history).
+          navigate(path, { state: { artwork: post } })
+        } catch {
+          navigate(path)
+        }
+        return
+      }
+    }
+
     setStep('loading')
     setError('')
 
@@ -134,7 +164,7 @@ export default function BuyArtwork({ post, contentType = 'post', onSuccess }) {
       {step === 'idle' && (
         <button className="buy-btn" onClick={handleBuy}>
           <span className="buy-btn-icon">◈</span>
-          Own
+          {label}
         </button>
       )}
 
