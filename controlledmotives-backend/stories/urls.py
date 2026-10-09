@@ -9,6 +9,7 @@ from .views import (
     upload_story,
     mark_viewed,
     delete_story,
+    StoryPublicFeedView,
 
 itunes_search,
     genius_search,
@@ -20,6 +21,7 @@ urlpatterns = [
     path('mine/',                   MyStoriesView.as_view(),       name='my-stories'),
     path('upload/',                 upload_story),
     path('<int:story_id>/view/',    mark_viewed),
+    path('stories/public/', StoryPublicFeedView.as_view(), name='story-public-feed'),
     path('<int:story_id>/delete/',  delete_story),
     path('itunes-search/', itunes_search),
     path('genius-search/', genius_search),

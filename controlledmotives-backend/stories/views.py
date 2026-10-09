@@ -28,6 +28,15 @@ User = get_user_model()
 # refreshes/polling within a small window, not to serve long-lived data.
 STORY_FEED_TTL = 30
 
+# Public (logged-out, edge-cached) feed — see StoryPublicFeedView below.
+# True  -> logged-out visitors also see real users' active stories.
+# False -> logged-out visitors only see the demo stories.
+# Flip this if you don't want real users' stories visible without login.
+PUBLIC_FEED_INCLUDE_REAL = True
+PUBLIC_FEED_MAX_AGE = 30      # browsers
+PUBLIC_FEED_S_MAXAGE = 60     # Cloudflare edge — short, so deleted/expired stories vanish quickly
+PUBLIC_FEED_SWR = 120
+
 
 class StoryListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -223,6 +232,69 @@ class StoryFeedView(generics.ListAPIView):
             "me":   me_id,
             "feed": feed,
         })
+
+
+class StoryPublicFeedView(StoryFeedView):
+    """
+    Logged-out, edge-cacheable version of the feed: same shared data as
+    StoryFeedView (and the same Redis cache key), with every per-viewer
+    field removed — no viewed_by_me, no "me first" ordering, no user id.
+    Because the response is identical for every visitor, Cloudflare can
+    store it (see the Cache-Control / Vary handling below), so the stories
+    row loads without waking the Render backend.
+
+    Safety rules for anything served this way:
+      * authentication_classes = [] — an expired/invalid JWT on the request
+        must not turn a public read into a 401, and nothing about the
+        caller may influence the body.
+      * No Set-Cookie, and Vary is pinned to Accept-Encoding. Cloudflare
+        refuses to cache responses with any other Vary value (DRF adds
+        Vary: Accept, django-cors-headers adds Vary: Origin).
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def list(self, request, *args, **kwargs):
+        cache_key = build_key("story_feed")
+        shared_feed = cache.get(cache_key)
+
+        if shared_feed is None:
+            shared_feed = self._build_shared_feed(request)
+            cache.set(cache_key, shared_feed, STORY_FEED_TTL)
+
+        feed = []
+        for group in shared_feed:
+            is_demo = group.get('is_demo', False)
+            if not is_demo and not PUBLIC_FEED_INCLUDE_REAL:
+                continue
+
+            stories_data = []
+            for s in group['stories']:
+                s = dict(s)
+                s['viewed_by_me'] = False   # anonymous: nothing is "seen"
+                stories_data.append(s)
+
+            feed.append({
+                'user_id': group['user_id'],
+                'username': group['username'],
+                'avatar': group['avatar'],
+                'is_demo': is_demo,
+                'story_count': len(stories_data),
+                'has_unseen': True,
+                'stories': stories_data,
+            })
+
+        # Real users first, demo accounts after. sort() is stable, so the
+        # newest-first order from the queryset is kept inside each tier.
+        feed.sort(key=lambda x: x['is_demo'])
+
+        response = Response({"me": None, "feed": feed})
+        response['Cache-Control'] = (
+            f'public, max-age={PUBLIC_FEED_MAX_AGE}, s-maxage={PUBLIC_FEED_S_MAXAGE}, '
+            f'stale-while-revalidate={PUBLIC_FEED_SWR}'
+        )
+        response['Vary'] = 'Accept-Encoding'
+        return response
 
 
 @api_view(['POST'])
