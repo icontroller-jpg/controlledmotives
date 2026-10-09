@@ -5,6 +5,9 @@ import './StoriesViewer.css';
 const CLIP_DURATION    = 15;
 const DEFAULT_DURATION = 9000;
 const INTRO_HOLD_MS    = 400;
+// If a story's media hasn't loaded after this long (dead/expired link, slow
+// network), skip to the next one instead of sitting on the spinner forever.
+const MEDIA_STALL_MS   = 8000;
 
 function MusicTag({ music, playing }) {
   const [visible, setVisible] = useState(false);
@@ -244,6 +247,9 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
   const audioRef      = useRef(null);
   const videoRef      = useRef(null);
   const viewedIdsRef  = useRef(new Set());
+  const stallTimerRef = useRef(null);
+  const readyRef      = useRef(false);
+  const advanceRef    = useRef(() => {});
 
   // Local, per-story view counts. Starts empty and re-syncs from `stories`
   // whenever it changes, merging rather than overwriting so a just-recorded
@@ -310,6 +316,9 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
     elapsedRef.current = 0;
   }, [stories]);
 
+  useEffect(() => { advanceRef.current = advance; }, [advance]);
+  useEffect(() => { readyRef.current = ready; }, [ready]);
+
   // ─── timer helpers ───────────────────────────────────────────────────────
   const startTimer = useCallback((durationMs) => {
     clearInterval(intervalRef.current);
@@ -327,13 +336,19 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
   }, [advance]);
 
   const pauseTimer = useCallback(() => {
-    clearInterval(intervalRef.current);
-    clearTimeout(introTimerRef.current);
-    elapsedRef.current += Date.now() - (startTimeRef.current ?? Date.now());
+    // Only freeze the progress clock if it is actually running. Before the
+    // story is live there is nothing to freeze, and clearing the intro
+    // timer here used to strand the viewer on the spinner: a press during
+    // loading cancelled the timer that starts playback, and resumeTimer
+    // refuses to restart it until the story is live.
+    if (live) {
+      clearInterval(intervalRef.current);
+      elapsedRef.current += Date.now() - (startTimeRef.current ?? Date.now());
+    }
     setPaused(true);
     if (audioRef.current) { audioRef.current.pause(); setMusicPlaying(false); }
     if (videoRef.current) { videoRef.current.pause(); }
-  }, []);
+  }, [live]);
 
   const resumeTimer = useCallback(() => {
     if (!live) return;
@@ -416,13 +431,20 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
     elapsedRef.current = 0;
     clearInterval(intervalRef.current);
     clearTimeout(introTimerRef.current);
+    clearTimeout(stallTimerRef.current);
     // Close the viewers sheet on navigation — otherwise it would keep
     // showing viewer data for whichever story was current when it was
     // opened, silently stale against the new `current` story.
     setViewersOpen(false);
+    // Watchdog: media that never loads (and never errors) must not trap
+    // the viewer on the spinner.
+    stallTimerRef.current = setTimeout(() => {
+      if (!readyRef.current) advanceRef.current();
+    }, MEDIA_STALL_MS);
     return () => {
       clearInterval(intervalRef.current);
       clearTimeout(introTimerRef.current);
+      clearTimeout(stallTimerRef.current);
     };
   }, [index]);
 
@@ -598,6 +620,7 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
                 className="sv-media"
                 playsInline
                 onCanPlay={handleMediaReady}
+                onError={advance}
                 onEnded={advance}
               />
             ) : (
@@ -607,6 +630,7 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
                 alt=""
                 className="sv-media"
                 onLoad={handleMediaReady}
+                onError={advance}
               />
             )}
           </div>
@@ -615,6 +639,9 @@ export default function StoryViewer({ stories, username, avatar, isOwn, trackVie
             <div style={{
               position: 'absolute', inset: 0, display: 'flex',
               alignItems: 'center', justifyContent: 'center', zIndex: 20,
+              // Never swallow taps: this layer covers the whole frame and
+              // used to sit on top of the prev/next zones while loading.
+              pointerEvents: 'none',
             }}>
               <div style={{
                 width: 28, height: 28, borderRadius: '50%',
