@@ -1122,3 +1122,57 @@ cc-modal__pipeline {
     z-index: 20;
   }
 }
+/* ══════════════════════════════════════════════
+   MODAL ACTION BUTTONS — final alignment pass
+   Kept last, with higher specificity, so no earlier rule (or another
+   stylesheet's mobile "sheet header" styles) can offset either button.
+   Layout: [ ⋮ ][ X ] in one row, top-right of the modal.
+══════════════════════════════════════════════ */
+.cc-modal .cc-modal__topbar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: auto;
+  left: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  transform: none;
+  z-index: 30;
+}
+
+.cc-modal .cc-modal__topbar-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.cc-modal .cc-modal__topbar-actions > .cc__owner-menu,
+.cc-modal .cc-modal__topbar-actions > .cc-modal__close {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  margin: 0;
+  transform: none;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+}
+
+.cc-modal .cc-modal__topbar-actions > .cc-modal__close:hover {
+  transform: scale(1.05);
+}
+
+@media (max-width: 768px) {
+  .cc-modal .cc-modal__topbar {
+    top: 12px;
+    right: 12px;
+  }
+}
