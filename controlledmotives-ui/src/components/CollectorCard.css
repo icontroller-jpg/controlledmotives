@@ -356,23 +356,24 @@
 /* ── Topbar — desktop: invisible positioning wrapper only ── */
 .cc-modal__topbar {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: 16px;
+  right: 16px;
   z-index: 10;
 }
 
 .cc-modal__topbar-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 /* ── Close button ── */
 .cc-modal__close {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 10;
+  /* In normal flow inside .cc-modal__topbar-actions, so it sits in the
+     same row as the owner menu instead of being pinned to the corner. */
+  position: relative;
+  flex: 0 0 auto;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -817,6 +818,11 @@ cc-modal__pipeline {
   .cc-modal__right-inner {
     padding: 24px 20px 32px;
   }
+
+  .cc-modal__topbar {
+    top: 12px;
+    right: 12px;
+  }
 }
 
 /* Enable container queries on the card itself */
@@ -888,10 +894,29 @@ cc-modal__pipeline {
   z-index: 6;
 }
 
-.cc__owner-menu--modal {
+.cc__owner-menu.cc__owner-menu--modal {
+  /* Doubled class so the mobile `.cc__owner-menu { top/right: 10px }`
+     rule further down can't win and nudge it out of line. */
   position: relative;
   top: auto;
   right: auto;
+  flex: 0 0 auto;
+}
+
+/* Modal three-dot trigger: same size and look as the close button so the
+   two line up as a matching pair on every screen width. */
+.cc__owner-menu--modal .cc__owner-trigger {
+  width: 36px;
+  height: 36px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--text-dark, #111);
+  border: 1px solid var(--light-grey);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cc__owner-menu--modal .cc__owner-trigger:hover {
+  background: var(--white);
 }
 
 .cc__owner-trigger {
