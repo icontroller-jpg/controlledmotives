@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Sen:wght@400..800&display=swap');
+/* One font request, not two: the first @import was a subset of this one, so it
+   only added a second render-blocking round trip on the first visit. */
 @import url('https://fonts.googleapis.com/css2?family=Sen:wght@400..800&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
 
 .splash {
@@ -14,8 +15,6 @@
   transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: all;
 }
-
-
 
 .splash--fading {
   opacity: 0;
@@ -49,11 +48,12 @@
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* Duration is set inline from SplashScreen.jsx (MIN_MS); 1.2s is the fallback. */
 .splash__bar {
   height: 100%;
   width: 0%;
   background: rgba(255, 255, 255, 0.5);
-  animation: splashBar 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: splashBar 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @keyframes splashIn {
@@ -65,6 +65,7 @@
   from { width: 0%; }
   to   { width: 100%; }
 }
+
 .splash__tagline span {
   color: #c9a0a0 !important;
   font-family: 'Montserrat', sans-serif;
