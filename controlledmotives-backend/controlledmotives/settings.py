@@ -86,6 +86,7 @@ CSP_IMG_SRC = (
     "data:",
     "https://s3.us-east-005.backblazeb2.com",
     "https://controlledmotives.s3.us-east-005.backblazeb2.com",
+    "https://res.cloudinary.com",
 )
 
 # ── REST Framework ─────────────────────────────────────────────────────────
@@ -243,6 +244,15 @@ AWS_QUERYSTRING_AUTH = True
 AWS_QUERYSTRING_EXPIRE = 3600
 AWS_DEFAULT_ACL = None
 AWS_S3_FILE_OVERWRITE = False
+
+# ── Cloudinary (media delivery) ─────────────────────────────────────────────
+# CHANGED: media can be served from Cloudinary instead of B2. Signed B2 URLs
+# changed on every request, so browsers and CDNs could never cache them and
+# every image came from B2 in the US (~2.3s for a 310 KB story image).
+# Off by default: set USE_CLOUDINARY=True in the environment to switch, and
+# set it back to False (or remove it) to roll back instantly. Credentials come
+# from the CLOUDINARY_URL environment variable (cloudinary://KEY:SECRET@CLOUD).
+USE_CLOUDINARY = config('USE_CLOUDINARY', default=False, cast=bool)
 
 # ── Database — PostgreSQL only ─────────────────────────────────────────────
 DATABASES = {
