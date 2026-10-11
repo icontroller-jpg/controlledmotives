@@ -1,23 +1,43 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
 const RATIOS = [0.75, 1.0, 1.33, 0.85, 1.15, 0.65, 1.25, 0.9, 1.05, 0.7];
-const BASE = import.meta.env.REACT_APP_API_URL || 'https://api.controlledmotives.com';
+const BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
+
+const SOURCE_LABEL = { aic: 'AIC', met: 'MET', cma: 'CMA', upload: 'Upload' };
 
 export function proxyImage(url) {
   if (!url) return null;
   return `${BASE}/api/image-proxy/?url=${encodeURIComponent(url)}`;
 }
 
+// 0 = load directly, 1 = via our proxy, 2 = give up (placeholder)
+const DIRECT = 0, PROXY = 1, FAILED = 2;
+
 export default function ArtworkCard({ artwork, index, siblings = [] }) {
   const [saved,     setSaved]     = useState(false);
-  const [imgError,  setImgError]  = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const { id, title, artist, date, image_url, price, source } = artwork;
 
-  const ratio      = RATIOS[index % RATIOS.length];
+  const [attempt, setAttempt] = useState(image_url ? DIRECT : FAILED);
+
+  // The same card instance can receive a different artwork (reorder, filter
+  // change). Reset so a previous failure doesn't stick.
+  useEffect(() => {
+    setAttempt(image_url ? DIRECT : FAILED);
+    setImgLoaded(false);
+  }, [image_url]);
+
+  const direct = image_url ? image_url.replace(/^http:\/\//i, 'https://') : null;
+  const src =
+    attempt === DIRECT ? direct :
+    attempt === PROXY  ? proxyImage(image_url) :
+    null;
+
+  const ratio      = RATIOS[(index || 0) % RATIOS.length];
   const paddingTop = `${(ratio * 100).toFixed(1)}%`;
+  const failed     = attempt === FAILED;
 
   return (
     <Link
@@ -26,9 +46,9 @@ export default function ArtworkCard({ artwork, index, siblings = [] }) {
       className="artwork-card"
     >
       <div className="artwork-card__img-wrap" style={{ paddingTop }}>
-        {!imgLoaded && !imgError && <div className="artwork-card__img-skeleton" />}
+        {!imgLoaded && !failed && <div className="artwork-card__img-skeleton" />}
 
-        {imgError && (
+        {failed && (
           <div className="artwork-card__img-error">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" width="24" height="24">
               <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -38,14 +58,17 @@ export default function ArtworkCard({ artwork, index, siblings = [] }) {
           </div>
         )}
 
-        {!imgError && (
+        {!failed && (
           <img
+            key={src}   /* fresh <img> per attempt so the retry actually reloads */
             className={`artwork-card__img ${imgLoaded ? 'artwork-card__img--loaded' : ''}`}
-            src={proxyImage(image_url)}
+            src={src}
             alt={title}
             loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
             onLoad={() => setImgLoaded(true)}
-            onError={() => setImgError(true)}
+            onError={() => setAttempt(a => a + 1)}
           />
         )}
 
@@ -60,7 +83,7 @@ export default function ArtworkCard({ artwork, index, siblings = [] }) {
 
         {source && (
           <div className={`artwork-card__source-badge ${source === 'upload' ? 'artwork-card__source-badge--upload' : ''}`}>
-            {source === 'aic' ? 'AIC' : source === 'met' ? 'MET' : 'Upload'}
+            {SOURCE_LABEL[source] || String(source).toUpperCase()}
           </div>
         )}
 
