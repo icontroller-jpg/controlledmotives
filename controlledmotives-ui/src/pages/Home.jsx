@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import StoriesBar from '../components/StoriesBar';
 import CollectorCard from '../components/CollectorCard';
-import { getCached, setCached } from '../lib/offlineCache'; // CHANGED — offline-first cache
+import { loadWithBackup, snapshotUrl } from '../lib/backupFetch'; // CHANGED — local copy + CDN snapshot + live
 import './Home.css';
 
 const ICONS = {
@@ -364,6 +364,7 @@ function RightSidebar() {
 /* ── Page ────────────────────────────────────────────────────── */
 // CHANGED — cache key for the offline-first artwork feed.
 const ARTWORKS_CACHE_KEY = 'home:artworks';
+const toItems = d => (Array.isArray(d) ? d : (d?.results ?? []));
 
 export default function Home() {
   const [artworks, setArtworks] = useState([]);
@@ -372,42 +373,36 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
-    let hasData = false; // CHANGED — tracks whether we have anything (cached or live) to show
+    let hasData = false;
 
-    // CHANGED — offline-first: paint the last-cached feed immediately,
-    // even with zero network, instead of a blank skeleton. No banner —
-    // the cached feed looks identical to the live one.
-    getCached(ARTWORKS_CACHE_KEY).then(cached => {
-      if (cancelled || !cached || !cached.length) return;
-      hasData = true;
-      setArtworks(cached);
-      setLoading(false);
-    });
-
-    const load = () => {
-      api.getArtworks()
-        .then(data => {
+    // CHANGED — paint local copy, then the CDN snapshot, then live data.
+    // Live may take minutes on a cold backend; it is never aborted early.
+    const load = async () => {
+      let liveError = null;
+      const result = await loadWithBackup({
+        key: ARTWORKS_CACHE_KEY,
+        live: () => api.getArtworks(),
+        snapshot: snapshotUrl('artworks'),
+        select: toItems,
+        valid: items => items.length > 0,
+        onData: items => {
           if (cancelled) return;
-          const items = Array.isArray(data) ? data : (data.results ?? []);
           hasData = true;
           setArtworks(items);
           setError(null);
-          setCached(ARTWORKS_CACHE_KEY, items); // CHANGED — update the cache for next time
-        })
-        .catch(err => {
-          if (cancelled) return;
-          // CHANGED — only surface an error if we have nothing (not even
-          // a cached copy) to fall back on; otherwise keep showing the
-          // cached feed and quietly retry later (see the 'online' listener).
-          if (!hasData) setError(err.message);
-        })
-        .finally(() => { if (!cancelled) setLoading(false); });
+          setLoading(false);
+        },
+        onError: err => { liveError = err; },
+      });
+      if (cancelled) return;
+      // only surface an error if there is nothing (not even a backup) to show
+      if (!result && !hasData && liveError) setError(liveError.message);
+      setLoading(false);
     };
 
     load();
 
-    // CHANGED — if the connection/backend comes back mid-session, retry
-    // automatically rather than making the user refresh the page.
+    // connection/backend came back mid-session: refresh automatically
     const onOnline = () => load();
     window.addEventListener('online', onOnline);
 

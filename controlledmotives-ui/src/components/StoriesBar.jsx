@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../api';
+import { snapshotUrl } from '../lib/backupFetch';
 import StoryViewer from './StoriesViewer';
 import StoryUpload from './StoriesUpload';
 import './StoriesBar.css';
@@ -21,13 +22,26 @@ const LOGIN_PATH = '/login';
 const PUBLIC_FEED_URL =
   import.meta.env.VITE_PUBLIC_STORY_FEED_URL ||
   'https://api.controlledmotives.com/api/stories/public/';
-const PUBLIC_FETCH_TIMEOUT_MS = 45000;   // long enough for a cold Render start
+const PUBLIC_FETCH_TIMEOUT_MS = 150000;  // a cold Render start can take minutes
+
+// Permanent backup copy on Cloudinary, refreshed every ~10 min by the
+// snapshot-api GitHub workflow. Painted while the live feed is still waking up.
+const SNAPSHOT_URL = snapshotUrl('stories');
+const SNAPSHOT_TIMEOUT_MS = 8000;
 
 // ─── Saved copy of the last public feed ──────────────────────────────────
 // Only the PUBLIC feed is saved — never the personalised one — so a shared
 // computer can't show the previous person's "your story" / seen state.
 const SAVED_FEED_KEY = 'cm_story_feed_public_v1';
-const SAVED_FEED_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+// Media/avatar URLs in the feed are signed Backblaze links that expire after
+// 1 hour (X-Amz-Expires=3600), so a saved copy must be well under that or it
+// would paint broken images. 20 minutes leaves a safe margin. (If you later
+// make the bucket public and the URLs stop expiring, this can go back up.)
+const SAVED_FEED_MAX_AGE_MS = 20 * 60 * 1000;
+// Once media URLs are permanent Cloudinary links (no X-Amz-* signature) a saved
+// copy never goes stale-broken, so it may be kept much longer.
+const PERMANENT_FEED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const hasExpiringUrls = (feed) => JSON.stringify(feed).includes('X-Amz-');
 
 // If nothing (saved copy, public feed or personal feed) has painted the bar
 // after this long, the row is hidden instead of showing skeletons forever.
@@ -40,7 +54,8 @@ function readSavedFeed() {
     if (!raw) return null;
     const { t, feed } = JSON.parse(raw);
     if (!Array.isArray(feed) || feed.length === 0) return null;
-    if (Date.now() - t > SAVED_FEED_MAX_AGE_MS) return null;
+    const maxAge = hasExpiringUrls(feed) ? SAVED_FEED_MAX_AGE_MS : PERMANENT_FEED_MAX_AGE_MS;
+    if (Date.now() - t > maxAge) return null;
     return feed;
   } catch {
     return null;
@@ -141,6 +156,26 @@ export default function StoriesBar() {
   const loadPublicFeed = useCallback(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PUBLIC_FETCH_TIMEOUT_MS);
+    let liveArrived = false;
+
+    // Backup snapshot (CDN, works even when the backend is cold). Ignored if the
+    // live/personal feed already landed, or if its media links would be expired.
+    const snapCtrl = new AbortController();
+    const snapTimer = setTimeout(() => snapCtrl.abort(), SNAPSHOT_TIMEOUT_MS);
+    fetch(SNAPSHOT_URL, { credentials: 'omit', signal: snapCtrl.signal })
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(data => {
+        const list = Array.isArray(data.feed) ? data.feed : [];
+        if (liveArrived || authedLoaded.current || list.length === 0 || hasExpiringUrls(list)) return;
+        writeSavedFeed(list);
+        setFeed(list);
+        setLoading(false);
+      })
+      .catch(() => { /* backup is optional */ })
+      .finally(() => clearTimeout(snapTimer));
 
     fetch(PUBLIC_FEED_URL, {
       credentials: 'omit',               // no cookies/token: keeps it cacheable
@@ -152,6 +187,7 @@ export default function StoriesBar() {
         return res.json();
       })
       .then(data => {
+        liveArrived = true;
         const list = Array.isArray(data.feed) ? data.feed : [];
         writeSavedFeed(list);
         if (!authedLoaded.current) {
@@ -162,7 +198,7 @@ export default function StoriesBar() {
       .catch(err => console.warn('Public stories fetch failed:', err.message))
       .finally(() => clearTimeout(timer));
 
-    return () => { clearTimeout(timer); controller.abort(); };
+    return () => { clearTimeout(timer); clearTimeout(snapTimer); controller.abort(); snapCtrl.abort(); };
   }, []);
 
   useEffect(() => {

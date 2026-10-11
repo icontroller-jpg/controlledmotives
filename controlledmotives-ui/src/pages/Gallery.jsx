@@ -7,6 +7,7 @@ import {
 } from "../components/SEO/StructuredData";
 import { getCached, setCached } from '../lib/offlineCache';
 import { api } from '../api';
+import { snapshotUrl } from '../lib/backupFetch';
 import {
   isSignedIn, trackView, trackSearch, trackCategory, flush as flushEvents,
 } from '../lib/galleryEvents';
@@ -87,6 +88,24 @@ async function fetchForYouFromServer(q, page) {
   }
 }
 
+// Permanent CDN copy of the default catalogue page (refreshed by the
+// snapshot-api workflow). Works even while the backend is cold-starting.
+async function fetchSnapshot() {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(snapshotUrl('catalogue-default'), { signal: ctrl.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+const validPage = d => !!d && Array.isArray(d.items) && d.items.length > 0;
+
 async function fetchIngestStatus() {
   try {
     const res = await fetch(`${PROXY}/api/ingest/status/`);
@@ -121,6 +140,7 @@ export default function Gallery() {
   const currentQuery  = useRef({ category: initialCategory.current, search: '' });
   const pollingRef    = useRef(null);
   const isFirstRender = useRef(true);
+  const liveLanded    = useRef(false); // a confirmed-live page has been applied: backups must not overwrite it
 
   const fetchPage = useCallback(async (pg, category, q, reset = false) => {
     const forYou = category === FOR_YOU;
@@ -138,6 +158,7 @@ export default function Gallery() {
           setTotalCount(server.total);
           setTotalPages(server.total_pages);
           setCatalogueReady(server.total > 0);
+          liveLanded.current = true;
           setServerPersonalised(!!server.personalised);
           setStale(false);
           setItems(prev => {
@@ -181,6 +202,7 @@ export default function Gallery() {
         return;
       }
 
+      liveLanded.current = true;
       setTotalCount(data.total);
       setTotalPages(data.total_pages);
       setCatalogueReady(data.total > 0);
@@ -226,25 +248,38 @@ export default function Gallery() {
 
   useEffect(() => {
     (async () => {
-      // Offline-first: paint the last-cached default view immediately
-      // (even with zero network), then reconcile below.
-      const cached = await getCached(GALLERY_CACHE_KEY);
-      if (cached) {
-        setTotalCount(cached.total);
-        setTotalPages(cached.total_pages);
-        setCatalogueReady(cached.total > 0);
+      // Never show an empty page: paint the local copy, then the CDN snapshot,
+      // while the live request (which may take minutes on a cold backend) runs.
+      // Backups are ignored once live data has landed or the user has already
+      // switched filter/search.
+      const paintBackup = (d) => {
+        if (liveLanded.current) return;
+        if (currentQuery.current.category !== initialCategory.current || currentQuery.current.search) return;
+        setTotalCount(d.total);
+        setTotalPages(d.total_pages);
+        setCatalogueReady(d.total > 0);
         setItems(
-          initialCategory.current === FOR_YOU ? rankItems(cached.items) : cached.items
+          initialCategory.current === FOR_YOU ? rankItems(d.items) : d.items
         );
         setStale(true);
         setInitialLoad(false);
-      }
+      };
 
-      const status = await fetchIngestStatus();
-      if (status?.running) {
-        setIngestStatus(status);
-        startPolling();
-      }
+      getCached(GALLERY_CACHE_KEY).then(c => { if (validPage(c)) paintBackup(c); }).catch(() => {});
+      fetchSnapshot().then(d => {
+        if (!validPage(d)) return;
+        paintBackup(d);
+        if (!liveLanded.current) setCached(GALLERY_CACHE_KEY, d);
+      });
+
+      // Ingest status runs in the background so it can't delay the first paint.
+      fetchIngestStatus().then(status => {
+        if (status?.running) {
+          setIngestStatus(status);
+          startPolling();
+        }
+      });
+
       await fetchPage(1, initialCategory.current, '', true);
     })();
     return () => clearInterval(pollingRef.current);
