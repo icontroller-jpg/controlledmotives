@@ -30,6 +30,7 @@ const PhoneIcon = () => (
     <rect x="7" y="2" width="10" height="20" rx="2" /><line x1="11" y1="18" x2="13" y2="18" />
   </svg>
 );
+const MobileMoneyIcon = PhoneIcon;
 const CardIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" />
@@ -63,42 +64,63 @@ const PhoneOutgoingIcon = () => (
 );
 
 /* ─── top-level payment methods ──────────────────────────────────────────── */
+// Binance Pay is switched off for now. Set this to true to bring it back; the
+// QR flow further down is untouched.
+const ENABLE_BINANCE = false;
+
+const BINANCE_METHOD = {
+  id: 'binance',
+  label: 'Binance Pay',
+  sublabel: 'Crypto QR · near-zero fees',
+  icon: BinanceIcon,
+  accent: '#F0B90B',
+  accentText: '#111',
+  feeNote: 'Binance Pay charges ~0% on crypto transfers. Your balance is credited in USD at the current USDT rate.',
+};
+
+const PAYNOW_METHOD = {
+  id: 'paynow',
+  label: 'Paynow',
+  sublabel: 'EcoCash, OneMoney, card & more',
+  icon: PaynowIcon,
+  accent: '#111',
+  accentText: '#fff',
+  feeNote: 'Paynow routes your payment to EcoCash, OneMoney, Telecash or card. Fees depend on the option you choose.',
+};
+
+/* PlusPesa — Tanzanian mobile money (M-Pesa, Tigo Pesa, Airtel Money,
+   Halopesa, Azampesa). Customer pays in TZS; balance is credited in USD. */
+const PLUSPESA_METHOD = {
+  id: 'pluspesa',
+  label: 'PlusPesa',
+  sublabel: 'M-Pesa, Tigo Pesa, Airtel Money & more',
+  icon: MobileMoneyIcon,
+  accent: '#0E8A5F',
+  accentText: '#fff',
+  feeNote: 'Pay with M-Pesa, Tigo Pesa, Airtel Money, Halopesa or Azampesa. You pay in Tanzanian shillings and your balance is credited in USD at the current rate.',
+};
+
 const PAYMENT_METHODS = [
-  {
-    id: 'binance',
-    label: 'Binance Pay',
-    sublabel: 'Crypto QR · near-zero fees',
-    icon: BinanceIcon,
-    accent: '#F0B90B',
-    accentText: '#111',
-    feeNote: 'Binance Pay charges ~0% on crypto transfers. Your balance is credited in USD at the current USDT rate.',
-  },
-  {
-    id: 'paynow',
-    label: 'Paynow',
-    sublabel: 'EcoCash, OneMoney, card & more',
-    icon: PaynowIcon,
-    accent: '#111',
-    accentText: '#fff',
-    feeNote: 'Paynow routes your payment to EcoCash, OneMoney, Telecash or card. Fees depend on the option you choose.',
-  },
+  ...(ENABLE_BINANCE ? [BINANCE_METHOD] : []),
+  PAYNOW_METHOD,
+  PLUSPESA_METHOD,
 ];
 
 /* ─── Paynow sub-methods ──────────────────────────────────────────────────── */
 const PAYNOW_SUBMETHODS = [
   {
-    id: 'ecocash', label: 'EcoCash', type: 'mobile', icon: PhoneIcon,
-    accent: '#EE3831', accentText: '#fff',
+    id: 'ecocash', label: 'EcoCash', appName: 'EcoCash', type: 'mobile', icon: PhoneIcon,
+    accent: '#EE3831', accentText: '#fff', validate: isValidZwPhone,
     placeholder: '077 xxx xxxx', note: "You'll get a prompt on your phone to approve.",
   },
   {
-    id: 'onemoney', label: 'OneMoney', type: 'mobile', icon: PhoneIcon,
-    accent: '#00A651', accentText: '#fff',
+    id: 'onemoney', label: 'OneMoney', appName: 'OneMoney', type: 'mobile', icon: PhoneIcon,
+    accent: '#00A651', accentText: '#fff', validate: isValidZwPhone,
     placeholder: '071 xxx xxxx', note: "You'll get a prompt on your phone to approve.",
   },
   {
-    id: 'telecash', label: 'Telecash', type: 'mobile', icon: PhoneIcon,
-    accent: '#0072BC', accentText: '#fff',
+    id: 'telecash', label: 'Telecash', appName: 'Telecash', type: 'mobile', icon: PhoneIcon,
+    accent: '#0072BC', accentText: '#fff', validate: isValidZwPhone,
     placeholder: '073 xxx xxxx', note: "You'll get a prompt on your phone to approve.",
   },
   {
@@ -107,6 +129,25 @@ const PAYNOW_SUBMETHODS = [
     note: "You'll be redirected to a secure page to enter your card details.",
   },
 ];
+
+/* ─── PlusPesa sub-method ─────────────────────────────────────────────────── */
+// One entry: PlusPesa works out the network (M-Pesa, Tigo, Airtel, Halotel,
+// Azam) from the phone number, so there is nothing for the customer to pick.
+const PLUSPESA_SUBMETHODS = [
+  {
+    id: 'tz_mobile', label: 'Mobile money',
+    sublabel: 'M-Pesa · Tigo Pesa · Airtel Money · Halopesa · Azampesa',
+    type: 'mobile', icon: PhoneIcon,
+    accent: '#0E8A5F', accentText: '#fff', validate: isValidTzPhone,
+    placeholder: '07xx xxx xxx',
+    note: "We detect your network from the number. You'll get a prompt on your phone to enter your PIN.",
+  },
+];
+
+const SUBMETHODS = {
+  paynow:   PAYNOW_SUBMETHODS,
+  pluspesa: PLUSPESA_SUBMETHODS,
+};
 
 /* ─── helpers ────────────────────────────────────────────────────────────── */
 function fmtUSD(n) {
@@ -128,6 +169,26 @@ function fmtCountdown(ms) {
 function isValidZwPhone(v) {
   const digits = v.replace(/\D/g, '');
   return digits.length >= 9;
+}
+
+/* Tanzania: 07xxxxxxxx (10), 7xxxxxxxx (9) or 2557xxxxxxxx / +255… (12) */
+function isValidTzPhone(v) {
+  const d = v.replace(/\D/g, '');
+  if (d.startsWith('255')) return d.length === 12;
+  if (d.startsWith('0'))   return d.length === 10;
+  return d.length === 9;
+}
+
+/* Amount in a local currency, no decimals (e.g. TZS 26,000). */
+function fmtLocal(n, currency) {
+  if (n == null || !currency) return null;
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency', currency, maximumFractionDigits: 0,
+    }).format(parseFloat(n));
+  } catch {
+    return `${currency} ${n}`;
+  }
 }
 
 /* ─── Step bar ───────────────────────────────────────────────────────────── */
@@ -269,7 +330,7 @@ function SubMethodList({ options, selectedId, onSelect }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-dark, #111)' }}>{o.label}</div>
               <div style={{ fontSize: 11, color: 'var(--text-muted, #8e8e8e)', marginTop: 1 }}>
-                {o.type === 'mobile' ? 'Mobile money' : 'Debit / credit card'}
+                {o.sublabel || (o.type === 'mobile' ? 'Mobile money' : 'Debit / credit card')}
               </div>
             </div>
             <div style={{
@@ -382,7 +443,7 @@ function QRDisplay({ method, qrLink, amount, expireTime, onExpired }) {
 }
 
 /* ─── Mobile money prompt (EcoCash / OneMoney / Telecash) ────────────────── */
-function MobileMoneyPrompt({ subMethod, phone, amount, expireTime }) {
+function MobileMoneyPrompt({ subMethod, phone, amount, amountLocal, localCurrency, expireTime }) {
   const [timeLeft, setTimeLeft] = useState(0);
   useEffect(() => {
     if (!expireTime) return;
@@ -394,6 +455,7 @@ function MobileMoneyPrompt({ subMethod, phone, amount, expireTime }) {
 
   const expired = expireTime && timeLeft <= 0;
   const Icon = subMethod.icon;
+  const local = fmtLocal(amountLocal, localCurrency);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
@@ -416,11 +478,18 @@ function MobileMoneyPrompt({ subMethod, phone, amount, expireTime }) {
         }}>
           <Icon /> {subMethod.label}
         </div>
-        <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-dark, #111)' }}>{fmtUSD(amount)}</div>
+        <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-dark, #111)' }}>
+          {local || fmtUSD(amount)}
+        </div>
+        {local && (
+          <div style={{ fontSize: 12, color: 'var(--text-muted, #8e8e8e)', marginTop: -8 }}>
+            ≈ {fmtUSD(amount)} credited to your balance
+          </div>
+        )}
         <div style={{ fontSize: 13, color: 'var(--text-muted, #8e8e8e)', textAlign: 'center', lineHeight: 1.5 }}>
           {expired
             ? 'The payment prompt has expired.'
-            : <>We've sent a payment prompt to <strong style={{ color: 'var(--text-dark, #111)' }}>{phone}</strong>.<br />Approve it in your {subMethod.label} app to finish.</>
+            : <>We've sent a payment prompt to <strong style={{ color: 'var(--text-dark, #111)' }}>{phone}</strong>.<br />Approve it{subMethod.appName ? ` in your ${subMethod.appName} app` : ' on your phone'} to finish.</>
           }
         </div>
       </div>
@@ -496,7 +565,8 @@ export default function Deposit() {
   const [paidAmount, setPaidAmount] = useState(null);
 
   const method    = PAYMENT_METHODS.find(m => m.id === methodId) || PAYMENT_METHODS[0];
-  const subMethod = PAYNOW_SUBMETHODS.find(s => s.id === subMethodId) || null;
+  const subMethods = SUBMETHODS[methodId] || [];
+  const subMethod  = subMethods.find(s => s.id === subMethodId) || null;
 
   /* Polling */
   const pollRef    = useRef(null);
@@ -573,16 +643,18 @@ export default function Deposit() {
   };
 
   /* Paynow: amount is confirmed, reveal EcoCash/OneMoney/Telecash/Card list */
-  const handleProceedToPaynow = () => {
+  const handleProceedToSubMethods = () => {
     if (!validateAmount()) return;
     setCreateError('');
     setShowSubMethods(true);
+    // Only one option (PlusPesa): pre-select it, nothing to choose.
+    if (subMethods.length === 1) setSubMethodId(subMethods[0].id);
   };
 
   /* Paynow: submethod + (phone) confirmed, actually create the deposit */
-  const handlePaynowPay = async () => {
+  const handleSubMethodPay = async () => {
     if (!subMethod) return;
-    if (subMethod.type === 'mobile' && !isValidZwPhone(phone)) {
+    if (subMethod.type === 'mobile' && !(subMethod.validate || isValidZwPhone)(phone)) {
       setPhoneError('Enter a valid mobile number.');
       return;
     }
@@ -592,7 +664,7 @@ export default function Deposit() {
     try {
       const res = await api.createDeposit({
         amount_usd: amountInput,
-        method: 'paynow',
+        method: methodId,
         submethod: subMethod.id,
         ...(subMethod.type === 'mobile' ? { phone } : {}),
       });
@@ -629,7 +701,7 @@ export default function Deposit() {
     clearInterval(pollRef.current);
   };
 
-  const isPaynow = methodId === 'paynow';
+  const usesSubMethods = methodId !== 'binance';
 
   /* ── render ── */
   return (
@@ -702,8 +774,8 @@ export default function Deposit() {
 
           {createError && <div className="wl-error">{createError}</div>}
 
-          {isPaynow ? (
-            <button className="wl-submit-btn" onClick={handleProceedToPaynow} disabled={!amountInput}>
+          {usesSubMethods ? (
+            <button className="wl-submit-btn" onClick={handleProceedToSubMethods} disabled={!amountInput}>
               Proceed
             </button>
           ) : (
@@ -724,7 +796,7 @@ export default function Deposit() {
         </div>
       )}
 
-      {/* ══════ STEP 0b — Paynow: choose EcoCash / OneMoney / Telecash / Card ══════ */}
+      {/* ══════ STEP 0b — Paynow (EcoCash / OneMoney / Telecash / Card) or PlusPesa (mobile money) ══════ */}
       {step === 0 && showSubMethods && (
         <div className="wl-form">
 
@@ -733,14 +805,14 @@ export default function Deposit() {
             padding: '12px 14px', borderRadius: 8,
             background: '#f5f5f5', border: '1px solid var(--light-grey, #dbdbdb)', fontSize: 14,
           }}>
-            <span style={{ color: 'var(--text-muted, #8e8e8e)' }}>Depositing via Paynow</span>
+            <span style={{ color: 'var(--text-muted, #8e8e8e)' }}>Depositing via {method.label}</span>
             <strong style={{ color: 'var(--text-dark, #111)' }}>{fmtUSD(amountInput)}</strong>
           </div>
 
           <div className="wl-field">
             <label className="wl-field__label">Choose how to pay</label>
             <SubMethodList
-              options={PAYNOW_SUBMETHODS}
+              options={subMethods}
               selectedId={subMethodId}
               onSelect={id => { setSubMethodId(id); setPhoneError(''); setCreateError(''); }}
             />
@@ -774,7 +846,7 @@ export default function Deposit() {
 
           <button
             className="wl-submit-btn"
-            onClick={handlePaynowPay}
+            onClick={handleSubMethodPay}
             disabled={creating || !subMethod}
           >
             {creating
@@ -799,7 +871,7 @@ export default function Deposit() {
             marginBottom: 20,
           }}>
             <span style={{ color: 'var(--text-muted, #8e8e8e)' }}>
-              Depositing via {methodId === 'binance' ? method.label : subMethod?.label}
+              Depositing via {methodId === 'paynow' ? subMethod?.label : method.label}
             </span>
             <strong style={{ color: 'var(--text-dark, #111)' }}>{fmtUSD(order.amount_usd)}</strong>
           </div>
@@ -814,11 +886,13 @@ export default function Deposit() {
             />
           )}
 
-          {methodId === 'paynow' && subMethod?.type === 'mobile' && (
+          {methodId !== 'binance' && subMethod?.type === 'mobile' && (
             <MobileMoneyPrompt
               subMethod={subMethod}
               phone={phone}
               amount={order.amount_usd}
+              amountLocal={order.amount_local}
+              localCurrency={order.local_currency}
               expireTime={order.expire_time}
             />
           )}
