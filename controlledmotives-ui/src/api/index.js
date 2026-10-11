@@ -559,6 +559,21 @@ export const api = {
   markStoryViewed: (id)       => post(`/api/stories/${id}/view/`, {}),
   deleteStory:     (id)       => del(`/api/stories/${id}/delete/`),
 
+  // ── Gallery personalisation ────────────────────────────────────────────
+  // All three are background calls (redirectOnExpiry: false) — an expired
+  // session must never pull someone out of browsing the gallery.
+  //
+  // "For you" ranking, computed server-side from saves + activity. Public:
+  // logged-out visitors get a popularity-ranked feed from the same URL.
+  getCatalogueForYou: (params) =>
+    get(`/api/catalogue/for-you/?${new URLSearchParams(params)}`, true, true, false),
+  // Batched activity events (see src/lib/galleryEvents.js).
+  sendCatalogueEvents: (events) =>
+    post('/api/catalogue/events/', { events }, true, true, false),
+  // Clears recorded activity (views / dwell / searches / category taps).
+  // Saves are untouched — un-save an artwork to remove its influence.
+  resetCatalogueActivity: () => del('/api/catalogue/events/', true, false),
+
   // ── Saved ──────────────────────────────────────────────────────────────
   // read
   getSavedPosts:  ()   => get('/api/saved-artworks/', true, true, false),

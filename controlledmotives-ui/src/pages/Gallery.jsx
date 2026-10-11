@@ -5,10 +5,19 @@ import {
   buildItemListSchema,
   buildBreadcrumbSchema
 } from "../components/SEO/StructuredData";
-import { getCached, setCached } from '../lib/offlineCache'; // CHANGED — offline-first cache
+import { getCached, setCached } from '../lib/offlineCache';
+import { api } from '../api';
+import {
+  isSignedIn, trackView, trackSearch, trackCategory, flush as flushEvents,
+} from '../lib/galleryEvents';
+import {
+  loadPrefs, hasSignals, topCategoryKeys, rankItems,
+  recordSignal, recordCategory, recordSearch, resetPreferences,
+} from '../lib/preferences'; // on-device profile — used for logged-out visitors only
 import './Gallery.css';
 
-const CATEGORIES = ['All', 'Paintings', 'Photography', 'Abstract', 'Digital', 'Drawing', 'Fashion', 'Sculpture'];
+const FOR_YOU    = 'For you';
+const CATEGORIES = [FOR_YOU, 'All', 'Paintings', 'Photography', 'Abstract', 'Digital', 'Drawing', 'Fashion', 'Sculpture'];
 const PAGE_SIZE  = 24;
 const PROXY      = 'https://api.controlledmotives.com';
 // Crawlers only see whatever's rendered on the loaded page(s) before any
@@ -16,13 +25,13 @@ const PROXY      = 'https://api.controlledmotives.com';
 // doesn't grow unbounded as the user scrolls and `items` accumulates.
 const ITEMLIST_CAP = 100;
 
-// CHANGED — only the true default view (page 1, no category/search filter)
-// gets cached. That's the one every visitor hits on first paint, and the
-// one "come back online" should restore; caching every filter/category/
-// page combination isn't worth the complexity for what this is solving.
+// Only the true default view (page 1, no category/search filter) gets
+// cached. "For you" is that same raw page re-ranked on this device, so it
+// shares the cache — the ranking is applied after reading it.
 const GALLERY_CACHE_KEY = 'gallery:default';
 
 const CATEGORY_MAP = {
+  [FOR_YOU]:   'All',        // personalised view is built on top of the full catalogue
   Paintings:   'painting',
   Photography: 'photograph',
   Abstract:    'abstract',
@@ -34,6 +43,25 @@ const CATEGORY_MAP = {
 
 function toApiCategory(cat) {
   return CATEGORY_MAP[cat] ?? cat;
+}
+
+// Which API categories does this profile lean toward? Preference keys come
+// from artwork data ("paintings", "oil painting"…), so match them against
+// the categories the API actually understands.
+function preferredApiCategories(prefs, n = 3) {
+  const apiCats = Object.values(CATEGORY_MAP).filter(c => c !== 'All');
+  const out = [];
+  for (const key of topCategoryKeys(prefs, 6)) {
+    const hit = apiCats.find(c => key.includes(c) || c.includes(key));
+    if (hit && !out.includes(hit)) out.push(hit);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+function dedupe(list) {
+  const seen = new Set();
+  return list.filter(a => (seen.has(a.id) ? false : (seen.add(a.id), true)));
 }
 
 async function fetchCataloguePage(category, q, page) {
@@ -48,6 +76,17 @@ async function fetchCataloguePage(category, q, page) {
   }
 }
 
+// Signed-in "For you": the server ranks the whole catalogue from this
+// account's saves and activity (see CatalogueForYouView). Returns null on
+// any failure so the caller can fall back to the on-device ranking.
+async function fetchForYouFromServer(q, page) {
+  try {
+    return await api.getCatalogueForYou({ page, per_page: PAGE_SIZE, category: 'All', q });
+  } catch {
+    return null;
+  }
+}
+
 async function fetchIngestStatus() {
   try {
     const res = await fetch(`${PROXY}/api/ingest/status/`);
@@ -56,55 +95,111 @@ async function fetchIngestStatus() {
 }
 
 export default function Gallery() {
+  // Land on "For you" once there's enough activity to personalise,
+  // otherwise on the plain collection.
+  // Signed-in users always start on "For you" — brand-new accounts simply
+  // get the popularity-ranked version until they've done something.
+  const initialCategory = useRef(isSignedIn() || hasSignals() ? FOR_YOU : 'All');
+
   const [items, setItems]                   = useState([]);
   const [page, setPage]                     = useState(1);
   const [totalPages, setTotalPages]         = useState(1);
   const [totalCount, setTotalCount]         = useState(0);
   const [loading, setLoading]               = useState(false);
   const [initialLoad, setInitialLoad]       = useState(true);
-  const [activeCategory, setActiveCategory] = useState('All');
+  const [activeCategory, setActiveCategory] = useState(initialCategory.current);
   const [search, setSearch]                 = useState('');
   const [showUpload, setShowUpload]         = useState(false);
   const [userUploads, setUserUploads]       = useState([]);
   const [ingestStatus, setIngestStatus]     = useState(null);
   const [catalogueReady, setCatalogueReady] = useState(false);
-  const [stale, setStale]                   = useState(false); // CHANGED — showing a cached, not confirmed-live, snapshot
+  const [stale, setStale]                   = useState(false); // showing a cached, not confirmed-live, snapshot
+  const [serverPersonalised, setServerPersonalised] = useState(false); // server says this feed reflects real activity
 
   const loaderRef     = useRef(null);
   const searchTimeout = useRef(null);
-  const currentQuery  = useRef({ category: 'All', search: '' });
+  const currentQuery  = useRef({ category: initialCategory.current, search: '' });
   const pollingRef    = useRef(null);
   const isFirstRender = useRef(true);
 
   const fetchPage = useCallback(async (pg, category, q, reset = false) => {
-    // CHANGED — only the unfiltered first page is eligible for the cache.
-    const isDefaultFirstPage = reset && pg === 1 && category === 'All' && q === '';
+    const forYou = category === FOR_YOU;
+    // "For you" reads the full catalogue and re-ranks it.
+    const baseCategory = forYou ? 'All' : category;
+    // Only the unfiltered first page is eligible for the cache.
+    const isDefaultFirstPage = reset && pg === 1 && baseCategory === 'All' && q === '';
+
     setLoading(true);
     try {
-      const data = await fetchCataloguePage(category, q, pg);
+      // ── Signed-in "For you": ranked on the server ──────────────────────
+      if (forYou && isSignedIn()) {
+        const server = await fetchForYouFromServer(q, pg);
+        if (server && Array.isArray(server.items)) {
+          setTotalCount(server.total);
+          setTotalPages(server.total_pages);
+          setCatalogueReady(server.total > 0);
+          setServerPersonalised(!!server.personalised);
+          setStale(false);
+          setItems(prev => {
+            if (reset) return server.items;
+            const have = new Set(prev.map(a => a.id));
+            return [...prev, ...server.items.filter(a => !have.has(a.id))];
+          });
+          return;
+        }
+        // Server unreachable / session stale → fall through to the
+        // on-device path below so the page still shows something.
+      }
+
+      const prefs = forYou ? loadPrefs() : null;
+
+      // First page of "For you": also pull a page from each category the
+      // user leans toward, so their taste is represented up front instead
+      // of only re-ordering whatever 24 items the default page returned.
+      const extraCats = (forYou && reset && pg === 1 && !q)
+        ? preferredApiCategories(prefs, 3)
+        : [];
+
+      const [data, ...extras] = await Promise.all([
+        fetchCataloguePage(baseCategory, q, pg),
+        ...extraCats.map(c => fetchCataloguePage(c, '', 1)),
+      ]);
+
       if (!data) {
-        // CHANGED — network/backend unreachable. For the default view,
-        // fall back to the last cached snapshot instead of an empty grid;
-        // for any other view there's nothing sensible to fall back to.
+        // Network/backend unreachable. For the default view, fall back to
+        // the last cached snapshot instead of an empty grid.
         if (isDefaultFirstPage) {
           const cached = await getCached(GALLERY_CACHE_KEY);
           if (cached) {
             setTotalCount(cached.total);
             setTotalPages(cached.total_pages);
             setCatalogueReady(cached.total > 0);
-            setItems(cached.items);
+            setItems(forYou ? rankItems(cached.items, prefs) : cached.items);
             setStale(true);
           }
         }
         return;
       }
+
       setTotalCount(data.total);
       setTotalPages(data.total_pages);
       setCatalogueReady(data.total > 0);
-      setItems(prev => reset ? data.items : [...prev, ...data.items]);
+
+      let incoming = data.items;
+      if (forYou) {
+        const merged = dedupe([...extras.flatMap(e => e?.items ?? []), ...data.items]);
+        incoming = rankItems(merged, prefs);
+      }
+
+      setItems(prev => {
+        if (reset) return incoming;
+        const have = new Set(prev.map(a => a.id));
+        return [...prev, ...incoming.filter(a => !have.has(a.id))];
+      });
+
       if (isDefaultFirstPage) {
-        setStale(false); // CHANGED — confirmed live
-        setCached(GALLERY_CACHE_KEY, data); // CHANGED — refresh the cache for next time
+        setStale(false);
+        setCached(GALLERY_CACHE_KEY, data); // raw page, so every view can use it
       }
     } finally {
       setLoading(false);
@@ -131,14 +226,16 @@ export default function Gallery() {
 
   useEffect(() => {
     (async () => {
-      // CHANGED — offline-first: paint the last-cached default view
-      // immediately (even with zero network), then reconcile below.
+      // Offline-first: paint the last-cached default view immediately
+      // (even with zero network), then reconcile below.
       const cached = await getCached(GALLERY_CACHE_KEY);
       if (cached) {
         setTotalCount(cached.total);
         setTotalPages(cached.total_pages);
         setCatalogueReady(cached.total > 0);
-        setItems(cached.items);
+        setItems(
+          initialCategory.current === FOR_YOU ? rankItems(cached.items) : cached.items
+        );
         setStale(true);
         setInitialLoad(false);
       }
@@ -148,7 +245,7 @@ export default function Gallery() {
         setIngestStatus(status);
         startPolling();
       }
-      await fetchPage(1, 'All', '', true);
+      await fetchPage(1, initialCategory.current, '', true);
     })();
     return () => clearInterval(pollingRef.current);
   }, []); // eslint-disable-line
@@ -156,6 +253,11 @@ export default function Gallery() {
   useEffect(() => {
     if (isFirstRender.current) { isFirstRender.current = false; return; }
     currentQuery.current = { category: activeCategory, search };
+    // Tapping a category is itself a (small) taste signal.
+    if (activeCategory !== FOR_YOU) {
+      if (isSignedIn()) trackCategory(toApiCategory(activeCategory));
+      else recordCategory(toApiCategory(activeCategory));
+    }
     setPage(1); setItems([]); setInitialLoad(true);
     fetchPage(1, activeCategory, search, true);
   }, [activeCategory]); // eslint-disable-line
@@ -164,6 +266,8 @@ export default function Gallery() {
     clearTimeout(searchTimeout.current);
     searchTimeout.current = setTimeout(() => {
       currentQuery.current = { category: activeCategory, search };
+      if (isSignedIn()) trackSearch(search);
+      else if (search.trim().length >= 3) recordSearch(search);
       setPage(1); setItems([]); setInitialLoad(true);
       fetchPage(1, activeCategory, search, true);
     }, 420);
@@ -187,9 +291,8 @@ export default function Gallery() {
     return () => observer.disconnect();
   }, [loading, page, totalPages, fetchPage]);
 
-  // CHANGED — if the connection/backend comes back mid-session, re-fetch
-  // whatever the user is currently viewing (from page 1) rather than
-  // waiting for them to refresh or change a filter.
+  // If the connection/backend comes back mid-session, re-fetch whatever
+  // the user is currently viewing (from page 1).
   useEffect(() => {
     const onOnline = () => {
       setPage(1);
@@ -201,15 +304,34 @@ export default function Gallery() {
     return () => window.removeEventListener('online', onOnline);
   }, [fetchPage]);
 
+  // Send any queued activity when the user leaves the gallery.
+  useEffect(() => () => { flushEvents(); }, []);
+
   const handleBulkUpload = newItems => {
     setUserUploads(prev => [...newItems, ...prev]);
     setShowUpload(false);
   };
 
+  // Clear the taste profile and fall back to the plain collection.
+  const handleResetPersonalisation = async () => {
+    resetPreferences();
+    if (isSignedIn()) {
+      try { await api.resetCatalogueActivity(); } catch { /* best effort */ }
+    }
+    setServerPersonalised(false);
+    if (activeCategory === FOR_YOU) {
+      // Reload the feed (the server reshuffles it after a reset).
+      setPage(1); setItems([]); setInitialLoad(true);
+      fetchPage(1, FOR_YOU, search, true);
+    }
+  };
+
+  const isPersonalised = isSignedIn() ? serverPersonalised : hasSignals();
+
   const allItems = [...userUploads, ...items];
 
   const itemListSchema = buildItemListSchema({
-    listName: activeCategory === 'All' ? 'Art Collection' : activeCategory,
+    listName: (activeCategory === 'All' || activeCategory === FOR_YOU) ? 'Art Collection' : activeCategory,
     items: allItems.slice(0, ITEMLIST_CAP).map(aw => ({
       name: aw.title || 'Untitled',
       url: `https://controlledmotives.com/artwork/${aw.id}`,
@@ -218,7 +340,7 @@ export default function Gallery() {
   });
 
   const breadcrumbSchema = buildBreadcrumbSchema(
-    activeCategory === 'All'
+    (activeCategory === 'All' || activeCategory === FOR_YOU)
       ? [
           { name: "Home", url: "https://controlledmotives.com/" },
           { name: "Art", url: "https://controlledmotives.com/gallery" },
@@ -251,7 +373,7 @@ export default function Gallery() {
         </div>
       )}
 
-      {/* CHANGED — subtle banner while what's on screen is a cached copy, not a confirmed-live one. */}
+      {/* Subtle banner while what's on screen is a cached copy, not a confirmed-live one. */}
       {stale && (
         <p style={{ padding: '0.5rem 1rem', margin: 0, textAlign: 'center', color: '#888', fontSize: '0.85rem' }}>
           Showing saved collection — reconnecting…
@@ -295,6 +417,26 @@ export default function Gallery() {
           </div>
         </div>
 
+        {/* Explains the "For you" ordering and lets people turn it off. */}
+        {activeCategory === FOR_YOU && !initialLoad && (
+          <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: '#767672' }}>
+            {isPersonalised
+              ? 'Picked for you from what you save, search and view.'
+              : 'Save and open works you like, and this page will start to match your taste.'}
+            {isPersonalised && (
+              <>
+                {' '}
+                <button
+                  onClick={handleResetPersonalisation}
+                  style={{ background: 'none', border: 'none', padding: 0, color: '#3a7fff', cursor: 'pointer', font: 'inherit' }}
+                >
+                  Reset
+                </button>
+              </>
+            )}
+          </p>
+        )}
+
         {!initialLoad && (
           <div className="gallery__meta">
 
@@ -305,12 +447,21 @@ export default function Gallery() {
           <>
             <div className="gallery__grid">
               {allItems.map((aw, i) => (
-                <ArtworkCard
+                // display: contents keeps the grid layout unchanged while
+                // letting us notice an artwork being opened (click bubbles
+                // through the wrapper even though it has no box).
+                <div
                   key={aw.id}
-                  artwork={aw}
-                  index={i}
-                  siblings={allItems}
-                />
+                  style={{ display: 'contents' }}
+                  onClickCapture={() => (isSignedIn() ? trackView(aw.id) : recordSignal('view', aw))}
+                >
+                  <ArtworkCard
+                    artwork={aw}
+                    index={i}
+                    siblings={allItems}
+                    reason={aw.why || undefined}
+                  />
+                </div>
               ))}
             </div>
             <div ref={loaderRef} className="gallery__loader-trigger" />
