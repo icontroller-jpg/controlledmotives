@@ -1,79 +1,100 @@
-from rest_framework import serializers, viewsets
-from .models import (
-    Artwork, FineArt, Artist, ThriftStoreItem, Painting, DrawingArtwork, AbstractArtwork,
-    AestheticMoment, Notification, SubscriptionPlan, BlockchainWallet,
-    EthereumTransaction, Post, Like, Feedback, CinematographyGallery, PhotographyContent,
-    ArtGallery, ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    ExhibitionPlan, UserSubscription, PostImage, Follow, SavedArtwork, CustomUser, GalleryArtist, Deposit, FiatWallet
-)
-from .cache_utils import build_key, TTL, invalidate_namespace
-from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated, AllowAny
-from rest_framework.filters import SearchFilter, OrderingFilter
-from django_filters.rest_framework import DjangoFilterBackend
-from django.http import JsonResponse, HttpResponse
-from rest_framework.throttling import UserRateThrottle
-from django.shortcuts import render, redirect
-from django.views.decorators.csrf import csrf_exempt
-import requests
-from paynow import Paynow
-from xml.etree.ElementTree import ParseError as XMLParseError
-from rest_framework.generics import ListAPIView
-from django.conf import settings
-from rest_framework_simplejwt.tokens import RefreshToken
-from google.oauth2 import id_token
-from google.auth.transport import requests as google_requests
-from rest_framework.decorators import api_view, permission_classes, action, throttle_classes
-from .serializers import (
-    ArtworkSerializer, FineArtSerializer, ThriftStoreItemSerializer, PaintingSerializer,
-    DrawingArtworkSerializer, NotificationSerializer, SubscriptionPlanSerializer,
-    EthereumTransactionSerializer, PostSerializer, AestheticMomentSerializer,
-    CinematographyGallerySerializer, PhotographyContentSerializer, ArtGallerySerializer,
-    ArtCategorySerializer, ConceptualMixedMediaSerializer, FashionArtSerializer,
-    VirtualInteractiveArtSerializer, ArtistSerializer, CustomUserSerializer, get_file_url
-)
-from wallet.models import PurchaseAttemptLog
-from decimal import Decimal
-from rest_framework.authtoken.models import Token
-from django.contrib.auth import authenticate, get_user_model
-from rest_framework.response import Response
-from rest_framework.views import APIView
-from rest_framework import status
-from django.db.models import Q
-from rest_framework.pagination import PageNumberPagination
-from rest_framework.mixins import ListModelMixin, CreateModelMixin
-from rest_framework.viewsets import GenericViewSet
-from django.views.generic import View
-import stripe
-from django.utils.http import (
-    urlsafe_base64_encode,
-    urlsafe_base64_decode,
-)
-
-from django.utils.encoding import (
-    force_bytes,
-    force_str,
-)
-from django.contrib.auth.tokens import PasswordResetTokenGenerator
-from web3 import Web3
-import os
-import json
-import hmac
-import hashlib
 import base64
+import hashlib
+import hmac
+import json
+import os
 import random
 import time
 import traceback
-import requests as pyrequests
-from urllib.parse import urlencode, quote
-from django.utils import timezone
 from datetime import timedelta
+from decimal import Decimal
 from random import choices
+from urllib.parse import urlencode, quote
+from xml.etree.ElementTree import ParseError as XMLParseError
+
+import requests
+import requests as pyrequests
+import stripe
+from django.conf import settings
+from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.cache import cache
+from django.core.exceptions import ObjectDoesNotExist
+from django.db import transaction as db_transaction
+from django.db.models import Q
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
+from django.views.decorators.csrf import csrf_exempt
+from django.views.generic import View
+from django_filters.rest_framework import DjangoFilterBackend
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
+from paynow import Paynow
+from rest_framework import generics, permissions, status, viewsets
+from rest_framework.authtoken.models import Token
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.decorators import action, api_view, parser_classes, permission_classes, throttle_classes
+from rest_framework.filters import OrderingFilter, SearchFilter
+from rest_framework.generics import ListAPIView
+from rest_framework.mixins import CreateModelMixin, ListModelMixin
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import (
+    AllowAny, IsAdminUser, IsAuthenticated, IsAuthenticatedOrReadOnly, SAFE_METHODS,
+)
+from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
+from rest_framework.views import APIView
+from rest_framework.viewsets import GenericViewSet
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from web3 import Web3
+
+from wallet.models import PurchaseAttemptLog
+from .bloom import add_username, might_contain
+from .cache_utils import TTL, build_key, invalidate_namespace
+from .emails import send_payment_status_email, send_welcome_email
+from .limits import can_post
+from .minting import create_lazy_voucher, pin_image_to_ipfs, pin_metadata_to_ipfs
+from .models import (
+    AbstractArtwork, AestheticMoment, ArtCategory, ArtGallery, Artist, Artwork, BlockchainWallet,
+    CatalogueEvent, CinematographyGallery, ConceptualMixedMedia, CustomUser, Deposit, DrawingArtwork,
+    EthereumTransaction, ExhibitionPlan, FashionArt, Feedback, FiatWallet, FineArt, Follow,
+    GalleryArtist, Like, Notification, Painting, PhotographyContent, Post, PostImage, Profile,
+    ProvenanceEvent, SavedArtwork, SubscriptionPlan, ThriftStoreItem, UserSettings, UserSubscription,
+    VirtualInteractiveArt,
+)
+from .notifications import notify_flower, notify_follow
+from .personalization import (
+    EMPTY_PROFILE, RANK_TTL, build_profile, bump_rank_version, catalogue_index, daily_seed,
+    invalidate_profile, popularity, rank_items, rank_version,
+)
+from .serializers import (
+    AestheticMomentSerializer, ArtCategorySerializer, ArtGallerySerializer, ArtistDeclarationInputSerializer,
+    ArtistSerializer, ArtworkSerializer, AssetProvenanceSerializer, CinematographyGallerySerializer,
+    ConceptualMixedMediaSerializer, CustomUserSerializer, DrawingArtworkSerializer,
+    EmailOrUsernameTokenObtainPairSerializer, EthereumTransactionSerializer, FashionArtSerializer,
+    FineArtSerializer, MusicPreferenceSerializer, NotificationSerializer, PaintingSerializer,
+    PhotographyContentSerializer, PostSerializer, ProvenanceEventSerializer, SubscriptionPlanSerializer,
+    ThriftStoreItemSerializer, UserSettingsSerializer, VirtualInteractiveArtSerializer, get_file_url,
+)
+from .services.provenance_service import ProvenanceService
+from .signals import _ensure_wallet
+from .task import _JOB, _JOB_LOCK, load_catalogue, start_ingestion_thread
+from .throttles import (
+    GoogleAuthIPThrottle, LoginIPThrottle, LoginIdentityThrottle, PasswordResetThrottle, SignupIPThrottle,
+)
 
 
 def _edge_cacheable(response, max_age=30, s_maxage=300, swr=120):
     # Browsers: max_age. Cloudflare edge: s_maxage. SWR lets the edge serve
     # a stale copy while it refetches from Render in the background.
+    #
+    # ONLY for responses that are identical for every visitor. Anything
+    # personalised must use _no_store() instead.
     response['Cache-Control'] = (
         f'public, max-age={max_age}, s-maxage={s_maxage}, '
         f'stale-while-revalidate={swr}'
@@ -82,41 +103,22 @@ def _edge_cacheable(response, max_age=30, s_maxage=300, swr=120):
     response['Vary'] = 'Accept-Encoding'
     return response
 
-from rest_framework_simplejwt.views import TokenObtainPairView
-from .serializers import EmailOrUsernameTokenObtainPairSerializer
-from .emails import send_welcome_email, send_payment_status_email
-from .signals import _ensure_wallet
-from .bloom import add_username, might_contain
-from .minting import pin_image_to_ipfs, pin_metadata_to_ipfs, create_lazy_voucher
-from .limits import can_post
-from .notifications import notify_flower, notify_follow
-from .task import load_catalogue, start_ingestion_thread, _JOB, _JOB_LOCK
-from .throttles import (
-    LoginIPThrottle,
-    LoginIdentityThrottle,
-    SignupIPThrottle,
-    GoogleAuthIPThrottle,
-    PasswordResetThrottle,
-)
 
-import json
-from django.db import transaction as db_transaction
-
-from rest_framework_simplejwt.views import TokenRefreshView
-from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
-from django.core.exceptions import ObjectDoesNotExist
+def _no_store(response):
+    # Personalised responses must never reach the shared edge cache that
+    # _edge_cacheable() feeds — otherwise one user's ranking could be served
+    # to everyone else on the same URL.
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 class SafeTokenRefreshView(TokenRefreshView):
     """
-    Wraps the stock TokenRefreshView. If the refresh token encodes a
-    user id that no longer exists (deleted account, or a stale token
-    from a reset/reseeded DB), SimpleJWT's serializer raises an
-    uncaught CustomUser.DoesNotExist -- a 500, not a 401 -- which the
-    frontend's doRefreshToken() doesn't expect and which can also
-    surface to the browser as a bare CORS failure instead of a real
-    error, depending on middleware ordering. Translate it into the
-    same clean 401 as ordinary invalid/expired tokens.
+    Wraps the stock TokenRefreshView. If the refresh token encodes a user id
+    that no longer exists (deleted account, or a stale token from a reset/
+    reseeded DB), SimpleJWT raises an uncaught DoesNotExist — a 500, not a
+    401. Translate it into the same clean 401 as ordinary invalid/expired
+    tokens.
     """
 
     def post(self, request, *args, **kwargs):
@@ -133,7 +135,14 @@ User = get_user_model()
 
 NFT_STORAGE_API_URL = 'https://api.nft.storage/upload'
 
-w3 = Web3(Web3.HTTPProvider('https://mainnet.infura.io/v3/YOUR_INFURA_PROJECT_ID'))
+w3 = Web3(Web3.HTTPProvider(
+    os.environ.get('ETH_RPC_URL') or 'https://mainnet.infura.io/v3/YOUR_INFURA_PROJECT_ID'
+))
+
+# Platform hot wallet used by send_eth_view. Never hard-code these; leave
+# unset and the endpoint refuses to run.
+SENDER_ADDRESS = os.environ.get('ETH_SENDER_ADDRESS', '')
+SENDER_PRIVATE_KEY = os.environ.get('ETH_SENDER_PRIVATE_KEY', '')
 
 stripe.api_key = os.environ.get('STRIPE_SECRET_KEY', '')
 
@@ -157,9 +166,8 @@ def _resolve_user_type(raw_user_type):
     Returns (user_type, was_explicit). user_type is always a valid
     VALID_USER_TYPES member (falls back to 'artist' since the model field
     can't be null) — was_explicit tells the caller whether that fallback
-    actually happened, which is what the frontend needs to route a
-    fresh, type-less signup to the /choose-type step instead of silently
-    defaulting.
+    actually happened, which is what the frontend needs to route a fresh,
+    type-less signup to the /choose-type step.
     """
     if raw_user_type in VALID_USER_TYPES:
         return raw_user_type, True
@@ -169,12 +177,9 @@ def _resolve_user_type(raw_user_type):
 def _is_rate_limited(key, limit, period_seconds):
     """
     Fixed-window counter for views that aren't DRF-wrapped (e.g.
-    google_callback, a plain Django view) and so can't use
-    throttle_classes. Uses the same shared cache as the DRF throttles in
-    throttles.py — needs the Redis CACHES setting to actually hold under
-    multiple workers, same as those. cache.add()'s atomicity means
-    concurrent requests can't race past each other the way a naive
-    get-then-set would.
+    google_callback) and so can't use throttle_classes. Uses the shared
+    cache; cache.add()'s atomicity means concurrent requests can't race
+    past each other.
     """
     if cache.add(key, 1, timeout=period_seconds):
         return False
@@ -190,7 +195,6 @@ def _is_rate_limited(key, limit, period_seconds):
 # ──────────────────────────────────────────────
 # SIMPLE VIEWS
 # ──────────────────────────────────────────────
-
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -221,6 +225,10 @@ class FrontendAppView(View):
 
 @api_view(['POST'])
 def google_signup(request):
+    # NOTE: this trusts email/google_id from the request body without
+    # verifying a Google token — use google_auth (which verifies) for real
+    # sign-in. Left unchanged because the global IsAuthenticated default
+    # already blocks anonymous callers; consider deleting it.
     email = request.data.get('email')
     username = request.data.get('username')
     google_id = request.data.get('google_id')
@@ -239,15 +247,10 @@ def google_signup(request):
         'has_chosen_type': was_explicit,
     })
     if created:
-        add_username(user.username)  # CHANGED — only on first creation
+        add_username(user.username)
 
-    # CHANGED — needs_type_selection is now read from the persistent
-    # has_chosen_type field rather than computed from `created`. See
-    # models_note.py for why: `created and not was_explicit` meant any
-    # account that got created but then failed to complete /choose-type
-    # (e.g. a route 404, a network blip) was permanently stuck — every
-    # subsequent login found an existing row and silently treated it as
-    # already-typed. has_chosen_type persists the real state instead.
+    # needs_type_selection reads the persistent has_chosen_type field, so an
+    # account that never finished /choose-type keeps being routed back to it.
     needs_type_selection = not user.has_chosen_type
 
     data = CustomUserSerializer(user).data
@@ -292,6 +295,7 @@ def google_auth(request):
                     "redirect_uri": redirect_uri,
                     "grant_type": "authorization_code",
                 },
+                timeout=15,
             )
             token_json = token_res.json()
             id_token_str = token_json.get("id_token")
@@ -303,7 +307,9 @@ def google_auth(request):
     except ValueError as e:
         return Response({"error": f"Token verification failed: {e}"}, status=400)
     except Exception:
-        return Response({"error": traceback.format_exc()}, status=500)
+        # Don't leak a traceback to the client; it's in the server log.
+        traceback.print_exc()
+        return Response({"error": "Google sign-in failed."}, status=500)
 
     email = idinfo.get("email")
     name = idinfo.get("name", "")
@@ -337,18 +343,12 @@ def google_auth(request):
             is_collector=(resolved_type == 'collector'),
             has_chosen_type=was_explicit,
         )
-        add_username(user.username)  # CHANGED
+        add_username(user.username)
         try:
             send_welcome_email(user)
         except Exception as e:
             print(f"Welcome email error: {e}")
 
-    # CHANGED — needs_type_selection now reflects the account's actual,
-    # persistent state (has_chosen_type) rather than only being True at
-    # the exact moment of creation. A returning user who never finished
-    # picking a type keeps getting routed back to /choose-type on every
-    # login until they actually complete it — instead of being silently
-    # defaulted to 'artist' forever after the first attempt failed.
     needs_type_selection = not user.has_chosen_type
 
     _ensure_wallet(user)
@@ -380,7 +380,7 @@ def google_callback(request):
     try:
         state_data = json.loads(state)
         raw_user_type = state_data.get("user_type")  # no default — None if absent
-    except (json.JSONDecodeError, TypeError):
+    except (json.JSONDecodeError, TypeError, AttributeError):
         raw_user_type = None
 
     client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
@@ -442,14 +442,12 @@ def google_callback(request):
             is_collector=(resolved_type == 'collector'),
             has_chosen_type=was_explicit,
         )
-        add_username(user.username)  # CHANGED
+        add_username(user.username)
         try:
             send_welcome_email(user)
         except Exception as e:
             print(f"Welcome email error: {e}")
 
-    # CHANGED — same fix as google_auth above: persistent has_chosen_type
-    # instead of created-only detection.
     needs_type_selection = not user.has_chosen_type
 
     _ensure_wallet(user)
@@ -466,21 +464,25 @@ def google_callback(request):
 
 
 class LoginView(APIView):
-    # CRITICAL FIX: settings.py's DEFAULT_PERMISSION_CLASSES is
-    # ["IsAuthenticated"] globally. Without this override, every
-    # unauthenticated login attempt was rejected by the permission check
-    # before post() ever ran — the endpoint required you to already be
-    # logged in to log in.
+    # settings.py's DEFAULT_PERMISSION_CLASSES is ["IsAuthenticated"], so
+    # this override is required or you'd need to be logged in to log in.
     permission_classes = [AllowAny]
-    throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]  # was [UserRateThrottle]
+    throttle_classes = [LoginIPThrottle, LoginIdentityThrottle]
 
     def post(self, request, *args, **kwargs):
-        username = request.data.get('username', '').strip().lower()
+        identifier = (request.data.get('username') or '').strip()
         password = request.data.get('password', '')
-        if not username or not password:
+        if not identifier or not password:
             return Response({"error": "Username and password are required"}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = authenticate(username=username, password=password)
+        # FIXED: the old code lower-cased the identifier before
+        # authenticate(), but register() stores usernames exactly as typed —
+        # so anyone who registered as "Bob" could never log in here.
+        # Resolve case-insensitively (and by email) to the real username.
+        account = CustomUser.objects.filter(
+            Q(username__iexact=identifier) | Q(email__iexact=identifier)
+        ).first()
+        user = authenticate(username=account.username, password=password) if account else None
         if user is None:
             return Response({"error": "Invalid credentials"}, status=status.HTTP_401_UNAUTHORIZED)
 
@@ -506,14 +508,8 @@ class LoginView(APIView):
 @permission_classes([IsAuthenticated])
 def set_account_type(request):
     """
-    Lets the current user set their account type post-signup. Used by
-    ChooseAccountType.jsx for accounts created via Google with no
-    explicit type chosen (needs_type_selection above) — Google One Tap
-    and the "Continue with Google" button on Login.jsx both skip the
-    type choice entirely, since there's no UI moment to ask during
-    either. Replaces the old complete_profile view, which referenced
-    user.bio/twitter_handle/instagram_handle — none of which exist as
-    fields on CustomUser — and did far more than this one thing needed.
+    Lets the current user set their account type post-signup (used by
+    ChooseAccountType.jsx for Google accounts created with no explicit type).
     """
     user_type = request.data.get("user_type")
     if user_type not in VALID_USER_TYPES:
@@ -525,15 +521,8 @@ def set_account_type(request):
     user = request.user
     user.user_type = user_type
     if user_type == "collector":
-        # Same identity-based rule used in register()/google_auth()/
-        # google_callback() — collector at signup means collector
-        # immediately, not only after a first purchase.
         user.is_collector = True
-    # CHANGED — this is the one place has_chosen_type actually gets set
-    # to True. Once this save succeeds, needs_type_selection will be
-    # False on every future google_auth/google_callback/google_signup
-    # call for this user, permanently — closing the loop that was
-    # previously only ever opened, never closed, when the save failed.
+    # The one place has_chosen_type is set to True after Google signup.
     user.has_chosen_type = True
     user.save(update_fields=["user_type", "is_collector", "has_chosen_type"])
 
@@ -541,12 +530,9 @@ def set_account_type(request):
 
 
 class ArtistLoginView(APIView):
-    # NOTE: same missing-permission_classes issue LoginView had — this
-    # one inherits the global IsAuthenticated default too, so it
-    # currently requires you to already be logged in to hit it. Not
-    # fixed here since nothing in the frontend I've seen calls it (only
-    # /login/, via LoginView, is wired up in Login.jsx) — flagging in
-    # case something else (e.g. a mobile client) depends on it.
+    # NOTE: same missing-permission_classes issue LoginView had — inherits the
+    # global IsAuthenticated default. Nothing in the frontend calls it (only
+    # /login/, via LoginView), so it's unchanged; also it never issues tokens.
     def post(self, request, *args, **kwargs):
         username = request.data.get('username')
         password = request.data.get('password')
@@ -586,16 +572,12 @@ def gallery_artists(request, gallery_id):
     return Response(data)
 
 
-# ── POST /api/gallery-invites/
-#    Gallery sends an invite to an artist by username.
+# ── POST /api/gallery-invites/ — gallery invites an artist by username.
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def gallery_invite(request):
     user = request.user
-
-    # Debug log — remove after confirmed working
-    print(f"[gallery_invite] user={user.username} user_type={user.user_type} data={request.data}")
 
     if user.user_type != 'gallery':
         return Response({'error': 'Only gallery accounts can invite artists.'}, status=403)
@@ -631,7 +613,7 @@ def gallery_invite(request):
         invite.responded_at = None
         invite.save()
 
-    # Fire notification — wrapped so it never crashes the invite itself
+    # Notification is wrapped so it never crashes the invite itself
     try:
         Notification.objects.create(
             user=artist_user,
@@ -647,8 +629,7 @@ def gallery_invite(request):
     return Response({'ok': True, 'invite_id': invite.id, 'status': invite.status}, status=201)
 
 
-# ── GET  /api/gallery-invites/pending/
-#    Artist sees their pending invitations.
+# ── GET /api/gallery-invites/pending/ — artist sees pending invitations.
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -671,8 +652,6 @@ def gallery_invites_pending(request):
 
     return Response(data)
 
-
-# ── POST /api/gallery-invites/<invite_id>/decline/
 
 def gallery_invite_respond(request, invite_id, action):
     if action not in ('accept', 'decline'):
@@ -748,20 +727,25 @@ def register(request):
     if CustomUser.objects.filter(email=email).exists():
         return Response({"error": "An account with this email already exists."}, status=400)
 
-    if CustomUser.objects.filter(username=username).exists():
+    # Case-insensitive, so "Bob" and "bob" can't both exist (LoginView
+    # resolves usernames case-insensitively).
+    if CustomUser.objects.filter(username__iexact=username).exists():
         return Response({"error": "This username is already taken."}, status=400)
 
     user = CustomUser.objects.create_user(
         username=username,
         email=email,
         password=password,
-        user_type=user_type if user_type in VALID_USER_TYPES else 'artist',
+        user_type=user_type,
         is_artist=False,
         # Identity-based: picking Collector at signup means you're a
         # collector from the start, not only after a first purchase.
         is_collector=(user_type == 'collector'),
+        # FIXED: the user picked a type explicitly here, so they must not be
+        # bounced to /choose-type the first time they sign in with Google.
+        has_chosen_type=True,
     )
-    add_username(user.username)  # CHANGED — feed the search Bloom filter
+    add_username(user.username)
 
     if user_type == 'gallery':
         user.gallery_name = gallery_name or username
@@ -803,8 +787,9 @@ def artist_signup(request):
             password=password,
             is_artist=True,
             user_type='artist',
+            has_chosen_type=True,
         )
-        add_username(user.username)  # CHANGED
+        add_username(user.username)
         artist = Artist.objects.create(user=user, bio=bio, category=category, profile_picture=profile_picture)
         artist_data = ArtistSerializer(artist)
         return Response({'artist': artist_data.data, 'message': 'Account created successfully!'},
@@ -813,9 +798,23 @@ def artist_signup(request):
         return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _artist_signup_serializer():
+    # FIXED: ArtistSignupSerializer was referenced but never imported (a
+    # NameError the first time either view below ran). Imported lazily so a
+    # missing serializer yields a clear 501 instead of crashing app startup.
+    try:
+        from .serializers import ArtistSignupSerializer
+        return ArtistSignupSerializer
+    except ImportError:
+        return None
+
+
 class ArtistSignupView(APIView):
     def post(self, request, *args, **kwargs):
-        serializer = ArtistSignupSerializer(data=request.data)
+        serializer_cls = _artist_signup_serializer()
+        if serializer_cls is None:
+            return Response({'error': 'Artist signup is not available.'}, status=status.HTTP_501_NOT_IMPLEMENTED)
+        serializer = serializer_cls(data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response({'message': 'Signup successful.', 'user': serializer.data}, status=status.HTTP_201_CREATED)
@@ -824,7 +823,10 @@ class ArtistSignupView(APIView):
 
 class RegisterArtistView(APIView):
     def post(self, request):
-        serializer = ArtistSignupSerializer(data=request.data)
+        serializer_cls = _artist_signup_serializer()
+        if serializer_cls is None:
+            return Response({'error': 'Artist signup is not available.'}, status=status.HTTP_501_NOT_IMPLEMENTED)
+        serializer = serializer_cls(data=request.data)
         if serializer.is_valid():
             serializer.save()
             return Response({"message": "Artist registered successfully"}, status=status.HTTP_201_CREATED)
@@ -848,6 +850,12 @@ def me(request):
     from .limits import can_post, get_monthly_post_count, is_first_month
 
     user = request.user
+    # FIXED: AllowAny let anonymous requests through, and then
+    # AnonymousUser.email / .is_collector raised AttributeError (a 500 for
+    # every logged-out visitor). Answer with a clean 401 instead.
+    if not user.is_authenticated:
+        return Response({'detail': 'Authentication credentials were not provided.'}, status=401)
+
     artist = None
     if hasattr(user, "artist"):
         artist = {
@@ -859,7 +867,7 @@ def me(request):
 
     plan = getattr(user, 'plan', 'free')
     plan_expires_at = getattr(user, 'plan_expires_at', None)
-    allowed, reason, limit, current = can_post(user) if user.is_authenticated else (False, 'unauthenticated', 0, 0)
+    allowed, reason, limit, current = can_post(user)
 
     gallery = None
     if getattr(user, 'user_type', None) == 'gallery':
@@ -877,7 +885,7 @@ def me(request):
             "email": user.email,
             "user_type": getattr(user, 'user_type', 'artist'),
             "is_collector": user.is_collector,
-            "is_staff": getattr(user, 'is_staff', False),  # ← added — powers the admin-console guard on the frontend
+            "is_staff": getattr(user, 'is_staff', False),  # powers the admin-console guard on the frontend
             "wallet_address": getattr(user, 'wallet_address', None),
             "gallery_name": getattr(user, 'gallery_name', None),
             "city": getattr(user, 'city', None),
@@ -893,7 +901,7 @@ def me(request):
             "can_post": allowed,
             "reason": reason,
             "expires_at": plan_expires_at,
-            "is_first_month": is_first_month(user) if user.is_authenticated else False,
+            "is_first_month": is_first_month(user),
         },
     })
 
@@ -1025,21 +1033,12 @@ def artist_dashboard(request):
         return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
-from django.http import FileResponse, Http404
-from rest_framework import status
-from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.response import Response
-
-from .models import ProvenanceEvent
-from .serializers import (
-    AssetProvenanceSerializer, ProvenanceEventSerializer, ArtistDeclarationInputSerializer,
-)
-from .services.provenance_service import ProvenanceService
-
-
 class ArtworkProvenanceMixin:
-    """Mixin for ArtworkViewSet. Assumes self.get_object() returns an Artwork."""
+    """
+    Mixin for ArtworkViewSet. Assumes self.get_object() returns an Artwork.
+    FIXED: this class (and its imports) was defined twice in this file; the
+    second copy, lower down, was dead code and lacked reprocess_quality.
+    """
 
     @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance')
     def provenance(self, request, pk=None):
@@ -1112,9 +1111,8 @@ class ArtworkProvenanceMixin:
     def original_asset(self, request, pk=None):
         """
         Private access to the preserved original. Never exposed via a
-        predictable public media URL (spec item 12) -- this view checks
-        ownership/staff on every request instead of relying on storage
-        ACLs alone.
+        predictable public media URL — ownership/staff is checked on every
+        request instead of relying on storage ACLs alone.
         """
         artwork = self.get_object()
         if artwork.artist_id != request.user.id and not request.user.is_staff:
@@ -1136,6 +1134,11 @@ class ArtworkProvenanceMixin:
 # VIEWSETS — ARTISTS & ARTWORKS
 # ──────────────────────────────────────────────
 
+class IsStaffOrReadOnly(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or bool(request.user and request.user.is_staff)
+
+
 class AllArtistsAPIView(APIView):
     permission_classes = [AllowAny]
 
@@ -1146,15 +1149,36 @@ class AllArtistsAPIView(APIView):
 
 
 class ArtistViewSet(viewsets.ModelViewSet):
+    # FIXED: was AllowAny on a full ModelViewSet — anyone, logged in or not,
+    # could edit or delete any artist profile. Reads stay public; writes need
+    # a login, and only the profile's owner (or staff) may change it.
     queryset = Artist.objects.filter(user__is_artist=True).select_related('user').order_by('-created_at')
     serializer_class = ArtistSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def _assert_owner(self, artist):
+        if artist.user_id != self.request.user.id and not self.request.user.is_staff:
+            raise PermissionDenied('Not your profile.')
+
+    def create(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            return Response({'error': 'Use the artist signup flow.'}, status=403)
+        return super().create(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        self._assert_owner(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._assert_owner(instance)
+        instance.delete()
 
 
 class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
     queryset = Artwork.objects.all().order_by('-created_at')
     serializer_class = ArtworkSerializer
-    permission_classes = [AllowAny]
+    # FIXED: was AllowAny, which also let anonymous callers POST new artworks.
+    permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['art_type', 'is_for_sale', 'is_featured', 'is_trending', 'blockchain']
     search_fields = ['title', 'description', 'artist__username']
@@ -1162,19 +1186,18 @@ class ArtworkViewSet(ArtworkProvenanceMixin, viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         # Only cache the plain, filterless GET — filters/search/ordering/
-        # pagination are too combinatorial to cache usefully and risk
-        # serving stale filtered results if not cached carefully.
+        # pagination are too combinatorial to cache usefully.
         if request.query_params:
             return super().list(request, *args, **kwargs)
 
         cache_key = build_key("artwork_list")
         cached = cache.get(cache_key)
         if cached is not None:
-            return _edge_cacheable(Response(cached))  # CHANGED
+            return _edge_cacheable(Response(cached))
 
         response = super().list(request, *args, **kwargs)
         cache.set(cache_key, response.data, TTL["artwork_list"])
-        return _edge_cacheable(response)  # CHANGED
+        return _edge_cacheable(response)
 
     def retrieve(self, request, *args, **kwargs):
         cache_key = build_key("artwork_detail", pk=kwargs.get('pk'))
@@ -1213,7 +1236,9 @@ class ArtworkListAPIView(ListAPIView):
 
 class BaseArtTypeViewSet(viewsets.ModelViewSet):
     serializer_class = ArtworkSerializer
-    permission_classes = [AllowAny]
+    # FIXED: was AllowAny with no ownership checks — anyone could edit or
+    # delete any artwork of these types through these routes.
+    permission_classes = [IsAuthenticatedOrReadOnly]
     filter_backends = [DjangoFilterBackend, SearchFilter, OrderingFilter]
     filterset_fields = ['is_for_sale', 'is_featured', 'is_trending', 'blockchain']
     search_fields = ['title', 'description', 'artist__username']
@@ -1221,6 +1246,18 @@ class BaseArtTypeViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return Artwork.objects.filter(art_type=self.art_type).order_by('-created_at')
+
+    def _assert_owner(self, artwork):
+        if artwork.artist_id != self.request.user.id and not self.request.user.is_staff:
+            raise PermissionDenied('Not your artwork.')
+
+    def perform_update(self, serializer):
+        self._assert_owner(serializer.instance)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._assert_owner(instance)
+        instance.delete()
 
 
 class PhotographyCinematicsViewSet(BaseArtTypeViewSet):
@@ -1264,7 +1301,9 @@ class DrawingViewSet(viewsets.ModelViewSet):
 class ArtGalleryViewSet(viewsets.ModelViewSet):
     queryset = ArtGallery.objects.all()
     serializer_class = ArtGallerySerializer
-    permission_classes = [AllowAny]
+    # FIXED: was AllowAny — anyone could create/edit/delete galleries. Reads
+    # stay public; ArtGallery has no owner field, so writes are staff-only.
+    permission_classes = [IsStaffOrReadOnly]
 
 
 class ArtCategoryViewSet(viewsets.ModelViewSet):
@@ -1325,71 +1364,56 @@ class SubscriptionPlanViewSet(viewsets.ModelViewSet):
 # POSTS
 # ──────────────────────────────────────────────
 
-def _usd_to_eth_price(usd_amount):
-    """
-    Converts a USD amount to ETH using CoinGecko's spot price.
-    Raises rather than silently falling back — minting a voucher with the
-    wrong unit (USD treated as ETH) is worse than failing the mint outright.
-    """
-    try:
-        resp = requests.get(
-            'https://api.coingecko.com/api/v3/simple/price',
-            params={'ids': 'ethereum', 'vs_currencies': 'usd'},
-            timeout=8,
-        )
-        resp.raise_for_status()
-        eth_usd = resp.json().get('ethereum', {}).get('usd')
-    except requests.exceptions.RequestException as e:
-        raise RuntimeError(f'Could not reach the ETH price feed: {e}')
-    if not eth_usd:
-        raise RuntimeError('ETH/USD rate unavailable from price feed.')
-    return usd_amount / eth_usd
+# (_usd_to_eth_price lives further down, in the Razorpay/FX section — this
+#  file used to define it twice, the later multi-provider version winning.)
 
 
 class PostViewSet(viewsets.ModelViewSet):
     serializer_class = PostSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
 
-    # CHANGED — this class previously had TWO get_queryset() methods.
-    # Python silently keeps only the last one, so the select_related/
-    # prefetch_related version below was dead code, and the surviving
-    # version filtered on `artist=self.request.user` — a field that
-    # doesn't exist on Post (it's `user` everywhere else in this class).
-    # That meant every non-staff GET /api/posts/ was throwing a 500
-    # FieldError. Merged into one method: staff see everything (with the
-    # same optimizations), everyone else sees their own posts.
+    # Reads see every active post. Writes are limited to the caller's own
+    # posts (staff: anyone's).
+    #
+    # FIXED: reads used to be narrowed to the caller's own posts too, so a
+    # logged-in user asking for /api/posts/?username=someoneElse got an empty
+    # list — and list() then stored that empty list in the shared cache under
+    # "post_list:username=someoneElse" for 3 minutes, serving the empty
+    # result to everyone.
     def get_queryset(self):
         base = Post.objects.all().order_by('-created_at') \
             .select_related('user') \
             .prefetch_related('post_images', 'likes')
 
-        if self.request.user.is_authenticated and self.request.user.is_staff:
+        user = self.request.user
+        if self.request.method in SAFE_METHODS:
             return base
-
-        if self.request.user.is_authenticated:
-            return base.filter(user=self.request.user)
-
-        return base  # anonymous read-only access, per IsAuthenticatedOrReadOnly
+        if user.is_authenticated and user.is_staff:
+            return base
+        if user.is_authenticated:
+            return base.filter(user=user)
+        return base.none()
 
     def list(self, request, *args, **kwargs):
         username = request.query_params.get('username')
+        is_staff = request.user.is_authenticated and request.user.is_staff
 
-        if username:
-            is_privileged = request.user.is_authenticated and request.user.is_staff
-            if not is_privileged:
-                cache_key = build_key("post_list", username=username)
-                cached = cache.get(cache_key)
-                if cached is not None:
-                    return Response(cached)
+        if username and not is_staff:
+            cache_key = build_key("post_list", username=username)
+            cached = cache.get(cache_key)
+            if cached is not None:
+                return Response(cached)
 
-                qs = self.get_queryset().filter(user__username=username)
-                serializer = self.get_serializer(qs, many=True)
-                cache.set(cache_key, serializer.data, TTL["post_list"])
-                return Response(serializer.data)
+            qs = self.get_queryset().filter(user__username=username)
+            serializer = self.get_serializer(qs, many=True)
+            cache.set(cache_key, serializer.data, TTL["post_list"])
+            return Response(serializer.data)
 
         qs = self.get_queryset()
         if username:
             qs = qs.filter(user__username=username)
+        elif request.user.is_authenticated and not is_staff:
+            qs = qs.filter(user=request.user)  # unchanged: "my posts" when no username given
         serializer = self.get_serializer(qs, many=True)
         return Response(serializer.data)
 
@@ -1423,10 +1447,6 @@ class PostViewSet(viewsets.ModelViewSet):
         files = request.FILES.getlist('images')
 
         # ── Price ─────────────────────────────────────────────────────────
-        # PREVIOUSLY: read from request.data but never passed into
-        # Post.objects.create() below — every post saved with price=NULL,
-        # which is why is_for_sale=True still hid the buy button on the
-        # frontend (it requires price != null too).
         price_raw = request.data.get('price', '0.001')
         try:
             price_value = float(price_raw) if price_raw not in (None, '') else 0.001
@@ -1491,8 +1511,8 @@ class PostViewSet(viewsets.ModelViewSet):
             curator=curator or None,
             venue=venue or None,
             city=city or None,
-            creation_method=creation_method,  # not `creation_method or None`
-            ai_involvement=ai_involvement,  # not `ai_involvement or None`
+            creation_method=creation_method,
+            ai_involvement=ai_involvement,
             ai_tools_declared=ai_tools_declared,
             exhibition_start=exhibition_start,
             exhibition_end=exhibition_end,
@@ -1501,22 +1521,11 @@ class PostViewSet(viewsets.ModelViewSet):
             artist_count=int(artist_count) if artist_count else None,
         )
 
-        post_images = []
         for i, f in enumerate(files):
-            post_images.append(PostImage.objects.create(post=post, image=f, order=i))
+            PostImage.objects.create(post=post, image=f, order=i)
 
-        # CHANGED — removed the auto-promote-to-Artwork block that used to
-        # sit here (Artwork.objects.create(...) + post.artwork = artwork +
-        # post.is_listed = True, right after image save). Every new post
-        # was being immediately turned into a listed Artwork regardless of
-        # whether the uploader wanted that. partial_update() already
-        # contains the identical promotion logic as its fallback path
-        # (search "NOTE — this promotion branch is now mostly a fallback"
-        # in that method) — it now becomes the ONLY path to promotion,
-        # triggered by an explicit PATCH with is_listed=true, exactly like
-        # the original pre-CHANGED behavior this file's comment describes.
-        # post.artwork stays None and post.is_listed stays at its model
-        # default until something explicitly lists it.
+        # Posts are NOT auto-promoted to Artworks; partial_update() does that
+        # when is_listed is toggled on.
 
         if is_nft and not is_gallery:
             try:
@@ -1531,9 +1540,7 @@ class PostViewSet(viewsets.ModelViewSet):
                 artist_wallet = getattr(request.user, 'wallet_address', None) or settings.PLATFORM_WALLET_ADDRESS
                 nonce = int(time.time())
 
-                # PREVIOUSLY: min_price_eth=float(price) treated the USD
-                # price entered in the form as if it were already an ETH
-                # amount — a $500 piece minted with a 500 ETH price floor.
+                # price_value is USD; the voucher needs an ETH amount.
                 min_price_eth = _usd_to_eth_price(price_value) if price_value else 0.001
 
                 voucher = create_lazy_voucher(
@@ -1571,9 +1578,7 @@ class PostViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         post = self.get_object()
-        # CHANGED — staff can now edit posts they don't own. This is what
-        # lets the admin "post moderation" panel toggle is_listed (or
-        # anything else) on any user's post via PATCH /api/posts/<id>/.
+        # Staff may edit posts they don't own (admin moderation panel).
         if post.user != request.user and not request.user.is_staff:
             return Response({'error': 'Not your post.'}, status=403)
         return super().update(request, *args, **kwargs)
@@ -1586,13 +1591,8 @@ class PostViewSet(viewsets.ModelViewSet):
         response = super().partial_update(request, *args, **kwargs)
         post.refresh_from_db()
 
-        # NOTE — this promotion branch is now mostly a fallback. Since
-        # create() promotes every new post to an Artwork immediately,
-        # post.artwork will already be set by the time is_listed could
-        # be toggled here. This still matters for posts created before
-        # this change, or any edge case where an earlier artwork was
-        # deleted (see the elif branch below) and is_listed is toggled
-        # back on afterward.
+        # Promotion to Artwork happens here, and only here, when is_listed is
+        # explicitly toggled on.
         if 'is_listed' in request.data:
             if post.is_listed and not post.artwork:
                 primary_image = post.post_images.order_by('order').first()
@@ -1622,11 +1622,8 @@ class PostViewSet(viewsets.ModelViewSet):
                 post.save(update_fields=['artwork'])
 
                 # Carry the artist's upload-time disclosure onto the
-                # Artwork's provenance record. The post_save signal on
-                # Artwork (see signals.py) already created the
-                # AssetProvenance row and kicked off the pipeline; this
-                # just fills in the creation_method fields the pipeline
-                # can't infer on its own.
+                # Artwork's provenance record (the post_save signal already
+                # created the row and started the pipeline).
                 if post.creation_method:
                     ProvenanceService(artwork).apply_artist_declaration(
                         creation_method=post.creation_method,
@@ -1649,16 +1646,8 @@ class PostViewSet(viewsets.ModelViewSet):
         if post.user != request.user and not request.user.is_staff:
             return Response({'error': 'Not your post.'}, status=403)
 
-        # CHANGED — Post.artwork is on_delete=SET_NULL, which only defines
-        # what happens to Post.artwork if the Artwork is deleted — it says
-        # nothing about the reverse. Deleting a Post here previously left
-        # its linked Artwork row completely untouched: no longer attached
-        # to any Post, but still sitting in the Artwork table and still
-        # showing up in GET /api/artworks/. Mirrors the exact same guard
-        # already used in partial_update()'s unlist branch: only delete
-        # the Artwork if it hasn't been sold (a sold Artwork is a real
-        # transaction record and shouldn't disappear just because the
-        # originating Post did).
+        # Don't leave an orphaned, still-listed Artwork behind — but never
+        # delete one that has been sold (that's a real transaction record).
         if post.artwork and not post.artwork.is_sold:
             post.artwork.delete()
 
@@ -1667,22 +1656,39 @@ class PostViewSet(viewsets.ModelViewSet):
 
 
 @api_view(['POST'])
+@permission_classes([IsAuthenticated])
 def create_post(request):
     if 'title' not in request.data or 'content' not in request.data:
         return Response({"error": "Title and content are required"}, status=status.HTTP_400_BAD_REQUEST)
+
+    # FIXED: this path skipped the plan limits that PostViewSet.create enforces.
+    allowed, reason, limit, current = can_post(request.user)
+    if not allowed:
+        return Response({
+            'error': 'Post limit reached.', 'reason': reason, 'current': current,
+            'limit': limit, 'upgrade_url': '/pricing',
+        }, status=403)
+
     post = Post.objects.create(title=request.data['title'], content=request.data['content'], user=request.user)
     post_data = PostSerializer(post)
     return Response({"post": post_data.data}, status=status.HTTP_201_CREATED)
 
 
 @api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
 def delete_post(request, post_id):
     try:
         post = Post.objects.get(id=post_id)
-        post.delete()
-        return Response({"message": "Post deleted"}, status=status.HTTP_204_NO_CONTENT)
     except Post.DoesNotExist:
         return Response({"error": "Post not found"}, status=status.HTTP_404_NOT_FOUND)
+
+    # FIXED: there was no ownership check — any logged-in user could delete
+    # any post by id.
+    if post.user_id != request.user.id and not request.user.is_staff:
+        return Response({"error": "Not your post."}, status=status.HTTP_403_FORBIDDEN)
+
+    post.delete()
+    return Response({"message": "Post deleted"}, status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(['GET'])
@@ -1862,7 +1868,12 @@ def delete_notification(request, notification_id):
 # ──────────────────────────────────────────────
 
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])  # FIXED: was reachable by anyone
 def create_ethereum_wallet(request):
+    # NOTE: this hands a freshly generated private key back over the wire.
+    # Prefer generating the key client-side so the server never sees it.
+    # FIXED: `Account` was never imported (NameError on every call).
+    from eth_account import Account
     acct = Account.create()
     return Response({'address': acct.address, 'private_key': acct.key.hex()})
 
@@ -1889,19 +1900,34 @@ def update_wallet(request):
     return Response({'success': True, 'wallet_address': request.user.wallet_address})
 
 
+def _to_wei(amount, unit):
+    # web3 v6 renamed toWei -> to_wei.
+    fn = getattr(Web3, 'to_wei', None) or getattr(Web3, 'toWei')
+    return fn(amount, unit)
+
+
 @api_view(['POST'])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAdminUser])
 def send_eth_view(request):
+    # FIXED (critical): this signs with the PLATFORM's private key and sent
+    # to any address the caller supplied, and it was open to every logged-in
+    # user — i.e. anyone with an account could drain the hot wallet. Now
+    # staff-only. SENDER_ADDRESS / SENDER_PRIVATE_KEY were also undefined
+    # (NameError); they now come from the environment.
+    if not SENDER_ADDRESS or not SENDER_PRIVATE_KEY:
+        return Response({'detail': 'Sender wallet is not configured.'}, status=status.HTTP_501_NOT_IMPLEMENTED)
+
     recipient = request.data.get('recipient_address')
     amount = request.data.get('amount')
     if not recipient or not amount:
         return Response({'detail': 'Recipient address and amount are required.'}, status=status.HTTP_400_BAD_REQUEST)
     try:
-        value = w3.toWei(float(amount), 'ether')
+        value = _to_wei(float(amount), 'ether')
         nonce = w3.eth.get_transaction_count(SENDER_ADDRESS)
-        tx = {'nonce': nonce, 'to': recipient, 'value': value, 'gas': 21000, 'gasPrice': w3.toWei('50', 'gwei')}
+        tx = {'nonce': nonce, 'to': recipient, 'value': value, 'gas': 21000, 'gasPrice': _to_wei(50, 'gwei')}
         signed = w3.eth.account.sign_transaction(tx, private_key=SENDER_PRIVATE_KEY)
-        tx_hash = w3.eth.send_raw_transaction(signed.rawTransaction)
+        raw = getattr(signed, 'raw_transaction', None) or signed.rawTransaction
+        tx_hash = w3.eth.send_raw_transaction(raw)
         return Response({'detail': 'Transaction sent', 'tx_hash': tx_hash.hex()}, status=status.HTTP_200_OK)
     except Exception as e:
         return Response({'detail': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -2047,7 +2073,7 @@ RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
 RAZORPAY_WEBHOOK_SECRET = os.environ.get('RAZORPAY_WEBHOOK_SECRET', '')
 
-RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 1000000000))  # ₹10,00,00,000 sanity ceiling
+RAZORPAY_MAX_ORDER_PAISE = int(os.environ.get('RAZORPAY_MAX_ORDER_PAISE', 1000000000))  # sanity ceiling
 
 USD_INR_CACHE_KEY = 'fx:usd_inr_rate'
 USD_INR_CACHE_TTL = 6 * 60 * 60
@@ -2055,20 +2081,9 @@ USD_INR_CACHE_TTL = 6 * 60 * 60
 
 def _usd_to_inr(usd_amount):
     """
-    Converts a USD amount to INR using a live spot rate (frankfurter.dev),
-    cached under USD_INR_CACHE_KEY for USD_INR_CACHE_TTL seconds.
-
-    CHANGED — this function was called from both
-    _create_subscription_razorpay_order() and create_razorpay_order()
-    but was never actually defined anywhere in this file, which meant
-    every Razorpay order (item purchase or subscription) hit a
-    NameError and 500'd before ever reaching Razorpay. USD_INR_CACHE_KEY
-    / USD_INR_CACHE_TTL just above were already sitting there unused —
-    clearly meant for this — so this reuses them rather than adding new
-    constants. Mirrors _usd_to_eth_price()'s error-handling convention:
-    raises RuntimeError instead of silently defaulting to a guessed
-    rate, since callers price real payments off this and a silent
-    fallback would silently mis-price every order.
+    Converts USD to INR using a live spot rate (frankfurter.dev), cached for
+    USD_INR_CACHE_TTL. Raises RuntimeError rather than defaulting to a
+    guessed rate — callers price real payments off this.
     """
     rate = cache.get(USD_INR_CACHE_KEY)
     if rate is None:
@@ -2097,16 +2112,15 @@ PURCHASABLE_MODELS = {
 
 # ── Razorpay: subscriptions ─────────────────────────────────────────────
 # Subscriptions don't have a DB row the way Post/Artwork do (CustomUser.plan
-# is just a CharField), so they skip _resolve_purchasable entirely. The
-# order->plan mapping lives in cache between order creation and
-# verification; the webhook's own `notes` payload is the durable fallback
-# if the browser tab closes before the client-side verify call fires.
+# is just a CharField), so the order->plan mapping lives in cache between
+# order creation and verification; the webhook's own `notes` payload is the
+# durable fallback if the browser tab closes before verify fires.
 
 SUBSCRIPTION_PLAN_PRICES_USD = {
     'starter_monthly': 9,
-    'starter_annual': 86,  # matches "$86/yr" on PricingPage, not 7*12
+    'starter_annual': 86,   # matches "$86/yr" on PricingPage, not 7*12
     'pro_monthly': 24,
-    'pro_annual': 230,  # matches "$230/yr" on PricingPage
+    'pro_annual': 230,      # matches "$230/yr" on PricingPage
 }
 
 SUBSCRIPTION_DURATION_DAYS = {
@@ -2115,7 +2129,7 @@ SUBSCRIPTION_DURATION_DAYS = {
 }
 
 RAZORPAY_PENDING_SUB_PREFIX = 'razorpay:pending_sub:'
-RAZORPAY_PENDING_SUB_TTL = 24 * 60 * 60  # order should be paid well within a day
+RAZORPAY_PENDING_SUB_TTL = 24 * 60 * 60
 
 
 def _parse_plan_key(plan_key):
@@ -2124,6 +2138,10 @@ def _parse_plan_key(plan_key):
     if len(parts) != 2 or parts[1] not in SUBSCRIPTION_DURATION_DAYS:
         return None, None
     return parts[0], parts[1]
+
+
+def _razorpay_auth():
+    return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
 
 
 def _create_subscription_razorpay_order(request, plan_key):
@@ -2204,10 +2222,6 @@ def _apply_subscription_plan(user_id, plan_key, payment_id):
     print(f"[_apply_subscription_plan] {user.username} -> {plan_name} ({billing}), payment {payment_id}")
 
 
-def _razorpay_auth():
-    return (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)
-
-
 ETH_USD_CACHE_KEY = 'fx:eth_usd_rate'
 ETH_USD_CACHE_TTL = 5 * 60
 ETH_USD_STALE_KEY = ETH_USD_CACHE_KEY + ':stale'
@@ -2235,10 +2249,7 @@ def _fetch_eth_usd_binance():
 
 
 def _fetch_eth_usd_coinbase():
-    resp = requests.get(
-        'https://api.coinbase.com/v2/prices/ETH-USD/spot',
-        timeout=8,
-    )
+    resp = requests.get('https://api.coinbase.com/v2/prices/ETH-USD/spot', timeout=8)
     resp.raise_for_status()
     amount = resp.json().get('data', {}).get('amount')
     return float(amount) if amount else None
@@ -2252,15 +2263,13 @@ def _fetch_eth_usd_kraken():
     )
     resp.raise_for_status()
     result = resp.json().get('result', {})
-    pair_data = next(iter(result.values()), None)  # Kraken keys the pair name oddly (XETHZUSD) — take whatever's there
-    price = pair_data.get('c', [None])[0] if pair_data else None  # 'c' = last trade closed [price, lot volume]
+    pair_data = next(iter(result.values()), None)  # Kraken keys the pair oddly (XETHZUSD)
+    price = pair_data.get('c', [None])[0] if pair_data else None  # 'c' = last trade closed
     return float(price) if price else None
 
 
-# Tried in order — first successful (non-None, no exception) result wins.
-# All four are public/keyless with much higher practical rate limits than
-# CoinGecko's anonymous tier, so a single provider having a bad moment
-# (rate limit, outage) no longer fails every mint.
+# Tried in order — first successful result wins. All four are public/keyless,
+# so one provider rate-limiting us no longer fails every mint.
 _ETH_USD_PROVIDERS = [
     ('coingecko', _fetch_eth_usd_coingecko),
     ('binance', _fetch_eth_usd_binance),
@@ -2271,20 +2280,12 @@ _ETH_USD_PROVIDERS = [
 
 def _usd_to_eth_price(usd_amount):
     """
-    Converts a USD amount to ETH using a live spot price. Raises rather
-    than silently falling back to a guessed number — minting a voucher
-    with the wrong unit (USD treated as ETH) is worse than failing the
-    mint outright.
+    Converts USD to ETH using a live spot price. Raises rather than silently
+    falling back to a guessed number — minting a voucher with the wrong unit
+    (USD treated as ETH) is worse than failing the mint outright.
 
-    CHANGED — walks a chain of independent providers (CoinGecko, Binance,
-    Coinbase, Kraken) instead of only CoinGecko, and caches whichever
-    rate succeeds. CoinGecko's anonymous tier rate-limits aggressively
-    (sometimes shared across all of Render's egress IPs on non-dedicated
-    plans, independent of this app's own call volume), so relying on it
-    alone meant a sustained CoinGecko outage/block failed every mint with
-    no recourse. The other three are keyless with much higher practical
-    limits and serve as real fallbacks, not just retries of the same
-    provider.
+    This is the single definition (the file used to define it twice; the
+    later multi-provider one is what actually ran, so it's the one kept).
     """
     eth_usd = cache.get(ETH_USD_CACHE_KEY)
 
@@ -2326,8 +2327,6 @@ def _resolve_purchasable(content_type, item_id):
 def _is_sold(obj, model):
     if model is Post:
         return obj.mint_status == 'minted'
-    # Artwork — assumes an is_sold boolean, matching buy_artwork's
-    # existing `if artwork.is_sold:` check elsewhere in this file.
     return bool(getattr(obj, 'is_sold', False))
 
 
@@ -2337,7 +2336,7 @@ def _mark_sold(obj, model, payment_id):
         return
 
     if model is Post:
-        from .emails import send_purchase_confirmation_email, send_collector_welcome_email
+        from .emails import send_collector_welcome_email, send_purchase_confirmation_email
 
         obj.transaction_id = payment_id
         obj.mint_date = timezone.now()
@@ -2357,8 +2356,7 @@ def _mark_sold(obj, model, payment_id):
             except Exception as e:
                 print(f"Purchase email error: {e}")
     else:
-        # Artwork — mirrors the Post case without the mint/NFT-specific
-        # fields, which don't apply here.
+        # Artwork — mirrors the Post case without the mint/NFT-specific fields.
         obj.is_sold = True
         obj.is_for_sale = False
         if hasattr(obj, 'razorpay_payment_id'):
@@ -2370,11 +2368,9 @@ def _mark_sold(obj, model, payment_id):
 @permission_classes([IsAuthenticated])
 def create_razorpay_order(request):
     """
-    Creates a Razorpay Order for either a Post or an Artwork's asking
-    price, or (via content_type='subscription') a plan upgrade. Accepts
-    content_type ('post' | 'artwork' | 'subscription', default 'post') +
-    item_id, but also still accepts the older post_id/artwork_id keys
-    for backward compatibility with any caller that hasn't been updated.
+    Creates a Razorpay Order for a Post, an Artwork's asking price, or (via
+    content_type='subscription') a plan upgrade. Also still accepts the
+    older post_id/artwork_id keys for backward compatibility.
     """
     try:
         if not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET:
@@ -2448,10 +2444,6 @@ def create_razorpay_order(request):
             except Exception:
                 description = str(e)
             print(f"[create_razorpay_order] Razorpay rejected order: {description}")
-            # CHANGED — log the attempt even though no order was ever
-            # created. This is the "tried to buy, Razorpay said no" case —
-            # bad card details caught at order-creation time, account
-            # restrictions, etc. Previously invisible anywhere.
             PurchaseAttemptLog.objects.create(
                 user=request.user,
                 content_type=content_type,
@@ -2480,9 +2472,6 @@ def create_razorpay_order(request):
             obj.mint_status = 'pending'
         obj.save()
 
-        # CHANGED — this is the main new signal: an order was actually
-        # created, meaning this user genuinely attempted to buy this item.
-        # Queryable by email (via .user.email), item, or date from here.
         PurchaseAttemptLog.objects.create(
             user=request.user,
             content_type=content_type,
@@ -2499,7 +2488,7 @@ def create_razorpay_order(request):
             'key': RAZORPAY_KEY_ID,
             'content_type': content_type,
             'item_id': obj.id,
-            'post_id': obj.id if model is Post else None,  # back-compat for old callers
+            'post_id': obj.id if model is Post else None,        # back-compat for old callers
             'artwork_id': obj.id if model is Artwork else None,  # back-compat, mirrors post_id
             'name': 'Controlled Motives',
             'description': getattr(obj, 'title', '') or '',
@@ -2513,9 +2502,8 @@ def create_razorpay_order(request):
 def _update_attempt_log(order_id, **fields):
     """
     Best-effort update of the PurchaseAttemptLog row for this order_id.
-    Swallows DoesNotExist/MultipleObjectsReturned rather than raising —
-    losing a status update on the attempt log must never break the real
-    payment-verification flow it's attached to.
+    Swallows DoesNotExist rather than raising — losing a status update on
+    the attempt log must never break the real payment-verification flow.
     """
     try:
         log = PurchaseAttemptLog.objects.filter(razorpay_order_id=order_id).latest('created_at')
@@ -2544,9 +2532,7 @@ def verify_razorpay_payment(request):
             break
 
     if obj is None:
-        # No Post/Artwork carries this order id — check whether it's a
-        # pending subscription order instead (see _create_subscription_
-        # razorpay_order, which stashes {user_id, plan_key} in cache).
+        # No Post/Artwork carries this order id — maybe a pending subscription order.
         pending = cache.get(RAZORPAY_PENDING_SUB_PREFIX + order_id)
         if pending is None:
             return Response({'error': 'No item matches this order.'}, status=404)
@@ -2575,10 +2561,6 @@ def verify_razorpay_payment(request):
     ).hexdigest()
 
     if not hmac.compare_digest(expected, signature):
-        # CHANGED — previously silent. Now recorded: this buyer's browser
-        # claimed a payment_id that doesn't match what Razorpay signed for
-        # this order. Legitimate cause is almost always a client bug/replay,
-        # not fraud, but you want it visible either way.
         _update_attempt_log(
             order_id,
             status=PurchaseAttemptLog.Status.SIGNATURE_MISMATCH,
@@ -2589,9 +2571,6 @@ def verify_razorpay_payment(request):
 
     _mark_sold(obj, model, payment_id)
 
-    # CHANGED — mark the attempt as settled. _mark_sold's own idempotent
-    # guard means this is safe to run again if the webhook also fires for
-    # the same order; _update_attempt_log just re-writes the same status.
     _update_attempt_log(
         order_id,
         status=PurchaseAttemptLog.Status.PAYMENT_CAPTURED,
@@ -2643,10 +2622,8 @@ def razorpay_webhook(request):
 
     if event_type == 'payment.captured':
         _mark_sold(obj, model, payment_id)
-        # CHANGED — same idempotent update as verify_razorpay_payment.
-        # Covers the case where the webhook (not the frontend verify call)
-        # is what actually confirms the sale — e.g. the buyer closed the
-        # tab right after paying.
+        # Covers the case where the webhook (not the frontend verify call) is
+        # what actually confirms the sale — e.g. the buyer closed the tab.
         _update_attempt_log(
             order_id,
             status=PurchaseAttemptLog.Status.PAYMENT_CAPTURED,
@@ -2658,9 +2635,6 @@ def razorpay_webhook(request):
             if model is Post:
                 obj.mint_status = 'failed'
             obj.save()
-        # CHANGED — this is the main gap being closed: a declined card or
-        # abandoned checkout after the order was created now shows up as
-        # PAYMENT_FAILED instead of vanishing with no trace.
         _update_attempt_log(
             order_id,
             status=PurchaseAttemptLog.Status.PAYMENT_FAILED,
@@ -2696,7 +2670,7 @@ def search(request):
 
     artworks = Artwork.objects.filter(Q(title__icontains=query))
 
-    # CHANGED — Bloom pre-check before the username query.
+    # Bloom pre-check before the username query.
     if might_contain(query):
         users = CustomUser.objects.filter(username__icontains=query)
     else:
@@ -2724,7 +2698,7 @@ def search_users(request):
     if cached is not None:
         return Response(cached)
 
-    # CHANGED — Bloom pre-check. This is the main payoff.
+    # Bloom pre-check — the main payoff.
     if not might_contain(q):
         payload = {'results': []}
         cache.set(cache_key, payload, TTL["search"])
@@ -2759,6 +2733,9 @@ def search_users(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def buy_artwork(request, artwork_id):
+    # NOTE: this records a buyer and contract address from the request body
+    # without verifying the MetaMask transaction on-chain, and never marks
+    # the artwork sold. Treat it as "intent" only until a verifier exists.
     try:
         artwork = Artwork.objects.get(id=artwork_id)
         if artwork.is_sold:
@@ -2780,7 +2757,10 @@ def buy_artwork(request, artwork_id):
 @permission_classes([IsAuthenticated])
 def process_payment(request, artwork_id, price):
     try:
-        response = requests.get('https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd')
+        response = requests.get(
+            'https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd',
+            timeout=8,
+        )
         eth_price = response.json().get('ethereum', {}).get('usd')
         if not eth_price:
             return Response({'detail': 'Could not fetch ETH price.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
@@ -2871,6 +2851,9 @@ def pexels_videos(request):
 @permission_classes([IsAuthenticated])
 def toggle_save_artwork(request, artwork_id):
     saved, created = SavedArtwork.objects.get_or_create(user=request.user, artwork_id=artwork_id)
+    # A save/unsave should show up in "For you" immediately, not after the
+    # 60-second profile cache expires.
+    invalidate_profile(request.user.id)
     if not created:
         saved.delete()
         return Response({'saved': False})
@@ -2891,7 +2874,19 @@ def saved_artworks(request):
 # CATALOGUE / INGEST
 # ──────────────────────────────────────────────
 
+def _int_param(request, name, default, lo=1, hi=None):
+    try:
+        v = int(request.GET.get(name, default))
+    except (TypeError, ValueError):
+        v = default
+    v = max(lo, v)
+    return min(v, hi) if hi else v
+
+
 class CatalogueView(APIView):
+    """Shared (non-personalised) catalogue — identical for every visitor, so
+    it's safe to cache at the edge. See CatalogueForYouView for the
+    per-user version."""
     permission_classes = [AllowAny]
 
     def get(self, request, artwork_id=None):
@@ -2901,14 +2896,12 @@ class CatalogueView(APIView):
             if cached is not None:
                 if cached == {}:
                     return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-                return _edge_cacheable(Response(cached))  # CHANGED
+                return _edge_cacheable(Response(cached))
 
             items = load_catalogue()
             match = next((i for i in items if i.get("id") == artwork_id), None)
             if not match:
-                # Cache the miss too, briefly — a short TTL here still
-                # absorbs repeated hits on a bad/typo'd id without
-                # risking a real item staying "not found" for long.
+                # Cache the miss too, briefly, to absorb repeated hits on a bad id.
                 cache.set(cache_key, {}, 30)
                 return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
@@ -2917,17 +2910,17 @@ class CatalogueView(APIView):
             other = [i for i in items if i.get("id") != artwork_id and i.get("category") != category]
             payload = {**match, "recommendations": (same + other)[:20]}
             cache.set(cache_key, payload, TTL["homepage"])
-            return _edge_cacheable(Response(payload))  # CHANGED
+            return _edge_cacheable(Response(payload))
 
-        page = int(request.GET.get("page", 1))
-        per_page = min(int(request.GET.get("per_page", 24)), 100)
+        page = _int_param(request, "page", 1)
+        per_page = _int_param(request, "per_page", 24, hi=100)
         category = request.GET.get("category", "All")
         q = request.GET.get("q", "").strip().lower()
 
         cache_key = build_key("homepage", page=page, per_page=per_page, category=category, q=q)
         cached = cache.get(cache_key)
         if cached is not None:
-            return _edge_cacheable(Response(cached))  # CHANGED
+            return _edge_cacheable(Response(cached))
 
         items = load_catalogue()
         if q:
@@ -2944,13 +2937,156 @@ class CatalogueView(APIView):
             "total_pages": total_pages, "items": items[start: start + per_page],
         }
         cache.set(cache_key, payload, TTL["homepage"])
-        return _edge_cacheable(Response(payload))  # CHANGED
+        return _edge_cacheable(Response(payload))
+
+
+class CatalogueForYouView(APIView):
+    """
+    GET /api/catalogue/for-you/?page=1&per_page=24&category=All&q=
+
+    Same response shape as CatalogueView, plus:
+      personalised: bool   (false for logged-out / brand-new users, who get
+                            a popularity-ranked feed that changes daily)
+      items[].why:  short reason string, or null
+
+    Never edge-cached (see _no_store).
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        page = _int_param(request, 'page', 1)
+        per_page = _int_param(request, 'per_page', 24, hi=100)
+        category = request.GET.get('category', 'All')
+        q = request.GET.get('q', '').strip().lower()
+
+        user = request.user if request.user.is_authenticated else None
+        user_id = user.id if user else None
+
+        # The ordered id list is cached briefly so scrolling through pages
+        # sees one consistent order even if the user's profile changes
+        # between page requests.
+        rank_key = build_key("foryou_rank", user_id=user_id or 'anon', v=rank_version(user_id),
+                             category=category, q=q)
+        ranked = cache.get(rank_key)
+
+        index = catalogue_index()
+        profile = build_profile(user) if user else EMPTY_PROFILE
+        if ranked is None:
+            items = list(index.values())
+            if q:
+                items = [i for i in items
+                         if q in (i.get("title") or "").lower()
+                         or q in (i.get("artist") or "").lower()]
+            elif category not in ('All', 'For you'):
+                cat_lower = category.lower()
+                items = [i for i in items if cat_lower in (i.get("category") or "").lower()]
+
+            ranked = rank_items(items, profile, popularity(), daily_seed(user_id))
+            cache.set(rank_key, ranked, RANK_TTL)
+
+        total = len(ranked)
+        total_pages = max(1, -(-total // per_page))
+        start = (page - 1) * per_page
+        page_rows = ranked[start: start + per_page]
+
+        payload = {
+            "total": total, "page": page, "per_page": per_page,
+            "total_pages": total_pages,
+            "personalised": bool(user and profile.get('signal', 0) >= 3),
+            "items": [{**index[r['id']], "why": r['why']} for r in page_rows if r['id'] in index],
+        }
+        return _no_store(Response(payload))
+
+
+@api_view(['POST', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def catalogue_events(request):
+    """
+    DELETE /api/catalogue/events/ — clears this user's recorded gallery
+    activity (views, dwell, searches, category taps) and reshuffles their
+    "For you" feed. Saves are NOT touched — they live in SavedArtwork and
+    are managed by un-saving.
+
+    POST /api/catalogue/events/
+    Body: { "events": [ {type:'view', artwork_id}, {type:'dwell', artwork_id, dwell_ms},
+                        {type:'search', term}, {type:'category', term} ] }
+    Batched (max 20) so the client can flush on a timer / page hide.
+    """
+    if request.method == 'DELETE':
+        CatalogueEvent.objects.filter(user=request.user).delete()
+        invalidate_profile(request.user.id)
+        bump_rank_version(request.user.id)
+        return Response({'ok': True})
+
+    if _is_rate_limited(f"throttle:cat_events:{request.user.id}", limit=60, period_seconds=60):
+        return Response({'error': 'Too many events.'}, status=429)
+
+    raw = request.data.get('events')
+    if not isinstance(raw, list):
+        return Response({'error': 'events must be a list.'}, status=400)
+
+    valid_ids = catalogue_index()
+    rows = []
+    for e in raw[:20]:
+        if not isinstance(e, dict):
+            continue
+        kind = e.get('type')
+
+        if kind in ('view', 'dwell'):
+            aid = str(e.get('artwork_id') or '')[:64]
+            if aid not in valid_ids:
+                continue                      # ignore junk / stale ids
+            if kind == 'view':
+                weight = 2.0
+            else:
+                try:
+                    ms = float(e.get('dwell_ms', 0))
+                except (TypeError, ValueError):
+                    continue
+                if ms < 1500:                 # bounced — not a signal
+                    continue
+                weight = min(ms, 30000) / 10000.0   # 0.15 … 3.0
+            rows.append(CatalogueEvent(user=request.user, kind=kind, artwork_id=aid, weight=weight))
+
+        elif kind in ('search', 'category'):
+            term = str(e.get('term') or '').strip().lower()[:120]
+            if not term or (kind == 'search' and len(term) < 3):
+                continue
+            rows.append(CatalogueEvent(user=request.user, kind=kind, term=term,
+                                       weight=1.0 if kind == 'search' else 1.5))
+
+    if rows:
+        CatalogueEvent.objects.bulk_create(rows)
+        invalidate_profile(request.user.id)
+
+    # Cheap retention: ~1% of calls trims anything past the 90-day window the
+    # profile reads (+ a month of slack).
+    if random.random() < 0.01:
+        CatalogueEvent.objects.filter(
+            created_at__lt=timezone.now() - timedelta(days=120)
+        ).delete()
+
+    return Response({'ok': True, 'accepted': len(rows)})
 
 
 class IngestView(APIView):
+    """
+    POST starts a catalogue ingestion run. FIXED: this used to be open to
+    the whole internet (AllowAny), so any visitor could trigger it. Now it
+    needs a staff login OR a shared secret in the X-Ingest-Key header (for a
+    cron job), set via the INGEST_SECRET env var. GET-style status stays
+    public in IngestStatusView.
+    """
     permission_classes = [AllowAny]
 
     def post(self, request):
+        secret = os.environ.get('INGEST_SECRET', '')
+        supplied = request.META.get('HTTP_X_INGEST_KEY', '')
+        is_staff = bool(request.user and request.user.is_authenticated and request.user.is_staff)
+        has_key = bool(secret) and hmac.compare_digest(supplied, secret)
+        if not (is_staff or has_key):
+            return Response({'error': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+
         with _JOB_LOCK:
             if _JOB.get("running"):
                 return Response({"status": "already_running", "job": _JOB}, status=status.HTTP_409_CONFLICT)
@@ -2968,6 +3104,10 @@ class IngestStatusView(APIView):
         return Response({**_JOB, "pct": pct})
 
 
+# ──────────────────────────────────────────────
+# DEPOSITS
+# ──────────────────────────────────────────────
+
 def _get_paynow_client():
     return Paynow(
         settings.PAYNOW_INTEGRATION_ID,
@@ -2978,13 +3118,22 @@ def _get_paynow_client():
 
 
 def _credit_deposit(deposit):
-    """Idempotent: only credits once, guarded by `credited`."""
-    if deposit.credited:
-        return
-    FiatWallet.credit(deposit.user, deposit.amount_usd)
-    deposit.status = Deposit.STATUS_PAID
-    deposit.credited = True
-    deposit.save(update_fields=['status', 'credited', 'updated_at'])
+    """
+    Idempotent: credits exactly once. FIXED: the old `if deposit.credited`
+    check ran outside any lock, so the status poller and the Paynow webhook
+    arriving together could both pass it and credit the wallet twice. The
+    row is now locked for the check-and-credit.
+    """
+    with db_transaction.atomic():
+        locked = Deposit.objects.select_for_update().get(pk=deposit.pk)
+        if locked.credited:
+            deposit.refresh_from_db()
+            return
+        FiatWallet.credit(locked.user, locked.amount_usd)
+        locked.status = Deposit.STATUS_PAID
+        locked.credited = True
+        locked.save(update_fields=['status', 'credited', 'updated_at'])
+    deposit.refresh_from_db()
 
 
 @api_view(['POST'])
@@ -3012,14 +3161,9 @@ def create_deposit(request):
         deposit = Deposit.objects.create(
             user=request.user, method=method, amount_usd=amount, reference=reference,
         )
-        # TODO: call Binance Pay's create-order endpoint here and fill in:
-        #   deposit.prepay_id  = resp['data']['prepayId']
-        #   deposit.qr_link    = resp['data']['qrcodeLink']
-        #   deposit.qr_content = resp['data']['qrContent']
-        #   deposit.expire_time = timezone.now() + timedelta(minutes=15)
-        #   deposit.save()
-        # Left unimplemented for now — the QR screen in Deposit.jsx has
-        # nothing real to render against until this call is wired up.
+        # TODO: call Binance Pay's create-order endpoint here and fill in
+        # prepay_id / qr_link / qr_content / expire_time. Until then the QR
+        # screen in Deposit.jsx has nothing real to render against.
         deposit.status = Deposit.STATUS_FAILED
         deposit.save(update_fields=['status'])
         return Response({'error': 'Binance Pay is not connected yet.'}, status=501)
@@ -3057,11 +3201,11 @@ def create_deposit(request):
         else:
             paynow_response = paynow.send(payment)
 
-    except requests.exceptions.Timeout as e:
+    except requests.exceptions.Timeout:
         error_type = 'PAYNOW_TIMEOUT'
         message = 'Paynow did not respond in time.'
 
-    except requests.exceptions.ConnectionError as e:
+    except requests.exceptions.ConnectionError:
         error_type = 'PAYNOW_CONNECTION_ERROR'
         message = 'Could not reach Paynow (DNS, firewall, or network egress issue on our server).'
 
@@ -3070,11 +3214,9 @@ def create_deposit(request):
         code = e.response.status_code if e.response is not None else '?'
         message = f'Paynow returned HTTP {code}.'
 
-    except XMLParseError as e:
-        # Paynow's API returns XML on success. If the integration ID/key is
-        # wrong, Paynow often returns an HTML error/login page instead — the
-        # SDK then fails to parse it as XML. This is the #1 real-world cause
-        # of a persistent, unexplained failure here.
+    except XMLParseError:
+        # Paynow returns XML on success; a wrong integration ID/key often
+        # yields an HTML error page instead, which the SDK then fails to parse.
         error_type = 'PAYNOW_MALFORMED_RESPONSE'
         message = (
             'Paynow returned a response we could not parse. This almost always '
@@ -3083,8 +3225,7 @@ def create_deposit(request):
         )
 
     except (AttributeError, TypeError) as e:
-        # Usually means the installed `paynow` package version has a
-        # different method signature than what this code assumes.
+        # Usually a `paynow` package version with a different signature.
         error_type = 'PAYNOW_SDK_MISMATCH'
         message = f'Unexpected Paynow SDK usage: {e}'
 
@@ -3107,6 +3248,31 @@ def create_deposit(request):
         if settings.DEBUG:
             error_body['traceback'] = tb
         return Response(error_body, status=502)
+
+    # FIXED: there was no success path. After a clean Paynow call the view
+    # fell off the end and returned None (a server error), and poll_url — which
+    # deposit_status and the webhook both depend on — was never saved, so a
+    # deposit could never be confirmed or credited.
+    if not getattr(paynow_response, 'success', False):
+        reason = getattr(paynow_response, 'error', None) or 'Paynow rejected the payment request.'
+        deposit.status = Deposit.STATUS_FAILED
+        deposit.save(update_fields=['status'])
+        return Response({'error': reason, 'error_type': 'PAYNOW_REJECTED'}, status=502)
+
+    deposit.poll_url = getattr(paynow_response, 'poll_url', None)
+    deposit.redirect_url = getattr(paynow_response, 'redirect_url', None)
+    deposit.save(update_fields=['poll_url', 'redirect_url', 'updated_at'])
+
+    return Response({
+        'prepay_id': deposit.reference,        # Deposit.jsx polls on this
+        'status': 'PENDING',
+        'method': Deposit.METHOD_PAYNOW,
+        'submethod': submethod,
+        'amount_usd': str(deposit.amount_usd),
+        'redirect_url': deposit.redirect_url,  # card payments
+        'instructions': getattr(paynow_response, 'instructions', None),  # mobile money
+        'expire_time': deposit.expire_time,
+    }, status=201)
 
 
 @api_view(['GET'])
@@ -3154,8 +3320,7 @@ def deposit_status(request, reference):
 def paynow_result_webhook(request):
     """
     Paynow POSTs form-encoded data here whenever a transaction's status
-    changes. Rather than trust the POST body's hash directly (SDK versions
-    differ on how they expose the verification helper), we re-check the
+    changes. Rather than trust the POST body's hash directly, we re-check the
     status against Paynow's own poll_url before crediting anything.
     """
     reference = request.data.get('reference') or request.POST.get('reference')
@@ -3193,6 +3358,10 @@ def my_balance(request):
     wallet, _ = FiatWallet.objects.get_or_create(user=request.user)
     return Response({'balance_usd': str(wallet.balance_usd)})
 
+
+# ──────────────────────────────────────────────
+# PASSWORD RESET
+# ──────────────────────────────────────────────
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -3260,11 +3429,16 @@ def reset_password(request):
     )
 
 
+# ──────────────────────────────────────────────
+# CURRENCY DETECTION
+# (this whole block was pasted twice in the original file)
+# ──────────────────────────────────────────────
+
 COUNTRY_CURRENCY_MAP = {
     'GB': 'GBP', 'US': 'USD', 'IN': 'INR', 'EU': 'EUR',
     'DE': 'EUR', 'FR': 'EUR', 'CA': 'CAD', 'AU': 'AUD',
     'ZW': 'USD', 'ZA': 'ZAR', 'NG': 'NGN', 'AE': 'AED',
-    # extend as needed — fall back to USD for anything unmapped
+    # extend as needed — falls back to USD for anything unmapped
 }
 
 CURRENCY_SYMBOLS = {
@@ -3300,63 +3474,14 @@ def _get_rate(base, target):
     resp.raise_for_status()
     rate = resp.json().get('rates', {}).get(target)
     if rate:
-        cache.set(key, rate, 6 * 60 * 60)  # 6h, same TTL as your INR cache
-    return rate
-
-
-COUNTRY_CURRENCY_MAP = {
-    'GB': 'GBP', 'US': 'USD', 'IN': 'INR', 'EU': 'EUR',
-    'DE': 'EUR', 'FR': 'EUR', 'CA': 'CAD', 'AU': 'AUD',
-    'ZW': 'USD', 'ZA': 'ZAR', 'NG': 'NGN', 'AE': 'AED',
-    # extend as needed — fall back to USD for anything unmapped
-}
-
-CURRENCY_SYMBOLS = {
-    'GBP': '£', 'USD': '$', 'EUR': '€', 'INR': '₹',
-    'CAD': 'CA$', 'AUD': 'A$', 'ZAR': 'R', 'NGN': '₦', 'AED': 'د.إ',
-}
-
-
-def _get_client_ip(request):
-    # Render/Heroku-style proxies set X-Forwarded-For
-    xff = request.META.get('HTTP_X_FORWARDED_FOR')
-    if xff:
-        return xff.split(',')[0].strip()
-    return request.META.get('REMOTE_ADDR')
-
-
-def _rate_cache_key(base, target):
-    return f'fx:{base}:{target}'
-
-
-def _get_rate(base, target):
-    if base == target:
-        return 1.0
-    key = _rate_cache_key(base, target)
-    rate = cache.get(key)
-    if rate is not None:
-        return rate
-    resp = requests.get(
-        'https://api.frankfurter.dev/v1/latest',
-        params={'base': base, 'symbols': target},
-        timeout=5,
-    )
-    resp.raise_for_status()
-    rate = resp.json().get('rates', {}).get(target)
-    if rate:
-        cache.set(key, rate, 6 * 60 * 60)  # 6h, same TTL as your INR cache
+        cache.set(key, rate, 6 * 60 * 60)  # 6h, same TTL as the INR cache
     return rate
 
 
 # ── Geolocation providers ────────────────────────────────────────────────
-# CHANGED — was a single call to ipapi.co, whose free tier (1,000/day)
-# was fully exhausted (confirmed via logging: every request returned
-# {'error': True, 'reason': 'RateLimited'}). Since the exception handler
-# swallowed that and always fell back to country='GB', every visitor —
-# regardless of actual location — saw GBP. Mirrors the _usd_to_eth_price
-# fallback-chain pattern already used elsewhere in this file: try each
-# provider in turn, first one to return a usable country code wins.
-# All four below are free/keyless.
+# A single provider (ipapi.co) hit its free-tier cap and every visitor fell
+# back to the same country. Same fallback-chain pattern as the ETH feeds:
+# first provider to return a usable country code wins. All are free/keyless.
 
 def _fetch_country_ipapi(ip):
     resp = requests.get(f'https://ipapi.co/{ip}/json/', timeout=4)
@@ -3380,11 +3505,10 @@ def _fetch_country_freeipapi(ip):
     return resp.json().get('countryCode')
 
 
-def _fetch_country_ipapi_co_backup(ip):
-    # ip-api.com — different service from ipapi.co despite the similar
-    # name. Free tier is HTTP-only (no HTTPS without a paid key), 45
-    # req/min. Kept last since plaintext HTTP is the least preferred hop,
-    # but still a real, independent fallback.
+def _fetch_country_ip_api_com(ip):
+    # ip-api.com — a different service from ipapi.co despite the name. Free
+    # tier is HTTP-only, 45 req/min; kept last since plaintext HTTP is the
+    # least preferred hop.
     resp = requests.get(f'http://ip-api.com/json/{ip}', timeout=4)
     data = resp.json()
     if data.get('status') != 'success':
@@ -3396,15 +3520,15 @@ _COUNTRY_PROVIDERS = [
     ('ipapi.co', _fetch_country_ipapi),
     ('ipwho.is', _fetch_country_ipwhois),
     ('freeipapi.com', _fetch_country_freeipapi),
-    ('ip-api.com', _fetch_country_ipapi_co_backup),
+    ('ip-api.com', _fetch_country_ip_api_com),
 ]
 
-GEO_CACHE_TTL = 6 * 60 * 60  # 6h — same window the frontend already caches for
+GEO_CACHE_TTL = 6 * 60 * 60
 
 
 def _detect_country(ip):
-    """Returns a 2-letter country code, or 'US' if every provider fails
-    or the IP can't be resolved (e.g. localhost/private IP)."""
+    """Returns a 2-letter country code, or 'US' if every provider fails or
+    the IP can't be resolved (e.g. localhost/private IP)."""
     cache_key = f'geo:country:{ip}'
     cached = cache.get(cache_key)
     if cached is not None:
@@ -3429,10 +3553,13 @@ def _detect_country(ip):
 @permission_classes([AllowAny])
 def detect_currency(request):
     ip = _get_client_ip(request)
-    country = _detect_country(ip)  # falls back to 'US' if all providers fail
+    country = _detect_country(ip)
 
     currency = COUNTRY_CURRENCY_MAP.get(country, 'USD')
-    rate = _get_rate('GBP', currency) or 1.0  # your prices are stored in GBP
+    try:
+        rate = _get_rate('GBP', currency) or 1.0  # prices are stored in GBP
+    except requests.exceptions.RequestException:
+        rate = 1.0
 
     return Response({
         'country': country,
@@ -3442,106 +3569,16 @@ def detect_currency(request):
     })
 
 
-from django.http import FileResponse, Http404
-from rest_framework import status
-from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.response import Response
-
-from .services.provenance_service import ProvenanceService
-
-
-class ArtworkProvenanceMixin:
-    """Mixin for ArtworkViewSet. Assumes self.get_object() returns an Artwork."""
-
-    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance')
-    def provenance(self, request, pk=None):
-        artwork = self.get_object()
-        service = ProvenanceService(artwork)
-        record = service.get_or_create_record()
-        return Response({
-            'trust_summary': service.trust_summary(),
-            'detail': AssetProvenanceSerializer(record, context={'request': request}).data,
-        })
-
-    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/history')
-    def provenance_history(self, request, pk=None):
-        artwork = self.get_object()
-        events = ProvenanceEvent.objects.filter(artwork=artwork).order_by('created_at')
-        return Response(ProvenanceEventSerializer(events, many=True).data)
-
-    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/status')
-    def provenance_status_view(self, request, pk=None):
-        artwork = self.get_object()
-        service = ProvenanceService(artwork)
-        record = service.get_or_create_record()
-        return Response({
-            'processing_status': record.processing_status,
-            'processing_error': record.processing_error,
-            'processing_completed_at': record.processing_completed_at,
-        })
-
-    @action(detail=True, methods=['get'], permission_classes=[AllowAny], url_path='provenance/quality')
-    def provenance_quality(self, request, pk=None):
-        artwork = self.get_object()
-        service = ProvenanceService(artwork)
-        record = service.get_or_create_record()
-        return Response(record.quality_metadata or {})
-
-    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='declare-creation')
-    def declare_creation(self, request, pk=None):
-        artwork = self.get_object()
-        if artwork.artist_id != request.user.id and not request.user.is_staff:
-            return Response({'error': 'Not your artwork.'}, status=status.HTTP_403_FORBIDDEN)
-
-        serializer = ArtistDeclarationInputSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        service = ProvenanceService(artwork)
-        record = service.apply_artist_declaration(
-            creation_method=data['creation_method'],
-            ai_involvement=data.get('ai_involvement', ''),
-            ai_tools_declared=data.get('ai_tools_declared', ''),
-            declaration_payload=data,
-            actor=request.user,
-        )
-        return Response(AssetProvenanceSerializer(record, context={'request': request}).data)
-
-    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='original-asset')
-    def original_asset(self, request, pk=None):
-        """
-        Private access to the preserved original. Never exposed via a
-        predictable public media URL (spec item 12) -- this view checks
-        ownership/staff on every request instead of relying on storage
-        ACLs alone.
-        """
-        artwork = self.get_object()
-        if artwork.artist_id != request.user.id and not request.user.is_staff:
-            return Response({'error': 'Not authorized.'}, status=status.HTTP_403_FORBIDDEN)
-
-        service = ProvenanceService(artwork)
-        record = service.get_or_create_record()
-        if not record.original_image:
-            raise Http404("Original asset not yet processed.")
-
-        return FileResponse(
-            record.original_image.open('rb'),
-            as_attachment=True,
-            filename=record.original_image.name.split('/')[-1],
-        )
-
-
-from django.contrib.auth import get_user_model
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-
-from .models import UserSettings
-from .serializers import UserSettingsSerializer, MusicPreferenceSerializer
-
+# ──────────────────────────────────────────────
+# STORIES MUSIC PICKER + SETTINGS
+# ──────────────────────────────────────────────
 
 MAX_RECENT = 8
+
+
+def _get_or_create_settings(user):
+    obj, _ = UserSettings.objects.get_or_create(user=user)
+    return obj
 
 
 @api_view(["GET"])
@@ -3550,8 +3587,8 @@ def music_preference(request):
     """
     GET /api/settings/music-preference/ — learned genre weighting + recent
     picks for the Stories music picker. Background read — a stale session
-    here should fail quietly in the picker, not redirect the user out of
-    an in-progress story upload.
+    here should fail quietly in the picker, not redirect the user out of an
+    in-progress story upload.
     """
     obj = _get_or_create_settings(request.user)
     return Response(MusicPreferenceSerializer(obj).data)
@@ -3606,10 +3643,6 @@ def record_music_selection(request):
 
     return Response(MusicPreferenceSerializer(obj).data)
 
-def _get_or_create_settings(user):
-    obj, _ = UserSettings.objects.get_or_create(user=user)
-    return obj
-
 
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated])
@@ -3634,7 +3667,7 @@ def user_settings(request):
 @permission_classes([IsAuthenticated])
 def change_password(request):
     current = request.data.get("current_password", "")
-    new     = request.data.get("new_password", "")
+    new = request.data.get("new_password", "")
 
     if not request.user.check_password(current):
         return Response({"detail": "Current password is incorrect."}, status=400)
@@ -3652,23 +3685,16 @@ def change_password(request):
 def revoke_all_sessions(request):
     """
     Blacklists every outstanding refresh token for this user via simplejwt's
-    token_blacklist app (SafeTokenRefreshView / ThrottledTokenObtainPairView
-    imply simplejwt is already the auth backend — this assumes
-    rest_framework_simplejwt.token_blacklist is in INSTALLED_APPS; if it
-    isn't yet, add it and run its migration before this endpoint is hit).
-    The current request's access token stays valid until it expires
-    naturally — access tokens aren't tracked individually — but every
-    refresh token is dead, so no session can renew past that.
+    token_blacklist app (add rest_framework_simplejwt.token_blacklist to
+    INSTALLED_APPS and migrate if it isn't there yet). The current access
+    token stays valid until it expires naturally, but no session can renew.
     """
     try:
-        from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
     except ImportError:
-        return Response(
-            {"detail": "Token blacklist app not installed."}, status=501
-        )
+        return Response({"detail": "Token blacklist app not installed."}, status=501)
 
-    tokens = OutstandingToken.objects.filter(user=request.user)
-    for token in tokens:
+    for token in OutstandingToken.objects.filter(user=request.user):
         BlacklistedToken.objects.get_or_create(token=token)
 
     return Response({"success": True})
@@ -3678,12 +3704,10 @@ def revoke_all_sessions(request):
 @permission_classes([IsAuthenticated])
 def deactivate_account(request):
     """
-    Soft: flips a flag, does NOT touch CustomUser.is_active (that would
-    block the user from ever logging back in via the token endpoint,
-    since ThrottledTokenObtainPairView presumably checks is_active).
-    Actual hiding of profile/posts/artworks from public views needs a
-    `settings.deactivated_at is not None` check added to whatever
-    querysets back ViewProfile / user_posts_by_username / getUserArtworks.
+    Soft: flips a flag, does NOT touch CustomUser.is_active (that would block
+    the user from logging back in). Hiding profile/posts/artworks from public
+    views needs a `settings.deactivated_at is not None` check added to the
+    querysets behind ViewProfile / user_posts_by_username / getUserArtworks.
     """
     obj = _get_or_create_settings(request.user)
     obj.deactivated_at = timezone.now()
@@ -3695,11 +3719,8 @@ def deactivate_account(request):
 @permission_classes([IsAuthenticated])
 def delete_account(request):
     """
-    Anonymizes rather than hard-deletes, per the retention note already
-    shown to the user on the frontend Danger panel (provenance records and
-    completed ArtSale rows need to survive account closure for buyers'
-    ownership records). Adjust the anonymized username/email format to
-    whatever's safe against your unique constraints.
+    Anonymizes rather than hard-deletes, so provenance records and completed
+    sales survive account closure for buyers' ownership records.
     """
     user = request.user
     user.username = f"deleted-user-{user.pk}"
@@ -3709,7 +3730,7 @@ def delete_account(request):
     user.save(update_fields=["username", "email", "password", "is_active"])
 
     try:
-        from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+        from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
         for token in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=token)
     except ImportError:

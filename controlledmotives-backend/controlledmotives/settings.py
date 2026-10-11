@@ -357,6 +357,24 @@ PAYNOW_RETURN_URL = f"{FRONTEND_URL}/wallet/deposit/return"
 PAYNOW_RESULT_URL = "https://api.controlledmotives.com/api/wallet/deposit/paynow/webhook/"
 PAYNOW_MERCHANT_LOGIN_EMAIL = os.environ.get('PAYNOW_MERCHANT_LOGIN_EMAIL')
 
+# ── PlusPesa — Tanzanian mobile money (M-Pesa, Tigo Pesa, Airtel Money, ...) ──
+# Keys come from the PlusPesa dashboard. The customer pays in TZS; their wallet
+# is credited in USD, so PLUSPESA_USD_TZS_RATE (TZS per 1 USD, e.g. "2600") is
+# required — include your margin in it. Without it, PlusPesa deposits refuse
+# cleanly instead of guessing a rate.
+PLUSPESA_BASE_URL = os.environ.get('PLUSPESA_BASE_URL', 'https://app.pluspesa.com/api/v1')
+PLUSPESA_PUBLIC_KEY = os.environ.get('PLUSPESA_PUBLIC_KEY', '')
+PLUSPESA_SECRET_KEY = os.environ.get('PLUSPESA_SECRET_KEY', '')
+# Optional but recommended: the "callback secret" set in the PlusPesa dashboard.
+PLUSPESA_CALLBACK_SECRET = os.environ.get('PLUSPESA_CALLBACK_SECRET', '')
+PLUSPESA_CALLBACK_URL = "https://api.controlledmotives.com/api/wallet/deposit/pluspesa/webhook/"
+PLUSPESA_USD_TZS_RATE = os.environ.get('PLUSPESA_USD_TZS_RATE', '')
+PLUSPESA_PROMPT_TTL_SECONDS = int(os.environ.get('PLUSPESA_PROMPT_TTL_SECONDS', '300'))
+
+# Binance Pay deposits are switched off for now (set BINANCE_PAY_ENABLED=True to
+# bring them back; the webhook stays live regardless).
+BINANCE_PAY_ENABLED = config('BINANCE_PAY_ENABLED', default=False, cast=bool)
+
 RAZORPAY_KEY_ID = os.environ.get('RAZORPAY_KEY_ID', '')
 RAZORPAY_KEY_SECRET = os.environ.get('RAZORPAY_KEY_SECRET', '')
 RAZORPAYX_ACCOUNT_NUMBER = os.environ.get('RAZORPAYX_ACCOUNT_NUMBER', '')

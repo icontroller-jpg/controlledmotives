@@ -68,6 +68,8 @@ from .views import (
     gallery_invite_respond,
     gallery_invite_accept,
     gallery_invite_decline,
+    CatalogueForYouView,
+    catalogue_events,
 )
 from dj_rest_auth.registration.views import RegisterView
 
@@ -270,6 +272,8 @@ urlpatterns = [
     path('api/send-eth/',                views.send_eth_view,          name='send_eth'),
 
     # ── Catalogue / Ingest ─────────────────────────────────────────────────
+    path('api/catalogue/for-you/',          CatalogueForYouView.as_view(),   name='catalogue-for-you'),   # new
+    path('api/catalogue/events/',           catalogue_events,                name='catalogue-events'),    # new
     path('api/catalogue/',                  CatalogueView.as_view(),    name='catalogue'),
     path('api/catalogue/<str:artwork_id>/', CatalogueView.as_view(),    name='catalogue-detail'),
     path('api/ingest/',                     IngestView.as_view(),       name='ingest'),
