@@ -2,7 +2,13 @@
 """
 Fetch the public API responses and store them on Cloudinary as permanent JSON
 snapshots (https://res.cloudinary.com/<cloud>/raw/upload/snapshots/<name>.json).
-A snapshot is only overwritten by a VALID response.
+
+The frontend reads these when the backend is cold, so the site always has
+something to show. Run on a schedule by GitHub Actions (also keeps Render awake).
+
+A snapshot is only overwritten by a VALID response, so a failed or empty fetch
+never destroys the last good backup.
+
 Env: CLOUDINARY_URL
 """
 import io
@@ -17,8 +23,14 @@ import cloudinary.uploader
 
 API = os.environ.get('API_BASE', 'https://api.controlledmotives.com')
 
+# name -> (path, validator)
 TARGETS = {
-    'home': ('/api/home/', lambda d: isinstance(d, (dict, list)) and len(d) > 0),
+    # home feed (Home.jsx -> api.getArtworks()): list, or {results: [...]}
+    'artworks': (
+        '/api/artworks/',
+        lambda d: len(d) > 0 if isinstance(d, list)
+        else isinstance(d, dict) and len(d.get('results') or []) > 0,
+    ),
     'catalogue-default': (
         '/api/catalogue/?page=1&per_page=24&category=All&q=',
         lambda d: isinstance(d, dict) and len(d.get('items') or []) > 0,
