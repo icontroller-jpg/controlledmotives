@@ -111,6 +111,7 @@ export default function StoriesBar() {
   const readOnly = authState === 'out' || authState === 'unreachable';
   const [gaveUp,    setGaveUp]    = useState(false);
 
+  const scrollRef    = useRef(null);   // the horizontal story row
   const retryCount   = useRef(0);
   const retryTimer   = useRef(null);
   const authedLoaded = useRef(false);
@@ -211,6 +212,35 @@ export default function StoriesBar() {
       if (retryTimer.current) clearTimeout(retryTimer.current);
     };
   }, [loadFeed, loadPublicFeed]);
+
+  // The row must always open at its very first avatar. Reset once the bar
+  // first paints (and again when the personalised feed replaces the public
+  // one) so the first ring is never left half-clipped off the left edge.
+  // Something (late-loading images, the public→personal feed swap, scroll
+  // snapping, focus) can move the row after first paint. Until the visitor
+  // touches the row themselves, any scroll is undone, so it always rests at
+  // the first avatar. Gives up after 4 s or on the first gesture.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (loading || !el) return undefined;
+
+    let userMoved = false;
+    const release = () => { userMoved = true; };
+    const pin = () => { if (!userMoved && el.scrollLeft !== 0) el.scrollLeft = 0; };
+
+    pin();
+    el.addEventListener('scroll', pin, { passive: true });
+    ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(ev =>
+      el.addEventListener(ev, release, { once: true, passive: true }));
+    const stop = setTimeout(() => el.removeEventListener('scroll', pin), 4000);
+
+    return () => {
+      clearTimeout(stop);
+      el.removeEventListener('scroll', pin);
+      ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(ev =>
+        el.removeEventListener(ev, release));
+    };
+  }, [loading, authState, feed.length]);
 
   const myEntry      = feed.find(e => Number(e.user_id) === meId);
   const otherEntries = feed.filter(e => Number(e.user_id) !== meId);
@@ -331,7 +361,7 @@ export default function StoriesBar() {
   return (
     <>
       <div className="stories-bar">
-        <div className="stories-scroll">
+        <div className="stories-scroll" ref={scrollRef}>
 
           {myEntry && !readOnly && (
             <button
