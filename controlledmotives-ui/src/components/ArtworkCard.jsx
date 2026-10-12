@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useSavedIds, toggleSaved, seedSaved } from '../lib/savedStore';
 
 const RATIOS = [0.75, 1.0, 1.33, 0.85, 1.15, 0.65, 1.25, 0.9, 1.05, 0.7];
 const BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
@@ -15,10 +16,15 @@ export function proxyImage(url) {
 const DIRECT = 0, PROXY = 1, FAILED = 2;
 
 export default function ArtworkCard({ artwork, index, siblings = [] }) {
-  const [saved,     setSaved]     = useState(false);
+  const savedIds = useSavedIds();
+  const [saveFailed, setSaveFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
 
   const { id, title, artist, date, image_url, price, source } = artwork;
+  const saved = savedIds.has(String(id));
+
+  // list payloads may carry is_saved for the logged-in user
+  useEffect(() => { seedSaved(id, artwork.is_saved); }, [id, artwork.is_saved]);
 
   const [attempt, setAttempt] = useState(image_url ? DIRECT : FAILED);
 
@@ -74,11 +80,23 @@ export default function ArtworkCard({ artwork, index, siblings = [] }) {
 
         <div className="artwork-card__overlay" />
 
+        {/* The "--saved" class is always applied so the button looks the same
+            before and after it's selected; only the label changes. */}
         <button
-          className={`artwork-card__save-btn ${saved ? 'artwork-card__save-btn--saved' : ''}`}
-          onClick={e => { e.preventDefault(); e.stopPropagation(); setSaved(s => !s); }}
+          type="button"
+          className="artwork-card__save-btn artwork-card__save-btn--saved"
+          aria-pressed={saved}
+          onClick={e => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleSaved(id).catch(() => {
+              // rolled back by the store; flash a short hint
+              setSaveFailed(true);
+              setTimeout(() => setSaveFailed(false), 2000);
+            });
+          }}
         >
-          {saved ? '✓ Saved' : 'Save'}
+          {saveFailed ? "Couldn't save" : saved ? '✓ Saved' : 'Save'}
         </button>
 
         {source && (

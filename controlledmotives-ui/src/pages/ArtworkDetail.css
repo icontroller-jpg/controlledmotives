@@ -75,19 +75,21 @@
 }
 
 .artwork-detail__img-wrap {
+  /* Tallest the artwork may be: the visible viewport below the nav. */
+  --max-h: calc(100vh - var(--nav-height, 64px) - 48px);
   position: relative;
+  /* The box always has the artwork's own shape (--img-ratio is set from JS
+     once the image loads; 4/5 until then). When the artwork is taller than
+     --max-h, the WIDTH shrinks to keep that shape, instead of the height
+     being clamped while the width stays full — which is what cropped tall
+     works and stretched wide ones. No min-height either: it forced a
+     different shape on panoramas. */
+  width: min(100%, calc(var(--max-h) * var(--img-ratio, 0.8)));
+  aspect-ratio: var(--img-ratio, 0.8);
+  margin: 0 auto;
   border-radius: 2px;
   background: var(--off-white, #f5f4f0);
   overflow: hidden;
-  /* Reserve a stable box up front (via inline style --img-ratio, set
-     from JS once the image's real dimensions are known — see
-     ArtworkDetail.jsx) instead of collapsing to 0 height until the
-     <img> loads. A fixed guessed ratio doesn't work here because
-     artworks vary from tall portraits to wide landscapes; the box
-     must match each image's own ratio or it letterboxes badly. */
-  aspect-ratio: var(--img-ratio, 4 / 5);
-  min-height: 320px;
-  max-height: 82vh;
 }
 
 .artwork-detail__img-skeleton {
@@ -108,11 +110,9 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  /* Once --img-ratio is set to the image's real ratio, the box and
-     the image share the same shape, so `cover` fills it edge-to-edge
-     with no cropping in practice (only sub-pixel rounding) and no
-     letterboxing. */
-  object-fit: cover;
+  /* The box has the image's own shape, so `contain` shows the whole work
+     with no cropping, and never stretches it. */
+  object-fit: contain;
   display: block;
   opacity: 0;
   transition: opacity 0.5s ease;
@@ -410,6 +410,11 @@
     position: static;
   }
 
+  /* stacked layout: leave room for the title/actions below */
+  .artwork-detail__img-wrap {
+    --max-h: 75vh;
+  }
+
   .artwork-detail__side-recs-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -446,10 +451,6 @@
     min-width: 0;
     box-sizing: border-box;
     padding: 0;
-  }
-
-  .artwork-detail__img-wrap {
-    width: 100%;
   }
 
   .artwork-detail__source,
