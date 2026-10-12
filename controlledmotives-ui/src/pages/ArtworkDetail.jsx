@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { api } from '../api';
 import { proxyImage } from '../components/ArtworkCard';
+import { useSavedIds, toggleSaved, seedSaved } from '../lib/savedStore';
 // NOTE: path assumes StructuredData.jsx sits at src/StructuredData.jsx,
 // a sibling of pages/ and components/ — adjust the path if it lives
 // somewhere else in the real tree.
@@ -63,7 +64,8 @@ export default function ArtworkDetail() {
   const [loading,   setLoading]  = useState(true);
   const [notFound,  setNotFound] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
-  const [saved,     setSaved]     = useState(false);
+  const savedIds = useSavedIds();
+  const saved    = savedIds.has(String(id));   // shared with the gallery cards
   const [saving,    setSaving]    = useState(false);
 
   // Real aspect ratio of the current image, read from its natural
@@ -81,7 +83,6 @@ export default function ArtworkDetail() {
     setNotFound(false);
     setImgLoaded(false);
     setImgRatio(null);
-    setSaved(false);
     setLoading(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -99,7 +100,7 @@ export default function ArtworkDetail() {
         // If the catalogue payload tells us this is already saved for
         // the logged-in user, reflect that immediately instead of
         // always starting from an unsaved state.
-        setSaved(Boolean(data.is_saved));
+        if (typeof data.is_saved === 'boolean') seedSaved(id, data.is_saved);
       })
       .catch(err => {
         if (err.name !== 'AbortError') setNotFound(true);
@@ -126,21 +127,13 @@ export default function ArtworkDetail() {
 
   const handleSave = async () => {
     if (saving) return;
-    // Optimistic toggle — most saves succeed, and this is what makes
-    // the button feel instant. Reverted in the catch below if the
-    // request actually fails.
-    const next = !saved;
-    setSaved(next);
     setSaving(true);
     try {
-      await api.toggleSavePost(id);
-      // toggleSavePost hits the real backend Artwork model's save
-      // endpoint. It's currently unauthenticated-safe here only in
-      // the sense that api.post()'s default redirectOnExpiry=true
-      // will send a logged-out user to /login — it does not silently
-      // no-op, which is what we want for an explicit user action.
+      // Same call as before (api.toggleSavePost), now through the shared
+      // store: optimistic, rolled back on failure, and the gallery cards
+      // pick up the new state immediately.
+      await toggleSaved(id);
     } catch (err) {
-      setSaved(!next); // revert on failure
       console.error('Failed to toggle save:', err);
     } finally {
       setSaving(false);

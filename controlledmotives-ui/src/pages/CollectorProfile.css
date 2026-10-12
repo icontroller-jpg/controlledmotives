@@ -9,6 +9,12 @@
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Inter:wght@300;400;500&display=swap');
 
 /* ── Tokens ───────────────────────────────────────────────────── */
+/* :root is GLOBAL (all page CSS ends up in one stylesheet). Names that
+   index.css also defines — --text-muted, --nav-height, --max-width,
+   --transition — used to be set here, which silently overrode the site-wide
+   values on every page (e.g. artwork pages got max-width 900px). Those four
+   are now scoped to .cp-root below. The remaining names are unique to this
+   page, so they are harmless on :root. */
 :root {
   --gold:          #C9A86C;
   --gold-dim:      rgba(201, 168, 108, 0.35);
@@ -20,16 +26,16 @@
   --parchment-dim: #EDE6D6;
   --text-primary:  #1A1108;
   --text-secondary:#6B5A3E;
-  --text-muted:    #9C8566;
-  --nav-height:    60px;
   --serif:         'Cormorant Garamond', Georgia, serif;
   --sans:          'Inter', -apple-system, sans-serif;
-  --transition:    0.2s ease;
-  --max-width:     900px;
 }
 
 /* ── Root wrapper ─────────────────────────────────────────────── */
 .cp-root {
+  --text-muted:    #9C8566;
+  --nav-height:    60px;
+  --transition:    0.2s ease;
+  --max-width:     900px;
   font-family: var(--sans);
   max-width: var(--max-width);
   margin: 0 auto;
