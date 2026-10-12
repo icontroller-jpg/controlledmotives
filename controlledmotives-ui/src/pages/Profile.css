@@ -1,5 +1,15 @@
 /* ── CSS Custom Properties ── */
+/* These used to live on :root, which is GLOBAL (Vite bundles every page's CSS
+   into the same stylesheet). That silently overrode the site-wide values from
+   index.css on every page: nav height 72 -> 60, body font DM Sans -> system
+   font, the greys, --max-width 1400 -> 935, etc.
+   Now they are scoped to the profile page. Only --transition stays global
+   because other files use it and index.css doesn't define it. */
 :root {
+  --transition: 0.15s ease;
+}
+
+.ig-profile {
   --nav-height: 60px;
   --font-body: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   --text-dark: #111;
@@ -10,7 +20,6 @@
   --off-white: #fafafa;
   --white: #fff;
   --max-width: 935px;
-  --transition: 0.15s ease;
 }
 
 /* ── Profile wrapper ── */
