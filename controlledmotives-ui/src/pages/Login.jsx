@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useGoogleOneTap } from '../hooks/useGoogleOneTap';
 import { api } from '../api';
+import { warmBackend } from '../lib/warmBackend';
 import './Login.css';
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -47,14 +48,25 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Set the moment Google hands us the user's identity, before the backend
+  // has answered (it may be waking up). Display only.
+  const [pendingUser, setPendingUser] = useState(null);
+  const [waking, setWaking] = useState(false);
+
+  // Start waking the backend as soon as the login page opens, so it is
+  // usually ready by the time the user picks a Google account.
+  useEffect(() => { warmBackend(); }, []);
+
   useGoogleOneTap({
+    onPending: (user) => { setError(''); setPendingUser(user); },
+    onWaking: () => setWaking(true),
     onSuccess(data) {
       localStorage.setItem('access_token', data.access);
       localStorage.setItem('refresh_token', data.refresh);
       localStorage.setItem('user_type', data.user_type);
       window.location.href = data.needs_type_selection ? '/choose-type' : '/';
     },
-    onError: (msg) => setError(msg),
+    onError: (msg) => { setPendingUser(null); setWaking(false); setError(msg); },
     onNotDisplayed: () => setOneTapAvailable(false),
   });
 
@@ -102,6 +114,9 @@ export default function Login() {
   // hook's own automatic on-mount attempt is still what covers the
   // silent/returning-user case.
   const handleGoogleLogin = () => {
+    // The user is about to spend several seconds on Google's page; start the
+    // backend boot now (keepalive lets this request survive the redirect).
+    warmBackend({ force: true });
     window.location.href = buildOAuthUrl();
   };
 
@@ -173,6 +188,29 @@ export default function Login() {
 
       <div className="login__form-panel">
         <div className="login__form-inner">
+          {pendingUser ? (
+            <div role="status" aria-live="polite" style={{ textAlign: 'center', padding: '24px 0' }}>
+              {pendingUser.picture && (
+                <img
+                  src={pendingUser.picture}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  width="64"
+                  height="64"
+                  style={{ borderRadius: '50%', display: 'block', margin: '0 auto 16px' }}
+                />
+              )}
+              <p className="login__eyebrow">
+                Welcome{(pendingUser.givenName || pendingUser.name) ? `, ${pendingUser.givenName || pendingUser.name}` : ''}
+              </p>
+              <p style={{ margin: 0, fontSize: '0.9rem', opacity: 0.7 }}>
+                {waking
+                  ? 'Signing you in. Waking things up, this can take a moment…'
+                  : 'Signing you in…'}
+              </p>
+            </div>
+          ) : (
+          <>
           <p className="login__eyebrow">Welcome back</p>
 
           {error && <p className="login__error">{error}</p>}
@@ -233,6 +271,8 @@ export default function Login() {
             {' '}and{' '}
             <Link to="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</Link>.
           </p>
+          </>
+          )}
         </div>
       </div>
     </div>

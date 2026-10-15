@@ -1,14 +1,17 @@
 // hooks/useGoogleOneTap.js
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { api } from "../api";
+import { decodeJwt, postGoogleToken } from "../lib/googleAuth";
 
-const BASE = import.meta.env.VITE_API_URL || "https://api.controlledmotives.com";
+export function useGoogleOneTap({ onPending, onWaking, onSuccess, onError, onNotDisplayed }) {
+  // Always call the latest callbacks without re-running the effect.
+  const cb = useRef({});
+  cb.current = { onPending, onWaking, onSuccess, onError, onNotDisplayed };
 
-export function useGoogleOneTap({ onSuccess, onError, onNotDisplayed }) {
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId) {
-      onError?.("VITE_GOOGLE_CLIENT_ID is not set");
+      cb.current.onError?.("VITE_GOOGLE_CLIENT_ID is not set");
       return;
     }
 
@@ -41,17 +44,28 @@ export function useGoogleOneTap({ onSuccess, onError, onNotDisplayed }) {
             notification.getNotDisplayedReason?.() ||
             notification.getSkippedReason?.()
           );
-          onNotDisplayed?.(); // tell Login the popup won't work on this device
+          cb.current.onNotDisplayed?.(); // tell Login the popup won't work on this device
         }
       });
     }
 
     async function handleCredential({ credential }) {
+      // 1. Show the user as signed in IMMEDIATELY, from the claims inside
+      //    Google's token. Display only: nothing is trusted until the
+      //    backend verifies the token below.
+      const claims = decodeJwt(credential);
+      cb.current.onPending?.({
+        name: claims?.name || "",
+        givenName: claims?.given_name || "",
+        email: claims?.email || "",
+        picture: claims?.picture || "",
+      });
+
       try {
-        const res = await fetch(`${BASE}/api/google_auth/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: credential }),
+        // 2. Send it to the backend, retrying while Render wakes up.
+        const res = await postGoogleToken(credential, {
+          exp: claims?.exp,
+          onWaking: () => cb.current.onWaking?.(),
         });
 
         const text = await res.text();
@@ -81,20 +95,16 @@ export function useGoogleOneTap({ onSuccess, onError, onNotDisplayed }) {
             localStorage.setItem("user_type", data.user_type);
           }
 
-          // CHANGED — this hook previously stopped here, so a One Tap
-          // login never wrote user_type/username/is_staff to localStorage
-          // at all (unlike login()/handleOAuthCallback in api.js). That's
-          // what caused is_staff to stay null after signing in this way.
-          // syncUserFromMe hits /api/me/ with the fresh token and fills
-          // in the rest, is_staff included.
+          // Fills in username / is_staff. The backend is awake by now (the
+          // call above just succeeded), so this one is fast.
           await api.syncUserFromMe(data.access);
         }
 
-        onSuccess?.(data);
+        cb.current.onSuccess?.(data);
 
       } catch (err) {
         console.error("Google auth failed:", err);
-        onError?.(err.message);
+        cb.current.onError?.(err.message);
       }
     }
 
