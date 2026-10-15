@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
-import boto3
+import cloudinary
+import cloudinary.uploader
 import requests
 from django.conf import settings
 from dotenv import load_dotenv
@@ -57,7 +58,6 @@ CMA_TYPES = list(CATEGORY_MAP.keys())
 TARGET_PER_CATEGORY = 130   # 130 × 7 categories ≈ 910 from CMA
 MET_TARGET          = 100
 PAGE_SIZE           = 100
-PRESIGN_TTL         = 604800  # 7 days
 
 _JOB: dict = {
     "running":  False,
@@ -86,29 +86,22 @@ def save_catalogue(items: list):
     )
 
 
-# ─── B2 helpers ───────────────────────────────────────────────────────────────
+# ─── Cloudinary helpers ───────────────────────────────────────────────────────
+# Images are mirrored to Cloudinary (permanent CDN URLs, no presigning or
+# expiry). Credentials come from the CLOUDINARY_URL env var, which the
+# cloudinary SDK reads automatically.
 
-def _b2_client():
-    return boto3.client(
-        "s3",
-        endpoint_url=os.environ.get('AWS_S3_ENDPOINT_URL', settings.AWS_S3_ENDPOINT_URL),
-        aws_access_key_id=os.environ.get('AWS_ACCESS_KEY_ID', settings.AWS_ACCESS_KEY_ID),
-        aws_secret_access_key=os.environ.get('AWS_SECRET_ACCESS_KEY', settings.AWS_SECRET_ACCESS_KEY),
-        region_name=os.environ.get('AWS_S3_REGION_NAME', settings.AWS_S3_REGION_NAME),
-    )
+def _is_cloudinary_url(url: str) -> bool:
+    return "res.cloudinary.com" in (url or "")
 
-def _upload_to_b2(b2, image_bytes: bytes, key: str) -> str:
-    b2.put_object(
-        Bucket=settings.AWS_STORAGE_BUCKET_NAME,
-        Key=key,
-        Body=image_bytes,
-        ContentType="image/jpeg",
+def _upload_to_cloudinary(image_bytes: bytes, public_id: str) -> str:
+    result = cloudinary.uploader.upload(
+        image_bytes,
+        public_id=public_id,
+        resource_type="image",
+        overwrite=True,
     )
-    return b2.generate_presigned_url(
-        'get_object',
-        Params={'Bucket': settings.AWS_STORAGE_BUCKET_NAME, 'Key': key},
-        ExpiresIn=PRESIGN_TTL,
-    )
+    return result["secure_url"]
 
 
 # ─── Image downloading ────────────────────────────────────────────────────────
@@ -130,20 +123,20 @@ def _download_image(url: str) -> Optional[bytes]:
     return None
 
 
-# ─── Mirror to B2 ─────────────────────────────────────────────────────────────
+# ─── Mirror to Cloudinary ─────────────────────────────────────────────────────
 
-def _mirror_b2(b2, artwork: dict) -> dict:
-    if artwork.get("b2"):
-        return artwork
+def _mirror_image(artwork: dict) -> dict:
+    # Already on Cloudinary (or flagged by an earlier run): nothing to do.
+    if artwork.get("cdn") or _is_cloudinary_url(artwork.get("image_url")):
+        return {**artwork, "cdn": True}
 
     image_bytes = _download_image(artwork["image_url"])
     if image_bytes:
-        key = f"artworks/{artwork['id']}.jpg"
         try:
-            url = _upload_to_b2(b2, image_bytes, key)
-            return {**artwork, "image_url": url, "b2": True}
+            url = _upload_to_cloudinary(image_bytes, f"artworks/{artwork['id']}")
+            return {**artwork, "image_url": url, "cdn": True}
         except Exception as e:
-            print(f"[b2] upload failed for {artwork['id']}: {e}")
+            print(f"[cloudinary] upload failed for {artwork['id']}: {e}")
 
     return artwork
 
@@ -186,7 +179,7 @@ def _cma_to_artwork(item: dict, ui_category: str) -> Optional[dict]:
         "thumbnail": "",
         "source":    "cma",
         "price":     None,
-        "b2":        False,
+        "cdn":       False,
     }
 
 
@@ -232,7 +225,7 @@ def _met_object(session: requests.Session, obj_id: int, ui_category: str) -> Opt
             "thumbnail": "",
             "source":    "met",
             "price":     None,
-            "b2":        False,
+            "cdn":       False,
         }
     except Exception:
         return None
@@ -265,7 +258,6 @@ def run_ingestion():
     print("[ingest] starting...")
     results = []
     seen_ids = set()
-    b2      = _b2_client()
     session = requests.Session()
     session.headers.update({
         "User-Agent": (
@@ -292,7 +284,7 @@ def run_ingestion():
                         artwork = _cma_to_artwork(raw, ui_cat)
                         if not artwork or artwork["id"] in seen_ids:
                             continue
-                        artwork = _mirror_b2(b2, artwork)
+                        artwork = _mirror_image(artwork)
                         results.append(artwork)
                         seen_ids.add(artwork["id"])
                         collected += 1
@@ -313,7 +305,7 @@ def run_ingestion():
                 if not obj or obj["id"] in seen_ids:
                     _JOB["errors"] += 1
                     continue
-                obj = _mirror_b2(b2, obj)
+                obj = _mirror_image(obj)
                 results.append(obj)
                 seen_ids.add(obj["id"])
                 collected += 1

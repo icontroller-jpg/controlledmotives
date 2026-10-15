@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import random
+import threading
 import time
 import traceback
 from datetime import timedelta
@@ -264,6 +265,112 @@ def _sanitize_username(base_username):
     return base_username
 
 
+# ── Google sign-in ────────────────────────────────────────────────────────────
+# Shared HTTP session (keeps the TLS connection to Google warm) and a cache of
+# Google's public signing keys. verify_oauth2_token() re-downloads those keys
+# on every cold process, which stacked on top of the Render wake-up delay.
+
+_GOOGLE_HTTP = requests.Session()
+_GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v1/certs"
+_GOOGLE_CERTS = {"certs": None, "at": 0.0}
+_GOOGLE_CERTS_TTL = 3600
+_GOOGLE_CERTS_LOCK = threading.Lock()
+_GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
+
+
+def _google_certs(force=False):
+    with _GOOGLE_CERTS_LOCK:
+        fresh = (time.time() - _GOOGLE_CERTS["at"]) < _GOOGLE_CERTS_TTL
+        if _GOOGLE_CERTS["certs"] and fresh and not force:
+            return _GOOGLE_CERTS["certs"]
+        res = _GOOGLE_HTTP.get(_GOOGLE_CERTS_URL, timeout=8)
+        res.raise_for_status()
+        _GOOGLE_CERTS["certs"] = res.json()
+        _GOOGLE_CERTS["at"] = time.time()
+        return _GOOGLE_CERTS["certs"]
+
+
+def _verify_google_id_token(token, client_id):
+    """
+    Verify a Google ID token using cached signing keys. Raises ValueError if
+    the token is invalid. Falls back to the library's own verifier if the
+    key download itself fails.
+    """
+    from google.auth import jwt as google_jwt
+
+    try:
+        certs = _google_certs()
+    except Exception:
+        traceback.print_exc()
+        return id_token.verify_oauth2_token(token, google_requests.Request(), client_id)
+
+    try:
+        idinfo = google_jwt.decode(token, certs=certs, audience=client_id)
+    except ValueError:
+        # Google may have rotated keys since we cached them: refresh once.
+        try:
+            certs = _google_certs(force=True)
+        except Exception:
+            raise
+        idinfo = google_jwt.decode(token, certs=certs, audience=client_id)
+
+    if idinfo.get("iss") not in _GOOGLE_ISSUERS:
+        raise ValueError("Wrong issuer.")
+    return idinfo
+
+
+def _send_welcome_email_async(user):
+    """Send the welcome email after the response, never inside the request."""
+    def _send():
+        try:
+            send_welcome_email(user)
+        except Exception as e:
+            print(f"Welcome email error: {e}")
+
+    def _start():
+        threading.Thread(target=_send, daemon=True).start()
+
+    db_transaction.on_commit(_start)
+
+
+def _get_or_create_google_user(idinfo, raw_user_type):
+    """Shared by google_auth and google_callback. Returns (user, created)."""
+    email = idinfo.get("email")
+    name = idinfo.get("name", "")
+
+    user = CustomUser.objects.filter(email__iexact=email).first()
+    if user:
+        return user, False
+
+    resolved_type, was_explicit = _resolve_user_type(raw_user_type)
+
+    base_username = _sanitize_username(email.split("@")[0])
+    username, counter = base_username, 1
+    while CustomUser.objects.filter(username=username).exists():
+        username = f"{base_username}{counter}"
+        counter += 1
+
+    user = CustomUser.objects.create_user(
+        username=username,
+        email=email,
+        first_name=name.split(" ")[0] if name else "",
+        last_name=" ".join(name.split(" ")[1:]) if name else "",
+        user_type=resolved_type,
+        website="",
+        wallet_address="",
+        city="",
+        gallery_name="",
+        previous_username="",
+        is_collector=(resolved_type == 'collector'),
+        has_chosen_type=was_explicit,
+    )
+    add_username(user.username)
+    _send_welcome_email_async(user)
+    # The post_save signal already creates the wallet for new users, so no
+    # separate _ensure_wallet() call is needed on this path.
+    return user, True
+
+
 @csrf_exempt
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -282,11 +389,11 @@ def google_auth(request):
 
     try:
         if token:
-            idinfo = id_token.verify_oauth2_token(token, google_requests.Request(), client_id)
+            idinfo = _verify_google_id_token(token, client_id)
         elif code:
             if not client_secret:
                 return Response({"error": "GOOGLE_CLIENT_SECRET not set"}, status=500)
-            token_res = pyrequests.post(
+            token_res = _GOOGLE_HTTP.post(
                 "https://oauth2.googleapis.com/token",
                 data={
                     "code": code,
@@ -301,7 +408,7 @@ def google_auth(request):
             id_token_str = token_json.get("id_token")
             if not id_token_str:
                 return Response({"error": token_json}, status=400)
-            idinfo = id_token.verify_oauth2_token(id_token_str, google_requests.Request(), client_id)
+            idinfo = _verify_google_id_token(id_token_str, client_id)
         else:
             return Response({"error": "token or code required"}, status=400)
     except ValueError as e:
@@ -311,47 +418,14 @@ def google_auth(request):
         traceback.print_exc()
         return Response({"error": "Google sign-in failed."}, status=500)
 
-    email = idinfo.get("email")
-    name = idinfo.get("name", "")
-
-    if not email:
+    if not idinfo.get("email"):
         return Response({"error": "No email in token"}, status=400)
 
-    user = CustomUser.objects.filter(email__iexact=email).first()
-    created = False
-
-    if not user:
-        created = True
-        resolved_type, was_explicit = _resolve_user_type(raw_user_type)
-
-        base_username = _sanitize_username(email.split("@")[0] if email else "")
-        username, counter = base_username, 1
-        while CustomUser.objects.filter(username=username).exists():
-            username = f"{base_username}{counter}"
-            counter += 1
-        user = CustomUser.objects.create_user(
-            username=username,
-            email=email,
-            first_name=name.split(" ")[0] if name else "",
-            last_name=" ".join(name.split(" ")[1:]) if name else "",
-            user_type=resolved_type,
-            website="",
-            wallet_address="",
-            city="",
-            gallery_name="",
-            previous_username="",
-            is_collector=(resolved_type == 'collector'),
-            has_chosen_type=was_explicit,
-        )
-        add_username(user.username)
-        try:
-            send_welcome_email(user)
-        except Exception as e:
-            print(f"Welcome email error: {e}")
-
+    user, created = _get_or_create_google_user(idinfo, raw_user_type)
     needs_type_selection = not user.has_chosen_type
 
-    _ensure_wallet(user)
+    if not created:
+        _ensure_wallet(user)  # cheap for existing users: two indexed lookups
 
     refresh = RefreshToken.for_user(user)
     return Response({
@@ -387,70 +461,43 @@ def google_callback(request):
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
     redirect_uri = "https://api.controlledmotives.com/auth/callback"
 
-    token_res = pyrequests.post(
-        "https://oauth2.googleapis.com/token",
-        data={
-            "code": code,
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "redirect_uri": redirect_uri,
-            "grant_type": "authorization_code",
-        },
-        timeout=15,
-    )
-    token_json = token_res.json()
-    id_token_str = token_json.get("id_token")
+    try:
+        token_res = _GOOGLE_HTTP.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            timeout=15,
+        )
+        token_json = token_res.json()
+    except Exception:
+        traceback.print_exc()
+        return JsonResponse({"error": "Google sign-in failed."}, status=502)
 
+    id_token_str = token_json.get("id_token")
     if not id_token_str:
         return JsonResponse({"error": token_json}, status=400)
 
     try:
-        idinfo = id_token.verify_oauth2_token(id_token_str, google_requests.Request(), client_id)
+        idinfo = _verify_google_id_token(id_token_str, client_id)
     except ValueError as e:
         return JsonResponse({"error": str(e)}, status=400)
+    except Exception:
+        traceback.print_exc()
+        return JsonResponse({"error": "Google sign-in failed."}, status=500)
 
-    email = idinfo.get("email")
-    name = idinfo.get("name", "")
-
-    if not email:
+    if not idinfo.get("email"):
         return JsonResponse({"error": "No email in token"}, status=400)
 
-    user = CustomUser.objects.filter(email__iexact=email).first()
-    created = False
-
-    if not user:
-        created = True
-        resolved_type, was_explicit = _resolve_user_type(raw_user_type)
-
-        base_username = _sanitize_username(email.split("@")[0])
-        username, counter = base_username, 1
-        while CustomUser.objects.filter(username=username).exists():
-            username = f"{base_username}{counter}"
-            counter += 1
-
-        user = CustomUser.objects.create_user(
-            username=username,
-            email=email,
-            first_name=name.split(" ")[0] if name else "",
-            last_name=" ".join(name.split(" ")[1:]) if name else "",
-            user_type=resolved_type,
-            website="",
-            wallet_address="",
-            city="",
-            gallery_name="",
-            previous_username="",
-            is_collector=(resolved_type == 'collector'),
-            has_chosen_type=was_explicit,
-        )
-        add_username(user.username)
-        try:
-            send_welcome_email(user)
-        except Exception as e:
-            print(f"Welcome email error: {e}")
-
+    user, created = _get_or_create_google_user(idinfo, raw_user_type)
     needs_type_selection = not user.has_chosen_type
 
-    _ensure_wallet(user)
+    if not created:
+        _ensure_wallet(user)
 
     refresh = RefreshToken.for_user(user)
     return redirect(
