@@ -31,6 +31,20 @@ const ITEMLIST_CAP = 100;
 // shares the cache — the ranking is applied after reading it.
 const GALLERY_CACHE_KEY = 'gallery:default';
 
+// Visually hidden but still read by crawlers and screen readers.
+// Remove this style prop from the <h1> if you'd rather show it.
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
+
 const CATEGORY_MAP = {
   [FOR_YOU]:   'All',        // personalised view is built on top of the full catalogue
   Paintings:   'painting',
@@ -365,8 +379,14 @@ export default function Gallery() {
 
   const allItems = [...userUploads, ...items];
 
+  // Page <h1>: keyword-rich, well under Bing's ~150 character limit.
+  const isDefaultView = activeCategory === 'All' || activeCategory === FOR_YOU;
+  const pageHeading = isDefaultView
+    ? 'Art Collection: Paintings, Photography, Sculpture & Digital Art'
+    : `${activeCategory} — Art Collection`;
+
   const itemListSchema = buildItemListSchema({
-    listName: (activeCategory === 'All' || activeCategory === FOR_YOU) ? 'Art Collection' : activeCategory,
+    listName: isDefaultView ? 'Art Collection' : activeCategory,
     items: allItems.slice(0, ITEMLIST_CAP).map(aw => ({
       name: aw.title || 'Untitled',
       url: `https://controlledmotives.com/artwork/${aw.id}`,
@@ -375,7 +395,7 @@ export default function Gallery() {
   });
 
   const breadcrumbSchema = buildBreadcrumbSchema(
-    (activeCategory === 'All' || activeCategory === FOR_YOU)
+    isDefaultView
       ? [
           { name: "Home", url: "https://controlledmotives.com/" },
           { name: "Art", url: "https://controlledmotives.com/gallery" },
@@ -417,7 +437,7 @@ export default function Gallery() {
 
       <div className="gallery__header">
         <div className="gallery__header-inner">
-
+          <h1 style={VISUALLY_HIDDEN}>{pageHeading}</h1>
         </div>
 
       </div>
