@@ -44,7 +44,7 @@ ul, li { list-style: none; }
   min-height: 100vh;
   background: var(--bg);
   font-family: var(--font-ui);
-  margin-top: 7vh
+  margin-top: 7vh;
 }
 
 /* ─── Left nav rail ──────────────────────────────────────────── */
@@ -57,7 +57,7 @@ ul, li { list-style: none; }
   z-index: 300;
   transition: width var(--nav-transition);
   overflow: hidden;
-  margin-top: 7vh
+  margin-top: 7vh;
 }
 
 /* Expand on hover */
@@ -169,7 +169,6 @@ ul, li { list-style: none; }
   transition: opacity var(--nav-transition), transform var(--nav-transition);
   pointer-events: none;
   white-space: nowrap;
-
 }
 
 .leftnav:hover .leftnav-label {
@@ -181,19 +180,18 @@ ul, li { list-style: none; }
 .leftnav-bottom { padding-bottom: 4px; }
 
 /* ─── Page body (sits right of the nav) ─────────────────────── */
-
-
 .page-body {
   margin-left: var(--nav-collapsed);
   flex: 1;
   display: flex;
   justify-content: center;
-  gap: 50px;        /* ← reduced from 28px */
-  padding: 24px 24px 48px 4px; /* ← even tighter left */
+  gap: 50px;
+  padding: 8px 24px 48px 4px; /* top was 24px → now 8px */
   align-items: flex-start;
   min-width: 0;
   transition: margin-left var(--nav-transition);
 }
+
 /* ─── Feed ───────────────────────────────────────────────────── */
 .feed-main {
   flex: 1;
@@ -290,7 +288,6 @@ ul, li { list-style: none; }
 @media (prefers-reduced-motion: reduce) {
   .skel { animation: none; }
 }
-
 
 .story-add-icon { font-size: 22px; font-weight: 300; color: var(--text-secondary); }
 
@@ -598,11 +595,12 @@ ul, li { list-style: none; }
 /* ─── Responsive ─────────────────────────────────────────────── */
 @media (max-width: 1100px) {
   .rightsidebar { display: none; }
-      .feed-main {
-      display: flex;
-      flex-direction: column;
-      gap: 12px; /* ← tweak this */
-    }
+
+  .feed-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
 }
 
 @media (max-width: 600px) {
@@ -610,15 +608,15 @@ ul, li { list-style: none; }
 
   .page-body {
     margin-left: 0;
-    padding: 0 0 80px;
+    padding: 12px 0 80px; /* top was 0 → 12px pushes stories below the header */
     flex-direction: column;
   }
 
   .feed-main {
-      display: flex;
-      flex-direction: column;
-      gap: 12px; /* ← tweak this */
-    }
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
 
   .stories-bar,
   .post-card {
@@ -629,11 +627,13 @@ ul, li { list-style: none; }
     border-bottom: 0.5px solid var(--border);
   }
   .stories-bar { margin-bottom: 0; }
+
+  /* Uncomment and set to your header's real height if the bar still touches it:
+  .home { margin-top: 64px; }
+  */
 }
 
-/* ── Add these rules to your existing Home.css ── */
-
-/* Real artwork image from Backblaze B2 */
+/* ── Real artwork image from Backblaze B2 ────────────────────── */
 .post-img {
   width: 100%;
   aspect-ratio: 1 / 1;     /* square like Instagram */
@@ -669,8 +669,7 @@ ul, li { list-style: none; }
   color: #1a1a1a;
 }
 
-/* ── Add to bottom of Home.css ───────────────────────────────── */
-
+/* ── CC skeleton ─────────────────────────────────────────────── */
 .cc-skeleton {
   width: 100%;
   aspect-ratio: 3 / 4;
