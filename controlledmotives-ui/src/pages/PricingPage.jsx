@@ -90,7 +90,7 @@ const plans = {
     name: "Starter",
     featured: true,
     badge: "Most popular",
-    monthly: { price: "$9", sub: "Billed monthly" },
+    monthly: { price: "$2", sub: "Billed monthly" },
     annual: { price: "$7", sub: "$86/yr — save $22" },
     features: [
       { text: "20 posts per month", included: true },
@@ -106,7 +106,7 @@ const plans = {
 
   pro: {
     name: "Pro",
-    monthly: { price: "$24", sub: "Billed monthly" },
+    monthly: { price: "$14", sub: "Billed monthly" },
     annual: { price: "$19", sub: "$230/yr — save $58" },
     features: [
       { text: "Unlimited posts", included: true },
