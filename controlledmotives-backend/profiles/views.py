@@ -2164,10 +2164,10 @@ PURCHASABLE_MODELS = {
 # durable fallback if the browser tab closes before verify fires.
 
 SUBSCRIPTION_PLAN_PRICES_USD = {
-    'starter_monthly': 9,
-    'starter_annual': 86,   # matches "$86/yr" on PricingPage, not 7*12
-    'pro_monthly': 24,
-    'pro_annual': 230,      # matches "$230/yr" on PricingPage
+    'starter_monthly': 2,
+    'starter_annual': 17,   # matches "$86/yr" on PricingPage, not 7*12
+    'pro_monthly': 9,
+    'pro_annual': 23,      # matches "$230/yr" on PricingPage
 }
 
 SUBSCRIPTION_DURATION_DAYS = {
