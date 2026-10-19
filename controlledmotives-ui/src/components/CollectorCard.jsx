@@ -9,6 +9,7 @@ import { useCurrency } from '../hooks/useCurrency';
 import './CollectorCard.css';
 import './Buyartwork.css';
 import ProcessingStatusBadge from './ProcessingStatusBadge';
+import ShareButton from './ShareButton';
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -137,18 +138,30 @@ function formatDateRange(start, end) {
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Share helper — which route/kind this card shares as
+// ─────────────────────────────────────────────────────────────────────────────
+
+function resolveShareProps(artwork, contentType, artistName, allImages) {
+  const isExhibition = !!artwork.exhibition_title;
+
+  return {
+    kind: contentType === 'post' ? 'post' : 'artwork',
+    id: artwork.id,
+    title: isExhibition ? artwork.exhibition_title || artwork.title : artwork.title,
+    artistName: isExhibition ? artwork.curator : artistName,
+    imageUrl: allImages[0] || null,
+  };
+}
+
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Placeholder
 // ─────────────────────────────────────────────────────────────────────────────
 
 function ArtPlaceholder() {
   return (
     <div className="cc__placeholder">
-      <svg
-        viewBox="0 0 320 420"
-        width="100%"
-        height="100%"
-        fill="none"
-      >
+      <svg viewBox="0 0 320 420" width="100%" height="100%" fill="none">
         <rect
           x="60"
           y="80"
@@ -288,13 +301,7 @@ function OwnerMenu({ onEdit, onDelete, deleting, variant = 'card' }) {
 // Modal
 // ─────────────────────────────────────────────────────────────────────────────
 
-function Modal({
-  artwork,
-  allImages,
-  contentType,
-  onClose,
-  onDeleted,
-}) {
+function Modal({ artwork, allImages, contentType, onClose, onDeleted }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [purchased, setPurchased] = useState(false);
@@ -380,9 +387,7 @@ function Modal({
   } = artwork;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Artwork type
-  // ───────────────────────────────────────────────────────────────────────────
 
   const artType = art_type
     ? art_type
@@ -391,9 +396,7 @@ function Modal({
     : category || null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Artist
-  // ───────────────────────────────────────────────────────────────────────────
 
   const {
     username: artistUsername,
@@ -431,9 +434,7 @@ function Modal({
   };
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Blockchain
-  // ───────────────────────────────────────────────────────────────────────────
 
   const chainColor = blockchain
     ? CHAIN_COLORS[blockchain] || CHAIN_COLORS.other
@@ -443,9 +444,7 @@ function Modal({
     ? CHAIN_LABELS[blockchain] || 'Chain'
     : null;
 
-  const tokenId =
-    nft_token_id ||
-    nft_contract_address;
+  const tokenId = nft_token_id || nft_contract_address;
 
   const shortToken = tokenId
     ? tokenId.length > 8
@@ -454,51 +453,30 @@ function Modal({
     : null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // EDITION SYSTEM
-  // ───────────────────────────────────────────────────────────────────────────
 
   const remainingCount =
     remaining_editions != null
       ? remaining_editions
       : edition_total != null
-        ? Math.max(
-            edition_total - (edition_sold || 0),
-            0
-          )
+        ? Math.max(edition_total - (edition_sold || 0), 0)
         : null;
 
   const isEditionSold =
     is_edition_sold_out === true ||
-    (
-      edition_total != null &&
-      remainingCount === 0
-    );
+    (edition_total != null && remainingCount === 0);
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // SALE STATE
-  // ───────────────────────────────────────────────────────────────────────────
 
-  const isSold =
-    purchased ||
-    is_sold === true ||
-    isEditionSold;
+  const isSold = purchased || is_sold === true || isEditionSold;
 
-  const isForSale =
-    !isSold &&
-    is_for_sale === true &&
-    price != null;
+  const isForSale = !isSold && is_for_sale === true && price != null;
 
-  const canBuy =
-    !isSold &&
-    is_for_sale === true &&
-    price != null;
+  const canBuy = !isSold && is_for_sale === true && price != null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Edition label
-  // ───────────────────────────────────────────────────────────────────────────
 
   const editionLabel =
     edition_number && edition_total
@@ -510,19 +488,15 @@ function Modal({
           : null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Availability
-  // ───────────────────────────────────────────────────────────────────────────
 
-  const availStatus =
-    isSold
-      ? 'sold'
-      : remainingCount !== null &&
-        remainingCount <= 2
-        ? 'scarce'
-        : isForSale
-          ? 'available'
-          : 'inquiry';
+  const availStatus = isSold
+    ? 'sold'
+    : remainingCount !== null && remainingCount <= 2
+      ? 'scarce'
+      : isForSale
+        ? 'available'
+        : 'inquiry';
 
   const availLabel = {
     sold: 'Sold',
@@ -532,71 +506,38 @@ function Modal({
   }[availStatus];
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Dates
-  // ───────────────────────────────────────────────────────────────────────────
 
   const formattedDate = mint_date
-    ? new Date(mint_date).toLocaleDateString(
-        'en-GB',
-        {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        }
-      )
+    ? new Date(mint_date).toLocaleDateString('en-GB', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      })
     : null;
 
-  const dateRange = formatDateRange(
-    exhibition_start,
-    exhibition_end
-  );
+  const dateRange = formatDateRange(exhibition_start, exhibition_end);
 
-  const venueDisplay = [
-    venue,
-    city,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const venueDisplay = [venue, city].filter(Boolean).join(', ');
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Image navigation
-  // ───────────────────────────────────────────────────────────────────────────
 
   const prev = () => {
-    setActiveIdx(
-      (index) =>
-        (index - 1 + allImages.length) %
-        allImages.length
-    );
-
+    setActiveIdx((index) => (index - 1 + allImages.length) % allImages.length);
     setImgLoaded(false);
   };
 
   const next = () => {
-    setActiveIdx(
-      (index) =>
-        (index + 1) %
-        allImages.length
-    );
-
+    setActiveIdx((index) => (index + 1) % allImages.length);
     setImgLoaded(false);
   };
 
 
   return createPortal(
-    <div
-      className="cc-modal__backdrop"
-      onClick={onClose}
-    >
+    <div className="cc-modal__backdrop" onClick={onClose}>
 
-      <div
-        className="cc-modal"
-        onClick={(event) =>
-          event.stopPropagation()
-        }
-      >
+      <div className="cc-modal" onClick={(event) => event.stopPropagation()}>
 
         {/* Topbar — desktop: an invisible positioning wrapper, so close/
             owner-menu float over the image exactly as before. Mobile:
@@ -632,10 +573,7 @@ function Modal({
                 width="20"
                 height="20"
               >
-                <path
-                  d="M18 6L6 18M6 6l12 12"
-                  strokeLinecap="round"
-                />
+                <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
               </svg>
             </button>
 
@@ -644,17 +582,13 @@ function Modal({
         </div>
 
 
-        {/* ──────────────────────────────────────────────────────────────── */}
-        {/* LEFT — IMAGE                                                     */}
-        {/* ──────────────────────────────────────────────────────────────── */}
+        {/* LEFT — IMAGE */}
 
         <div className="cc-modal__left">
 
           <div className="cc-modal__img-wrap">
 
-            {!imgLoaded && (
-              <div className="cc-modal__img-skeleton" />
-            )}
+            {!imgLoaded && <div className="cc-modal__img-skeleton" />}
 
             {allImages.length > 0 ? (
 
@@ -662,17 +596,9 @@ function Modal({
                 key={allImages[activeIdx]}
                 src={allImages[activeIdx]}
                 alt={title || 'Artwork'}
-                className={`cc-modal__img ${
-                  imgLoaded
-                    ? 'cc-modal__img--loaded'
-                    : ''
-                }`}
-                onLoad={() =>
-                  setImgLoaded(true)
-                }
-                onError={() =>
-                  setImgLoaded(true)
-                }
+                className={`cc-modal__img ${imgLoaded ? 'cc-modal__img--loaded' : ''}`}
+                onLoad={() => setImgLoaded(true)}
+                onError={() => setImgLoaded(true)}
               />
 
             ) : (
@@ -717,20 +643,13 @@ function Modal({
 
                 <button
                   key={index}
-                  className={`cc-modal__thumb ${
-                    index === activeIdx
-                      ? 'is-active'
-                      : ''
-                  }`}
+                  className={`cc-modal__thumb ${index === activeIdx ? 'is-active' : ''}`}
                   onClick={() => {
                     setActiveIdx(index);
                     setImgLoaded(false);
                   }}
                 >
-                  <img
-                    src={img}
-                    alt={`View ${index + 1}`}
-                  />
+                  <img src={img} alt={`View ${index + 1}`} />
                 </button>
 
               ))}
@@ -742,9 +661,7 @@ function Modal({
         </div>
 
 
-        {/* ──────────────────────────────────────────────────────────────── */}
-        {/* RIGHT — DETAILS                                                  */}
-        {/* ──────────────────────────────────────────────────────────────── */}
+        {/* RIGHT — DETAILS */}
 
         <div className="cc-modal__right">
 
@@ -759,8 +676,7 @@ function Modal({
 
                 {exhibition_type && (
                   <span className="cc-modal__eyebrow cc-modal__eyebrow--exhibition">
-                    {EXHIBITION_TYPE_LABELS[exhibition_type] ||
-                      exhibition_type}
+                    {EXHIBITION_TYPE_LABELS[exhibition_type] || exhibition_type}
                   </span>
                 )}
 
@@ -774,11 +690,7 @@ function Modal({
 
             ) : (
 
-              artType && (
-                <p className="cc-modal__eyebrow">
-                  {artType}
-                </p>
-              )
+              artType && <p className="cc-modal__eyebrow">{artType}</p>
 
             )}
 
@@ -786,36 +698,22 @@ function Modal({
             {/* Title */}
 
             <h2 className="cc-modal__title">
-
-              {isExhibition
-                ? exhibition_title || title
-                : title || 'Untitled'}
-
+              {isExhibition ? exhibition_title || title : title || 'Untitled'}
             </h2>
 
 
             {/* Work title */}
 
-            {isExhibition &&
-              title &&
-              title !== exhibition_title && (
-
-                <p className="cc-modal__subtitle">
-                  {title}
-                </p>
-
-              )}
+            {isExhibition && title && title !== exhibition_title && (
+              <p className="cc-modal__subtitle">{title}</p>
+            )}
 
 
             {/* Byline */}
 
             {isExhibition ? (
 
-              curator && (
-                <p className="cc-modal__artist">
-                  Curated by {curator}
-                </p>
-              )
+              curator && <p className="cc-modal__artist">Curated by {curator}</p>
 
             ) : (
 
@@ -824,21 +722,13 @@ function Modal({
                 <p
                   className="cc-modal__artist"
                   onClick={() => {
-
                     onClose();
 
                     if (artistUsername) {
-                      navigate(
-                        `/profile/${artistUsername}`
-                      );
+                      navigate(`/profile/${artistUsername}`);
                     }
-
                   }}
-                  style={{
-                    cursor: artistUsername
-                      ? 'pointer'
-                      : 'default',
-                  }}
+                  style={{ cursor: artistUsername ? 'pointer' : 'default' }}
                 >
                   {artistName}
                 </p>
@@ -853,117 +743,64 @@ function Modal({
 
             {/* Exhibition date */}
 
-            {isExhibition &&
-              dateRange && (
+            {isExhibition && dateRange && (
 
-                <div className="cc-modal__date-range">
+              <div className="cc-modal__date-range">
 
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{
-                      opacity: 0.5,
-                    }}
-                  >
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  style={{ opacity: 0.5 }}
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="3" y1="9" x2="21" y2="9" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                </svg>
 
-                    <rect
-                      x="3"
-                      y="4"
-                      width="18"
-                      height="18"
-                      rx="2"
-                    />
+                {dateRange}
 
-                    <line
-                      x1="3"
-                      y1="9"
-                      x2="21"
-                      y2="9"
-                    />
-
-                    <line
-                      x1="8"
-                      y1="2"
-                      x2="8"
-                      y2="6"
-                    />
-
-                    <line
-                      x1="16"
-                      y1="2"
-                      x2="16"
-                      y2="6"
-                    />
-
-                  </svg>
-
-                  {dateRange}
-
-                </div>
-
-              )}
-
-
-            {/* Press note */}
-
-            {isExhibition &&
-              press_note && (
-
-                <div className="cc-modal__curator">
-
-                  <p className="cc-modal__curator-label">
-                    Press note
-                  </p>
-
-                  <p className="cc-modal__curator-text">
-                    {press_note}
-                  </p>
-
-                </div>
-
-              )}
-
-
-            {/* Curator note */}
-
-            {!isExhibition &&
-              curator_note && (
-
-                <div className="cc-modal__curator">
-
-                  <p className="cc-modal__curator-label">
-                    Curator's note
-                  </p>
-
-                  <p className="cc-modal__curator-text">
-                    "{curator_note}"
-                  </p>
-
-                </div>
-
-              )}
-
-
-            {/* Description */}
-
-            {description && (
-
-              <p className="cc-modal__description">
-                {description}
-              </p>
+              </div>
 
             )}
 
 
-            {/* ──────────────────────────────────────────────────────────── */}
-            {/* META GRID                                                     */}
-            {/* ──────────────────────────────────────────────────────────── */}
+            {/* Press note */}
+
+            {isExhibition && press_note && (
+
+              <div className="cc-modal__curator">
+                <p className="cc-modal__curator-label">Press note</p>
+                <p className="cc-modal__curator-text">{press_note}</p>
+              </div>
+
+            )}
+
+
+            {/* Curator note */}
+
+            {!isExhibition && curator_note && (
+
+              <div className="cc-modal__curator">
+                <p className="cc-modal__curator-label">Curator's note</p>
+                <p className="cc-modal__curator-text">"{curator_note}"</p>
+              </div>
+
+            )}
+
+
+            {/* Description */}
+
+            {description && <p className="cc-modal__description">{description}</p>}
+
+
+            {/* META GRID */}
 
             <div className="cc-modal__meta-grid">
 
@@ -972,73 +809,37 @@ function Modal({
                 <>
 
                   {venueDisplay && (
-
                     <div className="cc-modal__meta-item">
-
-                      <span className="cc-modal__meta-label">
-                        Venue
-                      </span>
-
-                      <span className="cc-modal__meta-value">
-                        {venueDisplay}
-                      </span>
-
+                      <span className="cc-modal__meta-label">Venue</span>
+                      <span className="cc-modal__meta-value">{venueDisplay}</span>
                     </div>
-
                   )}
 
 
                   {artist_count && (
-
                     <div className="cc-modal__meta-item">
-
-                      <span className="cc-modal__meta-label">
-                        Artists
-                      </span>
-
-                      <span className="cc-modal__meta-value">
-                        {artist_count}
-                      </span>
-
+                      <span className="cc-modal__meta-label">Artists</span>
+                      <span className="cc-modal__meta-value">{artist_count}</span>
                     </div>
-
                   )}
 
 
                   {admission && (
-
                     <div className="cc-modal__meta-item">
-
-                      <span className="cc-modal__meta-label">
-                        Admission
-                      </span>
-
+                      <span className="cc-modal__meta-label">Admission</span>
                       <span className="cc-modal__meta-value">
-                        {ADMISSION_LABELS[admission] ||
-                          admission}
+                        {ADMISSION_LABELS[admission] || admission}
                       </span>
-
                     </div>
-
                   )}
 
 
-                  {price &&
-                    admission !== 'free' && (
-
-                      <div className="cc-modal__meta-item">
-
-                        <span className="cc-modal__meta-label">
-                          Ticket price
-                        </span>
-
-                        <span className="cc-modal__price">
-                          {format(price)}
-                        </span>
-
-                      </div>
-
-                    )}
+                  {price && admission !== 'free' && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Ticket price</span>
+                      <span className="cc-modal__price">{format(price)}</span>
+                    </div>
+                  )}
 
                 </>
 
@@ -1049,34 +850,63 @@ function Modal({
                   {/* Medium */}
 
                   {artType && (
-
                     <div className="cc-modal__meta-item">
-
-                      <span className="cc-modal__meta-label">
-                        Medium
-                      </span>
-
-                      <span className="cc-modal__meta-value">
-                        {artType}
-                      </span>
-
+                      <span className="cc-modal__meta-label">Medium</span>
+                      <span className="cc-modal__meta-value">{artType}</span>
                     </div>
-
                   )}
 
 
                   {/* Edition */}
 
                   {editionLabel && (
+                    <div className="cc-modal__meta-item">
+                      <span className="cc-modal__meta-label">Edition</span>
+                      <span className="cc-modal__meta-value">{editionLabel}</span>
+                    </div>
+                  )}
+
+
+                  {/* Blockchain */}
+
+                  {is_nft && blockchain && (
 
                     <div className="cc-modal__meta-item">
 
-                      <span className="cc-modal__meta-label">
-                        Edition
-                      </span>
+                      <span className="cc-modal__meta-label">Blockchain</span>
 
-                      <span className="cc-modal__meta-value">
-                        {editionLabel}
+                      <span
+                        className="cc-modal__meta-value"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: chainColor,
+                            display: 'inline-block',
+                          }}
+                        />
+
+                        {chainLabel}
+
+                        {shortToken && (
+                          <span
+                            style={{
+                              color: 'var(--text-muted)',
+                              fontSize: 11,
+                            }}
+                          >
+                            {shortToken}
+                          </span>
+                        )}
+
                       </span>
 
                     </div>
@@ -1084,91 +914,23 @@ function Modal({
                   )}
 
 
-                  {/* Blockchain */}
-
-                  {is_nft &&
-                    blockchain && (
-
-                      <div className="cc-modal__meta-item">
-
-                        <span className="cc-modal__meta-label">
-                          Blockchain
-                        </span>
-
-                        <span
-                          className="cc-modal__meta-value"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 6,
-                          }}
-                        >
-
-                          <span
-                            style={{
-                              width: 8,
-                              height: 8,
-                              borderRadius: '50%',
-                              background: chainColor,
-                              display: 'inline-block',
-                            }}
-                          />
-
-                          {chainLabel}
-
-                          {shortToken && (
-
-                            <span
-                              style={{
-                                color: 'var(--text-muted)',
-                                fontSize: 11,
-                              }}
-                            >
-                              {shortToken}
-                            </span>
-
-                          )}
-
-                        </span>
-
-                      </div>
-
-                    )}
-
-
                   {/* Posted */}
 
                   {formattedDate && (
-
                     <div className="cc-modal__meta-item">
-
-                      <span className="cc-modal__meta-label">
-                        Posted
-                      </span>
-
-                      <span className="cc-modal__meta-value">
-                        {formattedDate}
-                      </span>
-
+                      <span className="cc-modal__meta-label">Posted</span>
+                      <span className="cc-modal__meta-value">{formattedDate}</span>
                     </div>
-
                   )}
 
 
                   {/* Availability */}
 
                   <div className="cc-modal__meta-item">
-
-                    <span className="cc-modal__meta-label">
-                      Availability
-                    </span>
-
-                    <span
-                      className={`cc-modal__avail cc-modal__avail--${availStatus}`}
-                    >
+                    <span className="cc-modal__meta-label">Availability</span>
+                    <span className={`cc-modal__avail cc-modal__avail--${availStatus}`}>
                       {availLabel}
                     </span>
-
                   </div>
 
 
@@ -1179,17 +941,11 @@ function Modal({
                     <div className="cc-modal__meta-item">
 
                       <span className="cc-modal__meta-label">
-                        {isSold
-                          ? 'Sold for'
-                          : 'Asking price'}
+                        {isSold ? 'Sold for' : 'Asking price'}
                       </span>
 
                       <span
-                        className={`cc-modal__price ${
-                          isSold
-                            ? 'cc-modal__price--sold'
-                            : ''
-                        }`}
+                        className={`cc-modal__price ${isSold ? 'cc-modal__price--sold' : ''}`}
                       >
                         {format(price)}
                       </span>
@@ -1211,23 +967,15 @@ function Modal({
               </div>
             )}
 
-            {/* ──────────────────────────────────────────────────────────── */}
-            {/* ACQUIRE SECTION                                               */}
-            {/* ──────────────────────────────────────────────────────────── */}
+            {/* ACQUIRE SECTION */}
 
             <div className="cc-modal__acquire">
 
-              <div
-                onClick={(event) =>
-                  event.stopPropagation()
-                }
-              >
+              <div onClick={(event) => event.stopPropagation()}>
 
                 {isExhibition ? (
 
-                  admission !== 'free' &&
-                  price &&
-                  is_for_sale ? (
+                  admission !== 'free' && price && is_for_sale ? (
 
                     <button
                       className="cc__cta cc__cta--ticket"
@@ -1240,21 +988,14 @@ function Modal({
 
                   ) : admission === 'free' ? (
 
-                    <button
-                      className="cc__cta cc__cta--disabled"
-                      disabled
-                    >
+                    <button className="cc__cta cc__cta--disabled" disabled>
                       Free entry
                     </button>
 
                   ) : (
 
-                    <button
-                      className="cc__cta cc__cta--disabled"
-                      disabled
-                    >
-                      {ADMISSION_LABELS[admission] ||
-                        'See details'}
+                    <button className="cc__cta cc__cta--disabled" disabled>
+                      {ADMISSION_LABELS[admission] || 'See details'}
                     </button>
 
                   )
@@ -1264,47 +1005,41 @@ function Modal({
                   <>
 
                     {canBuy && (
-
                       <BuyArtwork
                         post={artwork}
                         contentType={contentType}
-                        onSuccess={() =>
-                          setPurchased(true)
-                        }
+                        onSuccess={() => setPurchased(true)}
                       />
-
                     )}
 
 
                     {isSold && (
-
-                      <button
-                        className="cc__cta cc__cta--disabled"
-                        disabled
-                      >
+                      <button className="cc__cta cc__cta--disabled" disabled>
                         No longer available
                       </button>
-
                     )}
 
 
-                    {!isSold &&
-                      !is_for_sale && (
-
-                        <button
-                          className="cc__cta cc__cta--disabled"
-                          disabled
-                        >
-                          Not for sale
-                        </button>
-
-                      )}
+                    {!isSold && !is_for_sale && (
+                      <button className="cc__cta cc__cta--disabled" disabled>
+                        Not for sale
+                      </button>
+                    )}
 
                   </>
 
                 )}
 
               </div>
+
+
+              {/* SHARE — Instagram Stories, WhatsApp Status, native share,
+                  referral link, downloadable story image */}
+
+              <ShareButton
+                variant="button"
+                {...resolveShareProps(artwork, contentType, artistName, allImages)}
+              />
 
             </div>
 
@@ -1366,9 +1101,6 @@ export default function CollectorCard({
     is_nft,
     blockchain,
 
-    nft_token_id,
-    nft_contract_address,
-
     is_sold,
     is_for_sale,
 
@@ -1377,8 +1109,6 @@ export default function CollectorCard({
     edition_number,
     remaining_editions,
     is_edition_sold_out,
-
-    mint_date,
 
     art_type,
     category,
@@ -1392,9 +1122,6 @@ export default function CollectorCard({
     exhibition_type,
     curator,
 
-    venue,
-    city,
-
     exhibition_start,
     exhibition_end,
 
@@ -1404,30 +1131,17 @@ export default function CollectorCard({
   } = artwork;
 
 
-  const isExhibition =
-    !!exhibition_title;
+  const isExhibition = !!exhibition_title;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Images
-  // ───────────────────────────────────────────────────────────────────────────
 
   const allImages = (() => {
-    if (
-      Array.isArray(images) &&
-      images.length > 0
-    ) {
+    if (Array.isArray(images) && images.length > 0) {
       return images
         .slice()
-        .sort(
-          (a, b) =>
-            (a.order ?? 0) -
-            (b.order ?? 0)
-        )
-        .map(
-          (img) =>
-            img.image_url
-        )
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map((img) => img.image_url)
         .filter(Boolean);
     }
 
@@ -1439,26 +1153,17 @@ export default function CollectorCard({
   })();
 
 
-  const hasMultiple =
-    allImages.length > 1;
+  const hasMultiple = allImages.length > 1;
 
-  const currentImg =
-    allImages[slideIdx] ||
-    null;
+  const currentImg = allImages[slideIdx] || null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Image controls
-  // ───────────────────────────────────────────────────────────────────────────
 
   const prev = (event) => {
     event.stopPropagation();
 
-    setSlideIdx(
-      (index) =>
-        (index - 1 + allImages.length) %
-        allImages.length
-    );
+    setSlideIdx((i) => (i - 1 + allImages.length) % allImages.length);
 
     setImgLoaded(false);
   };
@@ -1466,32 +1171,22 @@ export default function CollectorCard({
   const next = (event) => {
     event.stopPropagation();
 
-    setSlideIdx(
-      (index) =>
-        (index + 1) %
-        allImages.length
-    );
+    setSlideIdx((i) => (i + 1) % allImages.length);
 
     setImgLoaded(false);
   };
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Artwork type
-  // ───────────────────────────────────────────────────────────────────────────
 
   const artType = art_type
     ? art_type
         .replace(/_/g, ' ')
-        .replace(/\b\w/g, (char) =>
-          char.toUpperCase()
-        )
+        .replace(/\b\w/g, (char) => char.toUpperCase())
     : category || null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Artist
-  // ───────────────────────────────────────────────────────────────────────────
 
   const {
     username: artistUsername,
@@ -1527,66 +1222,38 @@ export default function CollectorCard({
   };
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Blockchain
-  // ───────────────────────────────────────────────────────────────────────────
 
-  const chainLabel = blockchain
-    ? CHAIN_LABELS[blockchain] ||
-      'Chain'
-    : null;
+  const chainLabel = blockchain ? CHAIN_LABELS[blockchain] || 'Chain' : null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // EDITION SYSTEM
-  // ───────────────────────────────────────────────────────────────────────────
 
   const remainingCount =
     remaining_editions != null
       ? remaining_editions
       : edition_total != null
-        ? Math.max(
-            edition_total -
-              (edition_sold || 0),
-            0
-          )
+        ? Math.max(edition_total - (edition_sold || 0), 0)
         : null;
 
   const isEditionSold =
     is_edition_sold_out === true ||
-    (
-      edition_total != null &&
-      remainingCount === 0
-    );
+    (edition_total != null && remainingCount === 0);
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // SALE STATE
-  // ───────────────────────────────────────────────────────────────────────────
 
-  const isSold =
-    purchased ||
-    is_sold === true ||
-    isEditionSold;
+  const isSold = purchased || is_sold === true || isEditionSold;
 
-  const isForSale =
-    !isSold &&
-    is_for_sale === true &&
-    price != null;
+  const isForSale = !isSold && is_for_sale === true && price != null;
 
-  const canBuy =
-    !isSold &&
-    is_for_sale === true &&
-    price != null;
+  const canBuy = !isSold && is_for_sale === true && price != null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Edition label
-  // ───────────────────────────────────────────────────────────────────────────
 
   const editionLabel =
-    edition_number &&
-    edition_total
+    edition_number && edition_total
       ? `${edition_number} of ${edition_total}`
       : edition_total
         ? `Edition of ${edition_total}`
@@ -1595,19 +1262,15 @@ export default function CollectorCard({
           : null;
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Availability
-  // ───────────────────────────────────────────────────────────────────────────
 
-  const availStatus =
-    isSold
-      ? 'sold'
-      : remainingCount !== null &&
-        remainingCount <= 2
-        ? 'scarce'
-        : isForSale
-          ? 'available'
-          : 'inquiry';
+  const availStatus = isSold
+    ? 'sold'
+    : remainingCount !== null && remainingCount <= 2
+      ? 'scarce'
+      : isForSale
+        ? 'available'
+        : 'inquiry';
 
   const availLabel = {
     sold: 'Sold',
@@ -1617,42 +1280,29 @@ export default function CollectorCard({
   }[availStatus];
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Date range
-  // ───────────────────────────────────────────────────────────────────────────
 
-  const dateRange = formatDateRange(
-    exhibition_start,
-    exhibition_end
-  );
+  const dateRange = formatDateRange(exhibition_start, exhibition_end);
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Artist navigation
-  // ───────────────────────────────────────────────────────────────────────────
 
   const goToArtist = (event) => {
     event.stopPropagation();
 
     if (artistUsername) {
-      navigate(
-        `/profile/${artistUsername}`
-      );
+      navigate(`/profile/${artistUsername}`);
     }
   };
 
 
-  // ───────────────────────────────────────────────────────────────────────────
   // Card click
-  // ───────────────────────────────────────────────────────────────────────────
 
   const handleCardClick = () => {
     if (expandable) {
       setExpanded(true);
     } else {
-      setFlipped(
-        (value) => !value
-      );
+      setFlipped((value) => !value);
     }
   };
 
@@ -1672,9 +1322,7 @@ export default function CollectorCard({
           }}
           allImages={allImages}
           contentType={contentType}
-          onClose={() =>
-            setExpanded(false)
-          }
+          onClose={() => setExpanded(false)}
           onDeleted={(id) => {
             setDeleted(true);
             onDeleted?.(id);
@@ -1685,19 +1333,9 @@ export default function CollectorCard({
 
 
       <div
-        className={`cc ${
-          flipped
-            ? 'is-flipped'
-            : ''
-        } ${
-          isExhibition
-            ? 'cc--exhibition'
-            : ''
-        }`}
+        className={`cc ${flipped ? 'is-flipped' : ''} ${isExhibition ? 'cc--exhibition' : ''}`}
         style={{
-          animationDelay: `${
-            index * 0.06
-          }s`,
+          animationDelay: `${index * 0.06}s`,
           cursor: 'pointer',
         }}
         onClick={handleCardClick}
@@ -1708,16 +1346,10 @@ export default function CollectorCard({
 
           {/* Image */}
 
-          {!imgLoaded &&
-            !imgError && (
-
-              <div className="cc__skeleton" />
-
-            )}
+          {!imgLoaded && !imgError && <div className="cc__skeleton" />}
 
 
-          {imgError ||
-          !currentImg ? (
+          {imgError || !currentImg ? (
 
             <ArtPlaceholder />
 
@@ -1725,23 +1357,12 @@ export default function CollectorCard({
 
             <img
               key={currentImg}
-              className={`cc__img ${
-                imgLoaded
-                  ? 'cc__img--loaded'
-                  : ''
-              }`}
+              className={`cc__img ${imgLoaded ? 'cc__img--loaded' : ''}`}
               src={currentImg}
-              alt={
-                title ||
-                'Artwork'
-              }
+              alt={title || 'Artwork'}
               loading="lazy"
-              onLoad={() =>
-                setImgLoaded(true)
-              }
-              onError={() =>
-                setImgError(true)
-              }
+              onLoad={() => setImgLoaded(true)}
+              onError={() => setImgError(true)}
             />
 
           )}
@@ -1765,104 +1386,93 @@ export default function CollectorCard({
           )}
 
 
+          {/* Share — same rule as the owner menu: full-size cards only.
+              Grid thumbnails open the modal, which carries its own Share
+              button. Shifted left when the owner menu occupies the corner. */}
+
+          {!expandable && (
+            <div
+              className={`cc__share-wrap ${isOwner ? 'cc__share-wrap--shifted' : ''}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <ShareButton
+                variant="icon"
+                {...resolveShareProps(artwork, contentType, artistName, allImages)}
+              />
+            </div>
+          )}
+
+
           {/* Image navigation */}
 
-          {hasMultiple &&
-            !expandable && (
+          {hasMultiple && !expandable && (
 
-              <>
+            <>
 
-                <button
-                  className="cc__arrow cc__arrow--left"
-                  onClick={prev}
-                >
-                  &#8249;
-                </button>
+              <button
+                className="cc__arrow cc__arrow--left"
+                onClick={prev}
+              >
+                &#8249;
+              </button>
 
-                <button
-                  className="cc__arrow cc__arrow--right"
-                  onClick={next}
-                >
-                  &#8250;
-                </button>
-
-
-                <div className="cc__dots">
-
-                  {allImages.map(
-                    (_, imageIndex) => (
-
-                      <span
-                        key={imageIndex}
-                        className={`cc__dot ${
-                          imageIndex === slideIdx
-                            ? 'is-active'
-                            : ''
-                        }`}
-                        onClick={(event) => {
-
-                          event.stopPropagation();
-
-                          setSlideIdx(
-                            imageIndex
-                          );
-
-                          setImgLoaded(
-                            false
-                          );
-
-                        }}
-                      />
-
-                    )
-                  )}
-
-                </div>
+              <button
+                className="cc__arrow cc__arrow--right"
+                onClick={next}
+              >
+                &#8250;
+              </button>
 
 
-                <div className="cc__counter">
-                  {slideIdx + 1} / {allImages.length}
-                </div>
+              <div className="cc__dots">
 
-              </>
+                {allImages.map((_, imageIndex) => (
 
-            )}
+                  <span
+                    key={imageIndex}
+                    className={`cc__dot ${imageIndex === slideIdx ? 'is-active' : ''}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
 
+                      setSlideIdx(imageIndex);
 
-          {hasMultiple &&
-            expandable && (
+                      setImgLoaded(false);
+                    }}
+                  />
 
-              <div className="cc__counter">
-                {allImages.length} images
+                ))}
+
               </div>
 
-            )}
+
+              <div className="cc__counter">
+                {slideIdx + 1} / {allImages.length}
+              </div>
+
+            </>
+
+          )}
+
+
+          {hasMultiple && expandable && (
+            <div className="cc__counter">{allImages.length} images</div>
+          )}
 
 
           {/* Edition / exhibition badge */}
 
           {isExhibition ? (
 
-            <ExhibitionBadge
-              type={exhibition_type}
-            />
+            <ExhibitionBadge type={exhibition_type} />
 
           ) : (
 
-            editionLabel && (
-
-              <div className="cc__edition-chip">
-                {editionLabel}
-              </div>
-
-            )
+            editionLabel && <div className="cc__edition-chip">{editionLabel}</div>
 
           )}
 
 
-          {/* ──────────────────────────────────────────────────────────────── */}
-          {/* RESTING STATE                                                   */}
-          {/* ──────────────────────────────────────────────────────────────── */}
+          {/* RESTING STATE */}
 
           <div className="cc__resting">
 
@@ -1871,29 +1481,19 @@ export default function CollectorCard({
               <>
 
                 <div className="cc__eyebrow">
-                  {EXHIBITION_TYPE_LABELS[
-                    exhibition_type
-                  ] ||
-                    'Exhibition'}
+                  {EXHIBITION_TYPE_LABELS[exhibition_type] || 'Exhibition'}
                 </div>
 
                 <h2 className="cc__title">
-                  {exhibition_title ||
-                    title ||
-                    'Untitled'}
+                  {exhibition_title || title || 'Untitled'}
                 </h2>
 
                 {curator && !hideArtist && (
 
                   <p className="cc__artist">
-
                     {curator.length > 22
-                      ? `${curator.slice(
-                          0,
-                          20
-                        )}…`
+                      ? `${curator.slice(0, 20)}…`
                       : `Curated by ${curator}`}
-
                   </p>
 
                 )}
@@ -1910,19 +1510,14 @@ export default function CollectorCard({
 
                     {artType}
 
-                    {is_nft &&
-                      blockchain &&
-                      ` · ${chainLabel}`}
+                    {is_nft && blockchain && ` · ${chainLabel}`}
 
                   </div>
 
                 )}
 
 
-                <h2 className="cc__title">
-                  {title ||
-                    'Untitled'}
-                </h2>
+                <h2 className="cc__title">{title || 'Untitled'}</h2>
 
 
                 {!hideArtist && (
@@ -1930,12 +1525,7 @@ export default function CollectorCard({
                   <p
                     className="cc__artist"
                     onClick={goToArtist}
-                    style={{
-                      cursor:
-                        artistUsername
-                          ? 'pointer'
-                          : 'default',
-                    }}
+                    style={{ cursor: artistUsername ? 'pointer' : 'default' }}
                   >
                     {artistName}
                   </p>
@@ -1949,9 +1539,7 @@ export default function CollectorCard({
           </div>
 
 
-          {/* ──────────────────────────────────────────────────────────────── */}
-          {/* REVEAL STATE                                                    */}
-          {/* ──────────────────────────────────────────────────────────────── */}
+          {/* REVEAL STATE */}
 
           {!expandable && (
 
@@ -1964,20 +1552,10 @@ export default function CollectorCard({
 
                   <>
 
-                    {press_note && (
-
-                      <p className="cc__story">
-                        {press_note}
-                      </p>
-
-                    )}
+                    {press_note && <p className="cc__story">{press_note}</p>}
 
                     {dateRange && (
-
-                      <p className="cc__story cc__story--muted">
-                        {dateRange}
-                      </p>
-
+                      <p className="cc__story cc__story--muted">{dateRange}</p>
                     )}
 
                   </>
@@ -1990,26 +1568,16 @@ export default function CollectorCard({
 
                       <>
 
-                        <div className="cc__curator-label">
-                          Curator's note
-                        </div>
+                        <div className="cc__curator-label">Curator's note</div>
 
-                        <p className="cc__curator-note">
-                          "{curator_note}"
-                        </p>
+                        <p className="cc__curator-note">"{curator_note}"</p>
 
                       </>
 
                     )}
 
 
-                    {description && (
-
-                      <p className="cc__story">
-                        {description}
-                      </p>
-
-                    )}
+                    {description && <p className="cc__story">{description}</p>}
 
                   </>
 
@@ -2029,46 +1597,31 @@ export default function CollectorCard({
 
                     <div>
 
-                      <div className="cc__meta-label">
-                        Admission
-                      </div>
+                      <div className="cc__meta-label">Admission</div>
 
                       <div className="cc__avail cc__avail--available">
-                        {ADMISSION_LABELS[
-                          admission
-                        ] ||
-                          'See details'}
+                        {ADMISSION_LABELS[admission] || 'See details'}
                       </div>
 
                     </div>
 
 
-                    {price &&
-                      admission !== 'free' && (
+                    {price && admission !== 'free' && (
 
-                        <div className="cc__price-wrap">
+                      <div className="cc__price-wrap">
 
-                          <div className="cc__meta-label">
-                            Tickets
-                          </div>
+                        <div className="cc__meta-label">Tickets</div>
 
-                          <div className="cc__price">
-                            {format(price)}
-                          </div>
+                        <div className="cc__price">{format(price)}</div>
 
 
-                          {artist_count && (
+                        {artist_count && (
+                          <div className="cc__price-sub">{artist_count} artists</div>
+                        )}
 
-                            <div className="cc__price-sub">
-                              {artist_count}{' '}
-                              artists
-                            </div>
+                      </div>
 
-                          )}
-
-                        </div>
-
-                      )}
+                    )}
 
                   </div>
 
@@ -2078,13 +1631,9 @@ export default function CollectorCard({
 
                     <div>
 
-                      <div className="cc__meta-label">
-                        Availability
-                      </div>
+                      <div className="cc__meta-label">Availability</div>
 
-                      <div
-                        className={`cc__avail cc__avail--${availStatus}`}
-                      >
+                      <div className={`cc__avail cc__avail--${availStatus}`}>
                         {availLabel}
                       </div>
 
@@ -2096,29 +1645,17 @@ export default function CollectorCard({
                       <div className="cc__price-wrap">
 
                         <div className="cc__meta-label">
-                          {isSold
-                            ? 'Sold for'
-                            : 'Asking price'}
+                          {isSold ? 'Sold for' : 'Asking price'}
                         </div>
 
 
-                        <div
-                          className={`cc__price ${
-                            isSold
-                              ? 'cc__price--sold'
-                              : ''
-                          }`}
-                        >
+                        <div className={`cc__price ${isSold ? 'cc__price--sold' : ''}`}>
                           {format(price)}
                         </div>
 
 
                         {editionLabel && (
-
-                          <div className="cc__price-sub">
-                            {editionLabel}
-                          </div>
-
+                          <div className="cc__price-sub">{editionLabel}</div>
                         )}
 
                       </div>
@@ -2132,17 +1669,11 @@ export default function CollectorCard({
 
                 {/* CTA */}
 
-                <div
-                  onClick={(event) =>
-                    event.stopPropagation()
-                  }
-                >
+                <div onClick={(event) => event.stopPropagation()}>
 
                   {isExhibition ? (
 
-                    admission !== 'free' &&
-                    price &&
-                    is_for_sale ? (
+                    admission !== 'free' && price && is_for_sale ? (
 
                       <button
                         className="cc__cta cc__cta--ticket"
@@ -2155,16 +1686,10 @@ export default function CollectorCard({
 
                     ) : (
 
-                      <button
-                        className="cc__cta cc__cta--disabled"
-                        disabled
-                      >
+                      <button className="cc__cta cc__cta--disabled" disabled>
                         {admission === 'free'
                           ? 'Free entry'
-                          : ADMISSION_LABELS[
-                              admission
-                            ] ||
-                            'See details'}
+                          : ADMISSION_LABELS[admission] || 'See details'}
                       </button>
 
                     )
@@ -2174,43 +1699,26 @@ export default function CollectorCard({
                     <>
 
                       {canBuy && (
-
                         <BuyArtwork
                           post={artwork}
                           contentType={contentType}
-                          onSuccess={() =>
-                            setPurchased(
-                              true
-                            )
-                          }
+                          onSuccess={() => setPurchased(true)}
                         />
-
                       )}
 
 
                       {isSold && (
-
-                        <button
-                          className="cc__cta cc__cta--disabled"
-                          disabled
-                        >
+                        <button className="cc__cta cc__cta--disabled" disabled>
                           No longer available
                         </button>
-
                       )}
 
 
-                      {!isSold &&
-                        !is_for_sale && (
-
-                          <button
-                            className="cc__cta cc__cta--disabled"
-                            disabled
-                          >
-                            Not for sale
-                          </button>
-
-                        )}
+                      {!isSold && !is_for_sale && (
+                        <button className="cc__cta cc__cta--disabled" disabled>
+                          Not for sale
+                        </button>
+                      )}
 
                     </>
 
