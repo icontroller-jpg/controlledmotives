@@ -430,25 +430,7 @@ export default function ShareButton({
               </button>
             </div>
 
-            <div className="cm-share__link">
-              <label className="cm-share__link-label" htmlFor="cm-share-link">
-                {sharer ? `Your referral link · @${sharer}` : 'Link'}
-              </label>
-              <div className="cm-share__link-row">
-                <input
-                  id="cm-share-link"
-                  ref={inputRef}
-                  className="cm-share__link-input"
-                  readOnly
-                  value={urlFor('copy')}
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <button className="cm-share__copy" onClick={onCopy}>
-                  {copied ? <IconCheck /> : <IconCopy />}
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
-                </button>
-              </div>
-            </div>
+
 
             <p
               className={`cm-share__status ${status ? `cm-share__status--${status.tone}` : ''}`}
