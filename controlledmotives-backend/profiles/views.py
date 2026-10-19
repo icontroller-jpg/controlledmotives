@@ -80,7 +80,7 @@ from .serializers import (
     EmailOrUsernameTokenObtainPairSerializer, EthereumTransactionSerializer, FashionArtSerializer,
     FineArtSerializer, MusicPreferenceSerializer, NotificationSerializer, PaintingSerializer,
     PhotographyContentSerializer, PostSerializer, ProvenanceEventSerializer, SubscriptionPlanSerializer,
-    ThriftStoreItemSerializer, UserSettingsSerializer, VirtualInteractiveArtSerializer, get_file_url,
+    ThriftStoreItemSerializer, UserSettingsSerializer, VirtualInteractiveArtSerializer, get_file_url, ReferralVisitSerializer, ShareTrackSerializer,
 )
 from .services.provenance_service import ProvenanceService
 from .signals import _ensure_wallet
@@ -2157,11 +2157,7 @@ PURCHASABLE_MODELS = {
     'artwork': Artwork,
 }
 
-# ── Razorpay: subscriptions ─────────────────────────────────────────────
-# Subscriptions don't have a DB row the way Post/Artwork do (CustomUser.plan
-# is just a CharField), so the order->plan mapping lives in cache between
-# order creation and verification; the webhook's own `notes` payload is the
-# durable fallback if the browser tab closes before verify fires.
+# ── Razorpay: subscriptions ────────────────────────────────────────────
 
 SUBSCRIPTION_PLAN_PRICES_USD = {
     'starter_monthly': 2,
@@ -3784,3 +3780,97 @@ def delete_account(request):
         pass
 
     return Response({"success": True})
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# APPEND to profiles/views.py.
+# Put the imports with your other imports (aliased so they can't shadow
+# anything you already import, e.g. your own `serializers` module).
+# ─────────────────────────────────────────────────────────────────────────────
+import logging as _logging
+import re as _re
+
+from rest_framework import serializers as drf_serializers
+from rest_framework import status as drf_status
+from rest_framework.permissions import AllowAny as _AllowAny
+from rest_framework.response import Response as _Response
+from rest_framework.settings import api_settings as _api_settings
+from rest_framework.throttling import AnonRateThrottle as _AnonRateThrottle
+from rest_framework.views import APIView as _APIView
+
+from .models import (  # extend your existing `from .models import ...` line instead if you prefer
+
+    ReferralVisit,
+    ShareEvent,
+)
+
+share_logger = _logging.getLogger(__name__)
+
+_SHARE_REF_RE = _re.compile(r"^[A-Za-z0-9_.@+-]{1,150}$")
+_SHARE_TOKEN_RE = _re.compile(r"^[\w.-]{0,64}$")
+
+
+def _check(pattern, value, message):
+    if value and not pattern.match(value):
+        raise drf_serializers.ValidationError(message)
+    return value
+
+
+
+
+class _ShareAnonThrottle(_AnonRateThrottle):
+    """Uses DEFAULT_THROTTLE_RATES[scope] if set in settings, else 60/min."""
+
+    default_rate = "60/min"
+
+    def get_rate(self):
+        return _api_settings.DEFAULT_THROTTLE_RATES.get(self.scope) or self.default_rate
+
+
+class ShareTrackThrottle(_ShareAnonThrottle):
+    scope = "share_track"
+
+
+class ShareVisitThrottle(_ShareAnonThrottle):
+    scope = "share_visit"
+
+
+class _ShareBeaconView(_APIView):
+    """Public, unauthenticated, write-only analytics endpoint."""
+
+    authentication_classes = []  # a stale/expired JWT must never cause a 401 here
+    permission_classes = [_AllowAny]
+    serializer_class = None
+
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        if not serializer.is_valid():
+            return _Response(serializer.errors, status=drf_status.HTTP_400_BAD_REQUEST)
+        try:
+            self.save(serializer.validated_data)
+        except Exception:  # analytics must never 500 into the UX
+            share_logger.exception("share: failed to record %s", self.__class__.__name__)
+        return _Response(status=drf_status.HTTP_204_NO_CONTENT)
+
+
+class ShareTrackView(_ShareBeaconView):
+    throttle_classes = [ShareTrackThrottle]
+    serializer_class = ShareTrackSerializer
+
+    def save(self, data):
+        ShareEvent.objects.create(**data)
+
+
+class ReferralVisitView(_ShareBeaconView):
+    throttle_classes = [ShareVisitThrottle]
+    serializer_class = ReferralVisitSerializer
+
+    def save(self, data):
+        ReferralVisit.objects.create(
+            ref=data["ref"],
+            channel=data["channel"],
+            campaign=data["campaign"],
+            landing_path=data["path"],
+            visitor_id=data["visitor_id"],
+        )

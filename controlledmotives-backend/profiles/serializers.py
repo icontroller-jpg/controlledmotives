@@ -1,23 +1,22 @@
-from django.contrib.auth.models import User
+import re
+
+from django.contrib.auth import authenticate, get_user_model
+from django.utils import timezone
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
 from .models import (
-    Artwork, FineArt, Artist, ThriftStoreItem, Painting, DrawingArtwork,
-    AbstractArtwork, AestheticMoment, Notification, SubscriptionPlan,
-    UserSubscription, BlockchainWallet, EthereumTransaction, Post, Like,
-    Feedback, CinematographyGallery, PhotographyContent, ArtGallery,
-    ArtCategory, Profile, ConceptualMixedMedia, FashionArt, VirtualInteractiveArt,
-    CustomUser, PostImage, GalleryArtist, Deposit, FiatWallet, ProvenanceEvent, AssetProvenance, UserSettings
+    AbstractArtwork, AestheticMoment, ArtCategory, ArtGallery, Artist, Artwork,
+    AssetProvenance, BlockchainWallet, CHANNEL_CHOICES, CinematographyGallery,
+    ConceptualMixedMedia, CustomUser, Deposit, DrawingArtwork, EthereumTransaction,
+    FashionArt, Feedback, FiatWallet, FineArt, GalleryArtist, KIND_CHOICES, Like,
+    Notification, Painting, PhotographyContent, Post, PostImage, Profile,
+    ProvenanceEvent, SubscriptionPlan, ThriftStoreItem, UserSettings,
+    UserSubscription, VirtualInteractiveArt,
 )
 
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-from rest_framework import serializers
-from django.contrib.auth import authenticate
-from .models import CustomUser
-
-
-from django.contrib.auth import get_user_model
-
 User = get_user_model()
+
 
 class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
     username_field = "username"
@@ -53,6 +52,7 @@ class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
             "refresh": str(refresh),
             "access": str(refresh.access_token),
         }
+
 
 # ── URL helper ─────────────────────────────────────────────────────────────
 # Calls file_field.url which delegates to MediaStorage.url()
@@ -145,10 +145,6 @@ class SignupSerializer(serializers.ModelSerializer):
         extra_kwargs = {'email': {'required': True}}
 
 
-from .models import Deposit  # add Deposit to the existing models import instead if you prefer
-
-
-
 class ArtistSignupSerializer(serializers.ModelSerializer):
     username = serializers.CharField(write_only=True)
     password = serializers.CharField(write_only=True)
@@ -167,10 +163,11 @@ class ArtistSignupSerializer(serializers.ModelSerializer):
             username=username,
             password=password,
             email=email,
-            is_artist=False  # ← this was missing
+            is_artist=False,
         )
         artist = Artist.objects.create(user=user, **validated_data)
         return artist
+
 
 # ── Profile ────────────────────────────────────────────────────────────────
 
@@ -241,6 +238,7 @@ class ProfileSerializer(serializers.ModelSerializer):
     def get_profile_picture(self, obj):
         return get_file_url(obj.profile_picture, self.context.get('request'))
 
+
 # ── Artist ─────────────────────────────────────────────────────────────────
 
 class ArtistSerializer(serializers.ModelSerializer):
@@ -258,7 +256,6 @@ class ArtistSerializer(serializers.ModelSerializer):
         return get_file_url(obj.profile_picture, self.context.get('request'))
 
 
-
 # ── Mixin ──────────────────────────────────────────────────────────────────
 
 class ImageURLMixin(serializers.ModelSerializer):
@@ -269,142 +266,47 @@ class ImageURLMixin(serializers.ModelSerializer):
         return get_file_url(getattr(obj, 'image', None), self.context.get('request'))
 
 
-
 # ── Artwork (main feed model) ──────────────────────────────────────────────
 
 class ArtworkSerializer(serializers.ModelSerializer):
     """
-    Main artwork serializer used by the React feed.
-
-    Provides:
-    - Artwork information
-    - Artist information
-    - Image URL
-    - Sale state
-    - Edition inventory
-    - Blockchain information
-    - Flower count
+    Main artwork serializer used by the React feed: artwork info, artist
+    info, image URL, sale state, edition inventory, blockchain info and
+    flower count.
     """
 
-    # ─────────────────────────────
-    # ARTIST
-    # ─────────────────────────────
-
     artist = serializers.SerializerMethodField()
-
-    artist_username = serializers.CharField(
-        source='artist.username',
-        read_only=True
-    )
-
-    # ─────────────────────────────
-    # IMAGE
-    # ─────────────────────────────
-
+    artist_username = serializers.CharField(source='artist.username', read_only=True)
     image_url = serializers.SerializerMethodField()
-
-    # ─────────────────────────────
-    # SOCIAL
-    # ─────────────────────────────
-
     flower_count = serializers.SerializerMethodField()
-
-    # ─────────────────────────────
-    # INVENTORY
-    # ─────────────────────────────
-
     remaining_count = serializers.SerializerMethodField()
-
-    # ─────────────────────────────
-    # DISPLAY STATUS
-    # ─────────────────────────────
-
     availability_status = serializers.SerializerMethodField()
-
     availability_label = serializers.SerializerMethodField()
     provenance_status = serializers.SerializerMethodField()
 
     class Meta:
-
         model = Artwork
-
         fields = [
-
-            # ─────────────────────
-            # CORE ARTWORK
-            # ─────────────────────
-
-            'id',
-            'title',
-            'description',
-            'image_url',
-
-            # ─────────────────────
-            # SALE
-            # ─────────────────────
-
-            'price',
-            'is_for_sale',
-            'is_sold',
-
-            # ─────────────────────
-            # EDITION
-            # ─────────────────────
-
-            'edition_total',
-            'edition_sold',
-            'remaining_count',
-
-            # ─────────────────────
-            # STATUS
-            # ─────────────────────
-
-            'availability_status',
-            'availability_label',
-
-            # ─────────────────────
-            # CATEGORY
-            # ─────────────────────
-
-            'art_type',
-            'category',
-
-            # ─────────────────────
-            # PLATFORM
-            # ─────────────────────
-
-            'is_featured',
-            'is_trending',
-            'flower_count',
-
-            # ─────────────────────
-            # ARTIST
-            # ─────────────────────
-
-            'artist',
-            'artist_username',
-
-            # ─────────────────────
-            # BLOCKCHAIN
-            # ─────────────────────
-
-            'blockchain',
-            'contract_address',
-            'mint_date',
-            'nft_contract_address',
-            'nft_token_id',
-            'is_nft',
-            'nft_url',
-
-            # ─────────────────────
-            # DATES
-            # ─────────────────────
-
-            'created_at',
-            'updated_at',
-            'provenance_status',
+            # core
+            'id', 'title', 'description', 'image_url',
+            # sale
+            'price', 'is_for_sale', 'is_sold',
+            # edition
+            'edition_total', 'edition_sold', 'remaining_count',
+            # status
+            'availability_status', 'availability_label',
+            # category
+            'art_type', 'category',
+            # platform
+            'is_featured', 'is_trending', 'flower_count',
+            # artist
+            'artist', 'artist_username',
+            # blockchain
+            'blockchain', 'contract_address', 'mint_date',
+            'nft_contract_address', 'nft_token_id', 'is_nft', 'nft_url',
+            # dates
+            'created_at', 'updated_at', 'provenance_status',
         ]
-
         read_only_fields = [
             'is_sold',
             'edition_sold',
@@ -417,23 +319,10 @@ class ArtworkSerializer(serializers.ModelSerializer):
             'image_url',
         ]
 
-    # ─────────────────────────────
-    # IMAGE URL
-    # ─────────────────────────────
-
     def get_image_url(self, obj):
-
-        return get_file_url(
-            obj.image,
-            self.context.get('request')
-        )
-
-    # ─────────────────────────────
-    # ARTIST
-    # ─────────────────────────────
+        return get_file_url(obj.image, self.context.get('request'))
 
     def get_artist(self, obj):
-
         return {
             'username': obj.artist.username,
             'first_name': obj.artist.first_name,
@@ -444,101 +333,48 @@ class ArtworkSerializer(serializers.ModelSerializer):
         record = getattr(obj, 'provenance', None)
         return record.processing_status if record else 'pending'
 
-    # ─────────────────────────────
-    # FLOWER COUNT
-    # ─────────────────────────────
-
     def get_flower_count(self, obj):
-
         try:
             return obj.flowers.count()
-
         except Exception:
             return 0
 
-    # ─────────────────────────────
-    # REMAINING EDITIONS
-    # ─────────────────────────────
-
     def get_remaining_count(self, obj):
-
         if obj.edition_total is None:
-
             return None
-
-        remaining = (
-            obj.edition_total -
-            obj.edition_sold
-        )
-
-        return max(remaining, 0)
-
-    # ─────────────────────────────
-    # AVAILABILITY STATUS
-    # ─────────────────────────────
+        return max(obj.edition_total - obj.edition_sold, 0)
 
     def get_availability_status(self, obj):
-
-        # Highest priority:
-        # Completely sold
+        # Highest priority: completely sold
         if obj.is_sold:
-
             return 'sold'
 
         # Edition has no remaining copies
         if obj.edition_total is not None:
-
-            remaining = (
-                obj.edition_total -
-                obj.edition_sold
-            )
-
+            remaining = obj.edition_total - obj.edition_sold
             if remaining <= 0:
-
                 return 'sold'
-
             if obj.is_for_sale:
-
-                if remaining <= 2:
-
-                    return 'scarce'
-
-                return 'available'
+                return 'scarce' if remaining <= 2 else 'available'
 
         # Standard artwork for sale
         if obj.is_for_sale:
-
             return 'available'
 
         # Not actively for sale
         return 'inquiry'
 
-    # ─────────────────────────────
-    # HUMAN-READABLE LABEL
-    # ─────────────────────────────
-
     def get_availability_label(self, obj):
-
         status = self.get_availability_status(obj)
-
         if status == 'sold':
-
             return 'Sold'
-
         if status == 'scarce':
-
-            remaining = (
-                obj.edition_total -
-                obj.edition_sold
-            )
-
+            remaining = obj.edition_total - obj.edition_sold
             return f'{remaining} remaining'
-
         if status == 'available':
-
             return 'Available'
-
         return 'By inquiry'
+
 
 # ── ArtGallery ─────────────────────────────────────────────────────────────
 
@@ -642,7 +478,6 @@ class AestheticMomentSerializer(serializers.ModelSerializer):
         return get_file_url(obj.video, self.context.get('request'))
 
 
-
 # ── Subscriptions ──────────────────────────────────────────────────────────
 
 class SubscriptionPlanSerializer(serializers.ModelSerializer):
@@ -694,35 +529,32 @@ class PostImageSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
 
     class Meta:
-        model = PostImage  # ← was 'Post', must be 'PostImage'
-        fields = ['id', 'image', 'order', 'image_url']  # ← only PostImage fields here
+        model = PostImage
+        fields = ['id', 'image', 'order', 'image_url']
 
     def get_image_url(self, obj):
         return get_file_url(obj.image, self.context.get('request'))
 
 
 class PostSerializer(serializers.ModelSerializer):
-    user        = CustomUserSerializer(read_only=True)
-    image_url   = serializers.SerializerMethodField()
-    images      = PostImageSerializer(many=True, read_only=True, source='post_images')
-    like_count  = serializers.SerializerMethodField()
+    user = CustomUserSerializer(read_only=True)
+    image_url = serializers.SerializerMethodField()
+    images = PostImageSerializer(many=True, read_only=True, source='post_images')
+    like_count = serializers.SerializerMethodField()
     is_for_sale = serializers.BooleanField()
-    is_nft      = serializers.BooleanField()
-    artist      = serializers.SerializerMethodField()
+    is_nft = serializers.BooleanField()
+    artist = serializers.SerializerMethodField()
 
     # ── Editions ─────────────────────────────
-    remaining_count      = serializers.SerializerMethodField()
-    availability_status  = serializers.SerializerMethodField()
-    availability_label   = serializers.SerializerMethodField()
+    remaining_count = serializers.SerializerMethodField()
+    availability_status = serializers.SerializerMethodField()
+    availability_label = serializers.SerializerMethodField()
 
     # ── Artwork link ─────────────────────────
-    # CHANGED — added so the frontend's createPost response (and any
-    # other Post read) carries the id of the Artwork this post was
-    # promoted to. `post.artwork_id` is a plain FK column Django
-    # already maintains, so this reads it with no extra query — it's
-    # None until the post has been promoted (see PostViewSet.create()
-    # / partial_update()). ProcessingStatusBadge in the frontend keys
-    # off this field to know whether/what to poll.
+    # `post.artwork_id` is a plain FK column Django already maintains, so
+    # this reads it with no extra query. None until the post is promoted
+    # (see PostViewSet.create() / partial_update()). The frontend's
+    # ProcessingStatusBadge keys off this field.
     artwork_id = serializers.SerializerMethodField()
 
     class Meta:
@@ -745,9 +577,9 @@ class PostSerializer(serializers.ModelSerializer):
 
     def get_artist(self, obj):
         return {
-            'username':   obj.user.username,
+            'username': obj.user.username,
             'first_name': obj.user.first_name,
-            'last_name':  obj.user.last_name,
+            'last_name': obj.user.last_name,
         }
 
     def get_image_url(self, obj):
@@ -799,6 +631,7 @@ class PostSerializer(serializers.ModelSerializer):
             return 'Available'
         return 'By inquiry'
 
+
 # ── Galleries ──────────────────────────────────────────────────────────────
 
 class CinematographyGallerySerializer(serializers.ModelSerializer):
@@ -833,15 +666,15 @@ class FeedbackSerializer(serializers.ModelSerializer):
         fields = ['id', 'user', 'comment', 'rating', 'is_helpful', 'created_at']
 
 
-# profiles/serializers.py  (add/replace NotificationSerializer)
+# ── Notifications ──────────────────────────────────────────────────────────
 
 class NotificationSerializer(serializers.ModelSerializer):
     actor_username = serializers.SerializerMethodField()
-    actor_avatar   = serializers.SerializerMethodField()
-    artwork_title  = serializers.SerializerMethodField()
+    actor_avatar = serializers.SerializerMethodField()
+    artwork_title = serializers.SerializerMethodField()
 
     class Meta:
-        model  = Notification
+        model = Notification
         fields = [
             'id', 'notif_type', 'message', 'read', 'created_at',
             'actor_username', 'actor_avatar', 'artwork_title',
@@ -864,6 +697,8 @@ class NotificationSerializer(serializers.ModelSerializer):
         return obj.artwork.title if obj.artwork else None
 
 
+# ── Deposits ───────────────────────────────────────────────────────────────
+
 class DepositSerializer(serializers.ModelSerializer):
     # Deposit.jsx polls on order.prepay_id regardless of method — map our
     # internal `reference` onto that field name so the frontend needs no changes.
@@ -885,8 +720,7 @@ class DepositSerializer(serializers.ModelSerializer):
         return int(obj.expire_time.timestamp() * 1000)
 
 
-
-
+# ── Provenance ─────────────────────────────────────────────────────────────
 
 class ProvenanceEventSerializer(serializers.ModelSerializer):
     actor_username = serializers.CharField(source='actor.username', default=None, read_only=True)
@@ -932,31 +766,30 @@ class AssetProvenanceSerializer(serializers.ModelSerializer):
 
 
 class ArtistDeclarationInputSerializer(serializers.Serializer):
-    """Validates the artist-facing 'How was this artwork created?' form (spec item 9)."""
+    """Validates the artist-facing 'How was this artwork created?' form."""
     creation_method = serializers.ChoiceField(choices=AssetProvenance.CREATION_METHOD_CHOICES)
     ai_involvement = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     ai_tools_declared = serializers.CharField(required=False, allow_blank=True, max_length=255)
     extent = serializers.CharField(required=False, allow_blank=True, max_length=100)
 
 
-
+# ── Settings ───────────────────────────────────────────────────────────────
 
 class UserSettingsSerializer(serializers.ModelSerializer):
     """
     Combines UserSettings preference fields with the identity fields that
     actually live on CustomUser (email, username, user_type). username/
     email are writable here for convenience — set_account_type already
-    exists separately for the account_type -> user_type flow, this does
-    not duplicate it.
+    exists separately for the account_type -> user_type flow.
     """
-    email             = serializers.EmailField(source='user.email', required=False)
-    email_verified    = serializers.SerializerMethodField()
-    username          = serializers.CharField(source='user.username', required=False)
-    user_type         = serializers.CharField(source='user.user_type', read_only=True)
-    google_connected  = serializers.SerializerMethodField()
+    email = serializers.EmailField(source='user.email', required=False)
+    email_verified = serializers.SerializerMethodField()
+    username = serializers.CharField(source='user.username', required=False)
+    user_type = serializers.CharField(source='user.user_type', read_only=True)
+    google_connected = serializers.SerializerMethodField()
     two_factor_enabled = serializers.SerializerMethodField()
-    session_count     = serializers.SerializerMethodField()
-    plan              = serializers.SerializerMethodField()
+    session_count = serializers.SerializerMethodField()
+    plan = serializers.SerializerMethodField()
 
     class Meta:
         model = UserSettings
@@ -971,10 +804,7 @@ class UserSettingsSerializer(serializers.ModelSerializer):
         ]
 
     def get_email_verified(self, obj):
-        # Swap for the real flag if allauth's EmailAddress model is in use
-        # (EmailAddress.objects.filter(user=obj.user, verified=True).exists()).
-        # Defaulting True avoids showing a false "unverified" warning for
-        # every existing user until that's wired up.
+        # Swap for the real flag if allauth's EmailAddress model is in use.
         return getattr(obj.user, 'email_verified', True)
 
     def get_google_connected(self, obj):
@@ -985,8 +815,7 @@ class UserSettingsSerializer(serializers.ModelSerializer):
             return False
 
     def get_two_factor_enabled(self, obj):
-        # No 2FA implementation exists yet — placeholder so the frontend
-        # tag renders "Off" rather than breaking on a missing field.
+        # No 2FA implementation exists yet — placeholder.
         return False
 
     def get_session_count(self, obj):
@@ -1013,8 +842,6 @@ class UserSettingsSerializer(serializers.ModelSerializer):
         if user_data:
             new_username = user_data.get('username')
             if new_username and new_username != instance.user.username:
-                from django.contrib.auth import get_user_model
-                User = get_user_model()
                 if User.objects.exclude(pk=instance.user.pk).filter(username=new_username).exists():
                     raise serializers.ValidationError({'username': ['Already taken.']})
                 instance.user.username = new_username
@@ -1030,4 +857,55 @@ class UserSettingsSerializer(serializers.ModelSerializer):
 
 class MusicPreferenceSerializer(serializers.Serializer):
     genre_counts = serializers.DictField(source='music_genre_counts', read_only=True)
-    recent       = serializers.ListField(source='music_recent', read_only=True)
+    recent = serializers.ListField(source='music_recent', read_only=True)
+
+
+# ── Share tracking ─────────────────────────────────────────────────────────
+
+_SHARE_REF_RE = re.compile(r"^[A-Za-z0-9_.@+-]{1,150}$")
+_SHARE_TOKEN_RE = re.compile(r"^[\w.-]{0,64}$")
+
+
+def _check(pattern, value, message):
+    if value and not pattern.match(value):
+        raise serializers.ValidationError(message)
+    return value
+
+
+class ShareTrackSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=[k for k, _ in KIND_CHOICES])
+    object_id = serializers.CharField(max_length=64)
+    channel = serializers.ChoiceField(choices=[c for c, _ in CHANNEL_CHOICES])
+    ref = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    visitor_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+
+    def validate_ref(self, v):
+        return _check(_SHARE_REF_RE, v, "Invalid ref.")
+
+    def validate_visitor_id(self, v):
+        return _check(_SHARE_TOKEN_RE, v, "Invalid visitor id.")
+
+
+class ReferralVisitSerializer(serializers.Serializer):
+    ref = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    channel = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    campaign = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    path = serializers.CharField(max_length=255)
+    visitor_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+
+    def validate_ref(self, v):
+        return _check(_SHARE_REF_RE, v, "Invalid ref.")
+
+    def validate_channel(self, v):
+        return _check(_SHARE_TOKEN_RE, v, "Invalid channel.")
+
+    def validate_campaign(self, v):
+        return _check(_SHARE_TOKEN_RE, v, "Invalid campaign.")
+
+    def validate_visitor_id(self, v):
+        return _check(_SHARE_TOKEN_RE, v, "Invalid visitor id.")
+
+    def validate_path(self, v):
+        if not v.startswith("/"):
+            raise serializers.ValidationError("Path must start with '/'.")
+        return v

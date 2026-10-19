@@ -38,6 +38,8 @@ from .views import (
     VirtualInteractiveArtViewSet,
     ArtistLoginView,
     LoginView,
+    ShareTrackView,
+
     PhotographyCinematicsViewSet,
     AbstractArtViewSet,
     FashionWearableArtViewSet,
@@ -51,7 +53,7 @@ from .views import (
     cancel_plan,
     create_subscription,
     subscription_webhook,
-
+    ReferralVisitView,
     pexels_videos,
     my_plan,
     user_profile_by_username,
@@ -301,6 +303,9 @@ urlpatterns = [
 
     # ── Wallet ─────────────────────────────────────────────────────────────
     path('api/wallet/', include('wallet.urls')),
+
+    path("share/track/", ShareTrackView.as_view(), name="share-track"),
+    path("share/visit/", ReferralVisitView.as_view(), name="share-visit"),
 
     # ── Router ─────────────────────────────────────────────────────────────
     path('api/', include(router.urls)),

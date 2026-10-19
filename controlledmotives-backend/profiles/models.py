@@ -1967,3 +1967,56 @@ class UsernameBloomFilter(models.Model):
 
     def __str__(self):
         return f"UsernameBloomFilter (updated {self.updated_at})"
+
+
+from django.db import models
+
+KIND_CHOICES = [
+    ("artwork", "Artwork"),
+    ("post", "Post"),
+    ("profile", "Artist profile"),
+]
+
+CHANNEL_CHOICES = [
+    ("link", "Plain link"),
+    ("copy", "Copied link"),
+    ("native", "Native share sheet"),
+    ("instagram_story", "Instagram Story"),
+    ("whatsapp_status", "WhatsApp Status"),
+    ("download", "Story image download"),
+]
+
+
+class ShareEvent(models.Model):
+    """A user pressed a share action. Anonymous by design (no auth required)."""
+
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    object_id = models.CharField(max_length=64, db_index=True)  # id, or username for profiles
+    channel = models.CharField(max_length=24, choices=CHANNEL_CHOICES)
+    ref = models.CharField(max_length=150, blank=True, default="")  # sharer's username (client-reported)
+    visitor_id = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["kind", "object_id", "channel"])]
+
+    def __str__(self):
+        return f"{self.kind}:{self.object_id} via {self.channel}"
+
+
+class ReferralVisit(models.Model):
+    """Someone landed on a shared link (?utm_medium=share[&ref=...])."""
+
+    ref = models.CharField(max_length=150, blank=True, default="", db_index=True)
+    channel = models.CharField(max_length=64, blank=True, default="")
+    campaign = models.CharField(max_length=64, blank=True, default="")
+    landing_path = models.CharField(max_length=255)
+    visitor_id = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.ref or 'anon'} → {self.landing_path}"

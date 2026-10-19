@@ -189,3 +189,22 @@ class ArtTypeAdmin(OptimizedAdmin):
 @admin.register(Flower)
 class FlowerAdmin(OptimizedAdmin):
     list_display = ['count']
+
+
+from .models import ReferralVisit, ShareEvent
+
+
+@admin.register(ShareEvent)
+class ShareEventAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "kind", "object_id", "channel", "ref")
+    list_filter = ("kind", "channel")
+    search_fields = ("object_id", "ref", "visitor_id")
+    date_hierarchy = "created_at"
+
+
+@admin.register(ReferralVisit)
+class ReferralVisitAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "ref", "channel", "landing_path")
+    list_filter = ("channel", "campaign")
+    search_fields = ("ref", "landing_path", "visitor_id")
+    date_hierarchy = "created_at"
