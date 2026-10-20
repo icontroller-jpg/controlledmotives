@@ -63,12 +63,10 @@ function PublicOnly({ children }) {
   return isLoggedIn() ? <Navigate to="/" replace /> : children;
 }
 
-// CHANGED: no longer an <Outlet>-wrapping parent route. That pattern gated
-// an entire subtree at once, which is what put artwork/artist/gallery pages
-// behind login and made them invisible to crawlers. This wraps a single
-// route's element instead, so account-only actions (upload, wallet, edit
-// profile, notifications) stay gated while content pages (artwork, artists,
-// gallery, profiles, search) are readable by anyone, logged in or not.
+// Wraps a single route's element rather than gating a whole subtree.
+// Account-only actions (home, upload, wallet, edit profile, notifications)
+// are gated, while content pages (artwork, artists, gallery, profiles,
+// search) are readable by anyone, logged in or not.
 function RequireAuth({ children }) {
   return isLoggedIn() ? children : <Navigate to="/login" replace />;
 }
@@ -155,10 +153,13 @@ export default function App() {
           } />
 
           {/* ── Single layout for everything else. Public content routes and
-               account-only routes now live side by side here — auth is
+               account-only routes live side by side here — auth is
                applied per-route below, not to the whole subtree. ── */}
           <Route path="/" element={<AppShell />}>
-            <Route index element={<Home />} />
+            {/* Home is gated again: logged-out visitors go to /login. */}
+            <Route index element={
+              <RequireAuth><Home /></RequireAuth>
+            } />
 
             {/* Public — indexable content. No auth required to view. */}
             <Route path="gallery"              element={<Gallery />} />
