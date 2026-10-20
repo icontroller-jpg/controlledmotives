@@ -79,10 +79,6 @@
   z-index: 6;
 }
 
-.cc__share-wrap--shifted {
-  right: 54px;
-}
-
 
 /* ── Sheet ─────────────────────────────────────────────────────────────────── */
 
@@ -393,23 +389,16 @@
   border-color: var(--accent-warm, #a0845c);
 }
 
-/* Mobile: owner menu sits at right:10px and is 32px wide */
+/* Mobile: match the owner menu's 10px corner offset */
 @media (max-width: 768px) {
   .cc__share-wrap {
     right: 10px;
   }
 
-  .cc__share-wrap--shifted {
-    right: 50px;
-  }
 }
 
 /* Small cards (< 200px) — matches the 24px owner trigger in CollectorCard.css */
 @container cc (max-width: 200px) {
-  .cc__share-wrap--shifted {
-    right: 44px;
-  }
-
   .cm-share--icon {
     width: 26px;
     height: 26px;

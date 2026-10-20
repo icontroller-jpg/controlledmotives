@@ -110,6 +110,8 @@ const IconClose = () => (
  *   artistName="Jane Doe"
  *   imageUrl="https://…/cover.jpg"  // optional; artwork image or avatar
  *   variant="button" | "icon" | "pill"
+ *   // Optional controlled mode (e.g. opened from the owner's ⋮ menu):
+ *   hideTrigger open={isOpen} onOpenChange={setIsOpen}
  * />
  */
 export default function ShareButton({
@@ -122,8 +124,20 @@ export default function ShareButton({
   variant = 'button',
   label = 'Share',
   className = '',
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }) {
-  const [open, setOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const [innerOpen, setInnerOpen] = useState(false);
+  const open = isControlled ? !!controlledOpen : innerOpen;
+  const setOpen = useCallback(
+    (value) => {
+      if (!isControlled) setInnerOpen(value);
+      if (onOpenChange) onOpenChange(value);
+    },
+    [isControlled, onOpenChange]
+  );
   const [busy, setBusy] = useState(null);
   const [status, setStatus] = useState(null); // { tone, text }
   const [copied, setCopied] = useState(false);
@@ -200,7 +214,7 @@ export default function ShareButton({
     setBusy(null);
     // return focus to the trigger
     setTimeout(() => triggerRef.current?.focus?.(), 0);
-  }, []);
+  }, [setOpen]);
 
 
   // Escape / focus trap. Capture phase + stopPropagation so Escape closes only
@@ -430,7 +444,25 @@ export default function ShareButton({
               </button>
             </div>
 
-
+            <div className="cm-share__link">
+              <label className="cm-share__link-label" htmlFor="cm-share-link">
+                {sharer ? `Your referral link · @${sharer}` : 'Link'}
+              </label>
+              <div className="cm-share__link-row">
+                <input
+                  id="cm-share-link"
+                  ref={inputRef}
+                  className="cm-share__link-input"
+                  readOnly
+                  value={urlFor('copy')}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <button className="cm-share__copy" onClick={onCopy}>
+                  {copied ? <IconCheck /> : <IconCopy />}
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+            </div>
 
             <p
               className={`cm-share__status ${status ? `cm-share__status--${status.tone}` : ''}`}
@@ -447,17 +479,19 @@ export default function ShareButton({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={triggerClass}
-        onClick={openSheet}
-        aria-haspopup="dialog"
-        aria-label={variant === 'icon' ? 'Share' : undefined}
-      >
-        <IconShare size={variant === 'icon' ? 16 : 15} />
-        {variant !== 'icon' && <span>{label}</span>}
-      </button>
+      {!hideTrigger && (
+        <button
+          ref={triggerRef}
+          type="button"
+          className={triggerClass}
+          onClick={openSheet}
+          aria-haspopup="dialog"
+          aria-label={variant === 'icon' ? 'Share' : undefined}
+        >
+          <IconShare size={variant === 'icon' ? 16 : 15} />
+          {variant !== 'icon' && <span>{label}</span>}
+        </button>
+      )}
       {sheet}
     </>
   );

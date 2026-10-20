@@ -224,7 +224,7 @@ function ExhibitionBadge({ type }) {
 // Owner menu (three-dot trigger + dropdown)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function OwnerMenu({ onEdit, onDelete, deleting, variant = 'card' }) {
+function OwnerMenu({ onEdit, onDelete, onShare, deleting, variant = 'card' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -268,6 +268,19 @@ function OwnerMenu({ onEdit, onDelete, deleting, variant = 'card' }) {
 
       {open && (
         <div className="cc__owner-dropdown" role="menu">
+          {onShare && (
+            <button
+              className="cc__owner-item"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onShare();
+              }}
+            >
+              Share
+            </button>
+          )}
+
           <button
             className="cc__owner-item"
             role="menuitem"
@@ -306,6 +319,7 @@ function Modal({ artwork, allImages, contentType, onClose, onDeleted }) {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [purchased, setPurchased] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const navigate = useNavigate();
   const { format } = useCurrency();
@@ -552,6 +566,7 @@ function Modal({ artwork, allImages, contentType, onClose, onDeleted }) {
               <OwnerMenu
                 variant="modal"
                 deleting={deleting}
+                onShare={() => setShareOpen(true)}
                 onEdit={() => {
                   onClose();
                   navigate(`/edit-post/${artwork.id}?type=${contentType}`);
@@ -1034,12 +1049,23 @@ function Modal({ artwork, allImages, contentType, onClose, onDeleted }) {
 
 
               {/* SHARE — Instagram Stories, WhatsApp Status, native share,
-                  referral link, downloadable story image */}
+                  referral link, downloadable story image.
+                  Owners get it inside their ⋮ menu (top right); everyone
+                  else gets the standalone button here. */}
 
-              <ShareButton
-                variant="button"
-                {...resolveShareProps(artwork, contentType, artistName, allImages)}
-              />
+              {isOwner ? (
+                <ShareButton
+                  hideTrigger
+                  open={shareOpen}
+                  onOpenChange={setShareOpen}
+                  {...resolveShareProps(artwork, contentType, artistName, allImages)}
+                />
+              ) : (
+                <ShareButton
+                  variant="button"
+                  {...resolveShareProps(artwork, contentType, artistName, allImages)}
+                />
+              )}
 
             </div>
 
@@ -1082,6 +1108,7 @@ export default function CollectorCard({
   const [purchased, setPurchased] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const [deletingCard, setDeletingCard] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const navigate = useNavigate();
   const { format } = useCurrency();
@@ -1380,19 +1407,22 @@ export default function CollectorCard({
             <OwnerMenu
               variant="card"
               deleting={deletingCard}
+              onShare={() => setShareOpen(true)}
               onEdit={() => navigate(`/edit-post/${artwork.id}?type=${contentType}`)}
               onDelete={handleDelete}
             />
           )}
 
 
-          {/* Share — same rule as the owner menu: full-size cards only.
-              Grid thumbnails open the modal, which carries its own Share
-              button. Shifted left when the owner menu occupies the corner. */}
+          {/* Share — full-size cards only (grid thumbnails open the modal,
+              which carries its own). Owners get Share inside their ⋮ menu
+              instead (see OwnerMenu above + the controlled ShareButton at
+              the bottom of this component), so the corner icon is only
+              rendered for everyone else. */}
 
-          {!expandable && (
+          {!expandable && !isOwner && (
             <div
-              className={`cc__share-wrap ${isOwner ? 'cc__share-wrap--shifted' : ''}`}
+              className="cc__share-wrap"
               onClick={(event) => event.stopPropagation()}
             >
               <ShareButton
@@ -1735,6 +1765,18 @@ export default function CollectorCard({
         </div>
 
       </div>
+
+
+      {/* Owner's Share sheet — opened from the ⋮ menu, no trigger of its own */}
+
+      {isOwner && !expandable && (
+        <ShareButton
+          hideTrigger
+          open={shareOpen}
+          onOpenChange={setShareOpen}
+          {...resolveShareProps(artwork, contentType, artistName, allImages)}
+        />
+      )}
 
     </>
 
