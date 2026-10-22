@@ -69,12 +69,37 @@ function useScrollHide(threshold = 8) {
   return hidden;
 }
 
+/*
+  Tracks login state from the access token in localStorage.
+  Updates on: route changes (re-render), other tabs ('storage' event),
+  and the same tab when you dispatch: window.dispatchEvent(new Event('auth-change'))
+  right after setting or removing the token in your login/logout code.
+*/
+const hasToken = () => !!localStorage.getItem('access_token');
+
+function useIsLoggedIn() {
+  const [loggedIn, setLoggedIn] = useState(hasToken);
+
+  useEffect(() => {
+    const sync = () => setLoggedIn(hasToken());
+    sync(); // catch any change that happened before the listeners attached
+    window.addEventListener('storage', sync);
+    window.addEventListener('auth-change', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('auth-change', sync);
+    };
+  }, []);
+
+  return loggedIn;
+}
+
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location  = useLocation();
   const navHidden = useScrollHide();
 
-  const isLoggedIn = !!localStorage.getItem('access_token');
+  const isLoggedIn = useIsLoggedIn();
 
   // React Query replaces manual polling — no more 429s
   const { data: unreadCount = 0 } = useNotificationCount(isLoggedIn);
@@ -117,7 +142,7 @@ export default function Navbar() {
 
         {/* Desktop auth + notif */}
         <div className="navbar__actions">
-          {isLoggedIn && (
+          {isLoggedIn ? (
             <Link
               to="/notifications"
               className={`navbar__notif-btn ${location.pathname === '/notifications' ? 'navbar__notif-btn--active' : ''}`}
@@ -130,9 +155,12 @@ export default function Navbar() {
                 </span>
               )}
             </Link>
+          ) : (
+            <>
+              <Link to="/login"  className="navbar__btn navbar__btn--ghost">Sign in</Link>
+              <Link to="/signup" className="navbar__btn navbar__btn--solid">Join</Link>
+            </>
           )}
-          <Link to="/login"  className="navbar__btn navbar__btn--ghost">Sign in</Link>
-          <Link to="/signup" className="navbar__btn navbar__btn--solid">Join</Link>
         </div>
 
         {/* Mobile-only notif slot — far right */}
@@ -188,10 +216,12 @@ export default function Navbar() {
           )}
         </ul>
 
-        <div className="navbar__drawer-actions">
-          <Link to="/login"  className="navbar__btn navbar__btn--ghost">Sign in</Link>
-          <Link to="/signup" className="navbar__btn navbar__btn--solid">Join</Link>
-        </div>
+        {!isLoggedIn && (
+          <div className="navbar__drawer-actions">
+            <Link to="/login"  className="navbar__btn navbar__btn--ghost">Sign in</Link>
+            <Link to="/signup" className="navbar__btn navbar__btn--solid">Join</Link>
+          </div>
+        )}
       </div>
     </nav>
   );
