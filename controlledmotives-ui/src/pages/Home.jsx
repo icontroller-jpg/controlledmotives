@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import StoriesBar from '../components/StoriesBar';
 import CollectorCard from '../components/CollectorCard';
+import SwitchAccountModal from '../components/SwitchAccountModal';   // NEW — account switcher
+import { saveCurrentAccount } from '../lib/accounts';                // NEW — multi-account store
 import { loadWithBackup, snapshotUrl } from '../lib/backupFetch'; // CHANGED — local copy + CDN snapshot + live
 import './Home.css';
 
@@ -253,6 +255,7 @@ function RightSidebar() {
   const [loading,     setLoading]     = useState(!isGuest);
   const [failed,      setFailed]      = useState(false);
   const [showAllOpen, setShowAllOpen] = useState(false);
+  const [showSwitchOpen, setShowSwitchOpen] = useState(false);   // NEW — account switcher
 
   useEffect(() => {
     if (isGuest) return;
@@ -264,6 +267,11 @@ function RightSidebar() {
         setMe({
           username: profile.user?.username ?? null,
           avatar:   profile.artist?.profile_picture ?? null,
+        });
+        // NEW — keep the current user in the saved-accounts list
+        saveCurrentAccount({
+          username: profile.user?.username,
+          avatar:   profile.artist?.profile_picture,
         });
         setSuggestions(Array.isArray(suggested) ? suggested : []);
       })
@@ -313,7 +321,8 @@ function RightSidebar() {
             <Link to="/profile" className="rs-name">{me.username ?? '—'}</Link>
             <span className="rs-handle">@{me.username ?? '—'}</span>
           </div>
-          <button className="rs-switch-btn">Switch</button>
+          {/* CHANGED — opens the account switcher */}
+          <button className="rs-switch-btn" onClick={() => setShowSwitchOpen(true)}>Switch</button>
         </div>
       ) : null}
 
@@ -356,6 +365,11 @@ function RightSidebar() {
           onFollow={handleFollow}
           onClose={() => setShowAllOpen(false)}
         />
+      )}
+
+      {/* NEW — account switcher */}
+      {showSwitchOpen && (
+        <SwitchAccountModal onClose={() => setShowSwitchOpen(false)} />
       )}
     </aside>
   );
