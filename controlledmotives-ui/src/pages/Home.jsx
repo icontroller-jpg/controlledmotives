@@ -9,6 +9,19 @@ import { saveCurrentAccount } from '../lib/accounts';                // NEW — 
 import { loadWithBackup, snapshotUrl } from '../lib/backupFetch'; // CHANGED — local copy + CDN snapshot + live
 import './Home.css';
 
+// Visually hidden but still read by crawlers and screen readers.
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
+
 const ICONS = {
   home: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -431,6 +444,9 @@ export default function Home() {
       <LeftNav />
       <div className="page-body">
         <main className="feed-main">
+          {/* Single page heading for SEO / screen readers (Bing "H1 tag missing"). */}
+          <h1 style={VISUALLY_HIDDEN}>Controlled Motives: Luxury Art Marketplace</h1>
+
           <StoriesBar />
 
           {loading && artworks.length === 0 && Array.from({ length: 3 }).map((_, i) => (
