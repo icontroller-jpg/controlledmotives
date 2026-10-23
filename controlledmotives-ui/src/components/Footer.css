@@ -204,6 +204,32 @@
     flex-shrink: 0;
   }
 
+  /* Profile tab: long-press friendly (no text selection / iOS callout) */
+  .footer__mob-nav .footer__profile-tab {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Profile picture in place of the svg */
+  .footer__mob-nav .footer__avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    display: block;
+    box-sizing: border-box;
+    border: 1.5px solid transparent;
+    pointer-events: none; /* keep the press on the link, not the image */
+    transition: border-color 0.15s ease;
+  }
+
+  .footer__mob-nav .footer__profile-tab.active .footer__avatar {
+    border-color: var(--f-icon-act);
+  }
+
   /* Give body breathing room above fixed bar */
   body {
     padding-bottom: var(--f-mob-h);
