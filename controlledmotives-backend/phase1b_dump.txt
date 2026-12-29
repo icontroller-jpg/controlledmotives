@@ -1,0 +1,572 @@
+﻿
+
+===== profiles\models.py Post (1294-1434) =====
+class PostManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(is_active=True)
+
+
+class Post(models.Model):
+    title = models.CharField(max_length=255)
+    content = models.TextField()
+    caption = models.TextField(blank=True, null=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    image = models.ImageField(upload_to='images/', blank=True, null=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    flowers = models.PositiveIntegerField(default=0)
+    in_feed = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    blockchain_address = models.CharField(max_length=42, blank=True,
+                                          help_text="Blockchain wallet address for this post")
+    transaction_id = models.CharField(max_length=100, blank=True, help_text="Transaction ID for NFT minting")
+    token_id = models.CharField(max_length=100, blank=True, null=True)
+    buyer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True, blank=True,
+        related_name='purchased_posts'
+    )
+    artwork = models.ForeignKey(
+        'Artwork', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='posts',
+    )
+    edition_total = models.PositiveIntegerField(null=True, blank=True)
+    edition_sold = models.PositiveIntegerField(default=0)
+    razorpay_order_id = models.CharField(max_length=64, blank=True, null=True, db_index=True)
+    mint_date = models.DateTimeField(blank=True, null=True)
+    blockchain = models.CharField(max_length=50, blank=True, default='ethereum')
+    is_nft = models.BooleanField(default=False)
+    is_for_sale = models.BooleanField(default=True)
+    art_type = models.CharField(max_length=100, blank=True)
+    token_uri = models.URLField(max_length=500, blank=True, null=True)
+    voucher_signature = models.TextField(blank=True, null=True)
+    voucher_nonce = models.BigIntegerField(blank=True, null=True)
+    min_price_eth = models.CharField(max_length=50, blank=True, null=True)
+    mint_status = models.CharField(
+        max_length=20,
+        choices=[('pending', 'Pending'), ('voucher_ready', 'Voucher Ready'), ('minted', 'Minted'), ('failed', 'Failed')],
+        default='pending'
+    )
+    is_listed = models.BooleanField(default=False)
+
+    exhibition_title = models.CharField(max_length=255, blank=True, null=True)
+    exhibition_type = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        choices=[
+            ('solo', 'Solo exhibition'),
+            ('group', 'Group exhibition'),
+            ('curated', 'Curated show'),
+            ('art_fair', 'Art fair'),
+            ('pop_up', 'Pop-up'),
+            ('virtual', 'Virtual / online'),
+            ('permanent', 'Permanent collection'),
+            ('auction', 'Auction / sale'),
+        ],
+    )
+    curator = models.CharField(max_length=120, blank=True, null=True)
+    venue = models.CharField(max_length=180, blank=True, null=True)
+    city = models.CharField(max_length=80, blank=True, null=True)
+    exhibition_start = models.DateField(blank=True, null=True)
+    exhibition_end = models.DateField(blank=True, null=True)
+    press_note = models.TextField(blank=True, null=True)
+    admission = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        choices=[
+            ('free', 'Free'),
+            ('ticketed', 'Ticketed'),
+            ('invitation', 'By invitation'),
+            ('members', 'Members only'),
+        ],
+    )
+    artist_count = models.PositiveIntegerField(blank=True, null=True)
+
+    creation_method = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        choices=[
+            ('artist_created', 'Created entirely by the artist'),
+            ('artist_created_ai_assisted', 'Created by the artist with AI assistance'),
+            ('ai_generated', 'Generated primarily using AI'),
+            ('unknown', "Not specified / artist isn't sure"),
+        ],
+    )
+    ai_involvement = models.TextField(blank=True, default='')
+    ai_tools_declared = models.CharField(max_length=255, blank=True, default='')
+
+    objects = PostManager()
+
+    # FIXED: __str__ was defined twice (the first, returning content[:50],
+    # was silently overridden by the second).
+    def __str__(self):
+        return self.title
+
+    def generate_caption(self):
+        """Generate an AI-based caption using the post's content and title."""
+        try:
+            import openai  # FIXED: was never imported; the bare NameError was
+            # swallowed by the except below, so this always returned the fallback.
+            prompt = (
+                f"You're an AI expert in generating captions for artistic expression. "
+                f"Given the title: '{self.title}' and content: '{self.content}', "
+                "write a creative and engaging caption suitable for a social media post."
+            )
+            response = openai.Completion.create(
+                engine="text-davinci-003",
+                prompt=prompt,
+                max_tokens=50,
+                temperature=0.7,
+            )
+            self.caption = response.choices[0].text.strip()
+            return self.caption
+        except Exception as e:
+            self.caption = "Check out this amazing post!"
+            logger.warning(f"AI Caption Generation Error: {e}")
+            return self.caption
+
+
+class PostImage(models.Model):
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='post_images')
+    image = models.ImageField(upload_to='images/')
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order']
+
+    def __str__(self):
+        return f"Image {self.order} for {self.post.title}"
+
+
+
+===== C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\profiles\views.py :: buy_artwork (lines 2778-2798) =====
+def buy_artwork(request, artwork_id):
+    # NOTE: this records a buyer and contract address from the request body
+    # without verifying the MetaMask transaction on-chain, and never marks
+    # the artwork sold. Treat it as "intent" only until a verifier exists.
+    try:
+        artwork = Artwork.objects.get(id=artwork_id)
+        if artwork.is_sold:
+            return Response({'detail': 'Artwork is already sold.'}, status=status.HTTP_400_BAD_REQUEST)
+        metamask_tx = request.data.get('metamask_tx')
+        contract_address = request.data.get('contract_address')
+        if not metamask_tx or not contract_address:
+            return Response({'detail': 'Metamask transaction or contract address missing.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        artwork.buyer = request.user
+        artwork.contract_address = contract_address
+        artwork.save()
+        return Response({'detail': 'Purchase initiated.'}, status=status.HTTP_200_OK)
+    except Artwork.DoesNotExist:
+        return Response({'detail': 'Artwork not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+
+
+===== C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\wallet\views.py :: buy_artwork (lines 661-768) =====
+def buy_artwork(request):
+    """
+    POST /api/art/buy/
+
+    Requires an Idempotency-Key header — without it, @idempotent rejects
+    the request with 400 before this body ever runs. A retried request
+    (same key, same body) replays the cached response instead of settling
+    the sale twice.
+
+    Body:
+        artwork_id  : int   — ID of the Post to purchase
+        asset       : str   — asset to pay with, e.g. "ETH" or "USD"
+
+    Success:
+        {
+            "success":       true,
+            "sale_id":       42,
+            "gross_amount":  "1.000000000000000000",
+            "platform_fee":  "0.050000000000000000",
+            "seller_amount": "0.950000000000000000",
+            "asset":         "ETH"
+        }
+
+    Insufficient funds:
+        HTTP 402
+        { "requires_topup": true, "asset": "ETH", "required": "1.0", "available": "0.3" }
+
+    Other errors:
+        HTTP 400 / 404
+    """
+    artwork_id = request.data.get("artwork_id")
+    asset = (request.data.get("asset") or "ETH").upper().strip()
+
+    # ── Validate inputs ────────────────────────────────────────────────── #
+    if not artwork_id:
+        return Response({"error": "artwork_id is required."}, status=400)
+
+    if not asset:
+        return Response({"error": "asset is required."}, status=400)
+
+    # ── Fetch artwork ──────────────────────────────────────────────────── #
+    try:
+        post = Post.objects.select_related("user").get(pk=artwork_id)
+    except Post.DoesNotExist:
+        return Response({"error": "Artwork not found."}, status=404)
+
+    if not post.is_for_sale:
+        return Response({"error": "Artwork is no longer available."}, status=400)
+
+    if post.user == request.user:
+        return Response({"error": "You cannot buy your own artwork."}, status=400)
+
+    # ── Quick balance pre-check (non-locking, for fast feedback) ──────── #
+    buyer_bal = get_or_create_balance(request.user, asset)
+    gross_amount = Decimal(str(post.min_price_eth or post.price or "0"))
+
+    if buyer_bal.balance < gross_amount:
+        return Response(
+            {
+                "requires_topup": True,
+                "asset": asset,
+                "required": str(gross_amount),
+                "available": str(buyer_bal.balance),
+            },
+            status=402,
+        )
+
+    # ── Atomic settlement ─────────────────────────────────────────────── #
+    try:
+        sale = settle_art_sale(
+            buyer=request.user,
+            post=post,
+            asset=asset,
+        )
+    except InsufficientFundsError:
+        # Race condition: balance changed between pre-check and lock
+        buyer_bal.refresh_from_db()
+        return Response(
+            {
+                "requires_topup": True,
+                "asset": asset,
+                "required": str(gross_amount),
+                "available": str(buyer_bal.balance),
+            },
+            status=402,
+        )
+    except ValueError as e:
+        return Response({"error": str(e)}, status=400)
+    except Exception as e:
+        return Response({"error": f"Settlement failed: {str(e)}"}, status=500)
+
+    return Response(
+        {
+            "success": True,
+            "sale_id": sale.pk,
+            "gross_amount": str(sale.gross_amount),
+            "platform_fee": str(sale.platform_fee),
+            "seller_amount": str(sale.seller_amount),
+            "asset": sale.asset,
+        },
+        status=200,
+    )
+
+
+# =========================================================================== #
+#  execute_swap                                                                #
+# =========================================================================== #
+
+
+===== C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\wallet\views.py :: settle_art_sale (lines 531-657) =====
+def settle_art_sale(
+        buyer,
+        post: "Post",
+        asset: str,
+) -> ArtSale:
+    """
+    Atomically settle an artwork purchase in the internal ledger.
+
+    Steps:
+        1. Lock buyer, seller, and treasury AssetBalance rows.
+        2. Write the ArtSale record first, so every ledger entry below can
+           reference its id.
+        3. Debit buyer the full gross amount (ledger entry: ART_SALE_BUYER).
+        4. Credit seller their net share (ledger entry: ART_SALE_SELLER).
+        5. Credit TREASURY the platform fee (ledger entry: ART_SALE_FEE).
+        6. Mark the Post as sold.
+
+    Returns the saved ArtSale instance.
+    Raises InsufficientFundsError if buyer has insufficient funds.
+    Raises ValueError for other invalid states (e.g. bad price).
+    """
+    seller = post.user
+    gross_amount = Decimal(str(post.min_price_eth or post.price or "0"))
+
+    if gross_amount <= 0:
+        raise ValueError("Artwork has no valid price.")
+
+    fee_percent = PLATFORM_FEE_PERCENT
+    platform_fee = (gross_amount * fee_percent / Decimal("100")).quantize(Decimal("0.000000000000000001"))
+    seller_amount = gross_amount - platform_fee
+
+    treasury = get_treasury_user()
+
+    with db_transaction.atomic():
+        # ── Lock all three balance rows in a deterministic order ───────── #
+        # Ordering by user PK prevents deadlocks when two concurrent buys
+        # involve the same parties in opposite order. ledger.apply_entry()
+        # takes its own select_for_update() on the same rows below — that's
+        # a no-op re-lock inside this same transaction, not a second lock.
+        participants = sorted(
+            [buyer, seller, treasury],
+            key=lambda u: u.pk,
+        )
+        locked_balances = {
+            u.pk: AssetBalance.objects
+            .select_for_update()
+            .get_or_create(user=u, asset=asset)[0]
+            for u in participants
+        }
+
+        buyer_bal = locked_balances[buyer.pk]
+
+        # ── Check buyer can cover it before writing anything ──────────── #
+        if buyer_bal.balance < gross_amount:
+            raise InsufficientFundsError(
+                f"Balance {buyer_bal.balance} {asset} < {gross_amount} {asset} required."
+            )
+
+        # ── Record the sale FIRST — every ledger entry below references
+        # sale.id, so this has to exist before they're written ──────────── #
+        sale = ArtSale.objects.create(
+            buyer=buyer,
+            seller=seller,
+            post=post,
+            asset=asset,
+            gross_amount=gross_amount,
+            platform_fee=platform_fee,
+            seller_amount=seller_amount,
+            fee_percent=fee_percent,
+        )
+
+        # ── Debit buyer ────────────────────────────────────────────────── #
+        ledger.apply_entry(
+            user=buyer,
+            asset=asset,
+            entry_type=LedgerEntry.EntryType.DEBIT,
+            amount=gross_amount,
+            reason=LedgerEntry.Reason.ART_SALE_BUYER,
+            reference_type="art_sale",
+            reference_id=sale.id,
+        )
+
+        # ── Credit seller ──────────────────────────────────────────────── #
+        ledger.apply_entry(
+            user=seller,
+            asset=asset,
+            entry_type=LedgerEntry.EntryType.CREDIT,
+            amount=seller_amount,
+            reason=LedgerEntry.Reason.ART_SALE_SELLER,
+            reference_type="art_sale",
+            reference_id=sale.id,
+        )
+
+        # ── Credit treasury ────────────────────────────────────────────── #
+        ledger.apply_entry(
+            user=treasury,
+            asset=asset,
+            entry_type=LedgerEntry.EntryType.CREDIT,
+            amount=platform_fee,
+            reason=LedgerEntry.Reason.ART_SALE_FEE,
+            reference_type="art_sale",
+            reference_id=sale.id,
+        )
+
+        # ── Mark artwork as sold ───────────────────────────────────────── #
+        post.is_for_sale = False
+        post.mint_status = "minted"
+        post.buyer = buyer
+        post.save(update_fields=["is_for_sale", "mint_status", "buyer"])
+
+    return sale
+
+
+# =========================================================================== #
+#  Buy artwork endpoint                                                        #
+# =========================================================================== #
+#
+# CHANGED — this file previously defined buy_artwork TWICE: this
+# @idempotent-decorated version, and an identical-bodied duplicate further
+# down with no decorator at all. Python keeps only the last definition of
+# a name in a module, so whichever one URLconf pointed at was silently
+# running the UNDECORATED copy in production — meaning every double-click
+# or client/network retry on "Own Now" could settle the same sale twice,
+# with no Idempotency-Key check, no 409 on concurrent duplicates, nothing.
+# The duplicate has been deleted. This is now the only buy_artwork in the
+# module, so there is nothing left for Django to accidentally pick instead.
+#
+
+===== C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\profiles\views.py :: verify_razorpay_payment (lines 2562-2627) =====
+def verify_razorpay_payment(request):
+    order_id = request.data.get('razorpay_order_id')
+    payment_id = request.data.get('razorpay_payment_id')
+    signature = request.data.get('razorpay_signature')
+
+    if not (order_id and payment_id and signature):
+        return Response({'error': 'Missing Razorpay verification fields.'}, status=400)
+
+    obj, model = None, None
+    for candidate_model in (Post, Artwork):
+        found = candidate_model.objects.filter(razorpay_order_id=order_id).first()
+        if found:
+            obj, model = found, candidate_model
+            break
+
+    if obj is None:
+        # No Post/Artwork carries this order id — maybe a pending subscription order.
+        pending = cache.get(RAZORPAY_PENDING_SUB_PREFIX + order_id)
+        if pending is None:
+            return Response({'error': 'No item matches this order.'}, status=404)
+        if pending['user_id'] != request.user.id:
+            return Response({'error': 'This order does not belong to you.'}, status=403)
+
+        expected = hmac.new(
+            RAZORPAY_KEY_SECRET.encode(),
+            msg=f'{order_id}|{payment_id}'.encode(),
+            digestmod=hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return Response({'error': 'Signature verification failed.'}, status=400)
+
+        _apply_subscription_plan(pending['user_id'], pending['plan_key'], payment_id)
+        cache.delete(RAZORPAY_PENDING_SUB_PREFIX + order_id)
+        return Response({'ok': True, 'plan_key': pending['plan_key']})
+
+    if obj.buyer_id != request.user.id:
+        return Response({'error': 'This order does not belong to you.'}, status=403)
+
+    expected = hmac.new(
+        RAZORPAY_KEY_SECRET.encode(),
+        msg=f'{order_id}|{payment_id}'.encode(),
+        digestmod=hashlib.sha256,
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected, signature):
+        _update_attempt_log(
+            order_id,
+            status=PurchaseAttemptLog.Status.SIGNATURE_MISMATCH,
+            razorpay_payment_id=payment_id,
+            failure_reason="HMAC signature did not match.",
+        )
+        return Response({'error': 'Signature verification failed.'}, status=400)
+
+    _mark_sold(obj, model, payment_id)
+
+    _update_attempt_log(
+        order_id,
+        status=PurchaseAttemptLog.Status.PAYMENT_CAPTURED,
+        razorpay_payment_id=payment_id,
+    )
+
+    serializer_cls = PostSerializer if model is Post else ArtworkSerializer
+    serializer = serializer_cls(obj, context={'request': request})
+    return Response(serializer.data)
+
+
+
+===== C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\profiles\views.py :: razorpay_webhook (lines 2631-2694) =====
+def razorpay_webhook(request):
+    signature = request.META.get('HTTP_X_RAZORPAY_SIGNATURE')
+    if not signature or not RAZORPAY_WEBHOOK_SECRET:
+        return Response({'error': 'Webhook not configured or signature missing.'}, status=400)
+
+    body = request.body
+    expected = hmac.new(RAZORPAY_WEBHOOK_SECRET.encode(), msg=body, digestmod=hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        return Response({'error': 'Invalid webhook signature.'}, status=400)
+
+    event = request.data
+    event_type = event.get('event')
+    payload = event.get('payload', {}).get('payment', {}).get('entity', {})
+    order_id = payload.get('order_id')
+    payment_id = payload.get('id')
+    notes = payload.get('notes', {}) or {}
+    content_type = notes.get('content_type', 'post')
+    error_description = payload.get('error_description', '')
+
+    if not order_id:
+        return Response({'ok': True, 'ignored': True})
+
+    if content_type == 'subscription':
+        plan_key = notes.get('plan_key')
+        user_id = notes.get('user_id')
+        if event_type == 'payment.captured' and plan_key and user_id:
+            _apply_subscription_plan(int(user_id), plan_key, payment_id)
+            cache.delete(RAZORPAY_PENDING_SUB_PREFIX + order_id)
+        return Response({'ok': True})
+
+    model = PURCHASABLE_MODELS.get(content_type, Post)
+    obj = model.objects.filter(razorpay_order_id=order_id).first()
+    if not obj:
+        return Response({'ok': True, 'ignored': True})
+
+    if event_type == 'payment.captured':
+        _mark_sold(obj, model, payment_id)
+        # Covers the case where the webhook (not the frontend verify call) is
+        # what actually confirms the sale — e.g. the buyer closed the tab.
+        _update_attempt_log(
+            order_id,
+            status=PurchaseAttemptLog.Status.PAYMENT_CAPTURED,
+            razorpay_payment_id=payment_id,
+        )
+    elif event_type == 'payment.failed':
+        if not _is_sold(obj, model):
+            obj.is_for_sale = True
+            if model is Post:
+                obj.mint_status = 'failed'
+            obj.save()
+        _update_attempt_log(
+            order_id,
+            status=PurchaseAttemptLog.Status.PAYMENT_FAILED,
+            razorpay_payment_id=payment_id or "",
+            failure_reason=error_description or "Payment failed (no reason given by Razorpay).",
+        )
+
+    return Response({'ok': True})
+
+
+# ──────────────────────────────────────────────
+# SEARCH / MISC
+# ──────────────────────────────────────────────
+
+
+===== resale / royalty mentions =====
+
+===== staff / role checks =====
+
+profiles\admin.py:24:    list_display = ['username', 'email', 'plan', 'is_artist', 'is_collector', 'is_staff']
+profiles\admin.py:25:    list_filter  = ['plan', 'is_artist', 'is_collector', 'is_staff']
+profiles\views.py:46:    AllowAny, IsAdminUser, IsAuthenticated, IsAuthenticatedOrReadOnly, SAFE_METHODS,
+profiles\views.py:935:            "is_staff": getattr(user, 'is_staff', False),  # powers the admin-console guard on the frontend
+profiles\views.py:1127:        if artwork.artist_id != request.user.id and not request.user.is_staff:
+profiles\views.py:1147:        if artwork.artist_id != request.user.id and not request.user.is_staff:
+profiles\views.py:1165:        if artwork.artist_id != request.user.id and not request.user.is_staff:
+profiles\views.py:1185:    def has_permission(self, request, view):
+profiles\views.py:1186:        return request.method in SAFE_METHODS or bool(request.user and request.user.is_staff)
+profiles\views.py:1207:        if artist.user_id != self.request.user.id and not self.request.user.is_staff:
+profiles\views.py:1211:        if not request.user.is_staff:
+profiles\views.py:1298:        if artwork.artist_id != self.request.user.id and not self.request.user.is_staff:
+profiles\views.py:1438:        if user.is_authenticated and user.is_staff:
+profiles\views.py:1446:        is_staff = request.user.is_authenticated and request.user.is_staff
+profiles\views.py:1448:        if username and not is_staff:
+profiles\views.py:1462:        elif request.user.is_authenticated and not is_staff:
+profiles\views.py:1629:        if post.user != request.user and not request.user.is_staff:
+profiles\views.py:1635:        if post.user != request.user and not request.user.is_staff:
+profiles\views.py:1693:        if post.user != request.user and not request.user.is_staff:
+profiles\views.py:1734:    if post.user_id != request.user.id and not request.user.is_staff:
+profiles\views.py:1957:@permission_classes([IsAdminUser])
+profiles\views.py:3128:        is_staff = bool(request.user and request.user.is_authenticated and request.user.is_staff)
+profiles\views.py:3130:        if not (is_staff or has_key):
+wallet\binance_treasury_views.py:26:from rest_framework.permissions import IsAdminUser
+wallet\binance_treasury_views.py:89:@permission_classes([IsAdminUser])
+
+
