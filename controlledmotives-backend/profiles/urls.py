@@ -9,7 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.http import HttpResponse, JsonResponse
 import requests as req
 from .views import ThrottledTokenObtainPairView
-from . import views
+from . import views, studio_film
 from .views import (
     AllArtistsAPIView,
     RegisterArtistView,
@@ -72,6 +72,7 @@ from .views import (
     gallery_invite_decline,
     CatalogueForYouView,
     catalogue_events,
+    InvitationRequestViewSet,
 )
 from dj_rest_auth.registration.views import RegisterView
 
@@ -167,6 +168,7 @@ router.register(r'abstract-art',       AbstractArtViewSet,           basename='a
 router.register(r'conceptual-mixed',   ConceptualMixedMediaViewSet,  basename='conceptual-mixed')
 router.register(r'fashion-art',        FashionWearableArtViewSet,    basename='fashion-art')
 router.register(r'fine-arts-type',     FineArtsViewSet,              basename='fine-arts')
+router.register(r'invitations',        InvitationRequestViewSet,     basename='invitation')
 
 
 # ── URL patterns ───────────────────────────────────────────────────────────
@@ -306,6 +308,14 @@ urlpatterns = [
 
     path("share/track/", ShareTrackView.as_view(), name="share-track"),
     path("share/visit/", ReferralVisitView.as_view(), name="share-visit"),
+
+    # ── Private advisor desk (own auth; see desk/) ─────────────────────────
+    path('api/desk/', include('desk.urls')),
+
+    # ── Open banking API (escrow, finance, tax estimate) ────────────────────
+    path('api/v1/', include('openbank.urls')),
+    path('api/studio-film/', studio_film.StudioFilm.as_view()),
+    path('api/studio-film/<str:username>/', studio_film.StudioFilmRead.as_view()),
 
     # ── Router ─────────────────────────────────────────────────────────────
     path('api/', include(router.urls)),

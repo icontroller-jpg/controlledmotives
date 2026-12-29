@@ -12,7 +12,7 @@ from .models import (
     FashionArt, Feedback, FiatWallet, FineArt, GalleryArtist, KIND_CHOICES, Like,
     Notification, Painting, PhotographyContent, Post, PostImage, Profile,
     ProvenanceEvent, SubscriptionPlan, ThriftStoreItem, UserSettings,
-    UserSubscription, VirtualInteractiveArt,
+    UserSubscription, VirtualInteractiveArt, InvitationRequest,
 )
 
 User = get_user_model()
@@ -909,3 +909,51 @@ class ReferralVisitSerializer(serializers.Serializer):
         if not v.startswith("/"):
             raise serializers.ValidationError("Path must start with '/'.")
         return v
+
+# ── Invitation requests (public form + admin review) ───────────────────────
+
+class InvitationRequestCreateSerializer(serializers.ModelSerializer):
+    """What the public form may send. Nothing about review state is accepted."""
+    range = serializers.CharField(source='budget_range', required=False, allow_blank=True, max_length=60)
+
+    class Meta:
+        model = InvitationRequest
+        fields = ['name', 'email', 'interest', 'artwork_types', 'range']
+
+    def validate_name(self, value):
+        value = value.strip()
+        if len(value) < 2:
+            raise serializers.ValidationError('Please tell us your name.')
+        return value
+
+    def validate_interest(self, value):
+        value = value.strip()
+        if len(value) < 10:
+            raise serializers.ValidationError('A sentence or two will do.')
+        return value
+
+    def validate_artwork_types(self, value):
+        if (not isinstance(value, list) or len(value) > 10
+                or not all(isinstance(v, str) and 0 < len(v) <= 40 for v in value)):
+            raise serializers.ValidationError('Invalid selection.')
+        return value
+
+
+class InvitationRequestAdminSerializer(serializers.ModelSerializer):
+    """Admin view: everything, with only status and notes editable."""
+    range = serializers.CharField(source='budget_range', read_only=True)
+    reviewed_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = InvitationRequest
+        fields = [
+            'id', 'name', 'email', 'interest', 'artwork_types', 'range',
+            'status', 'admin_notes', 'reviewed_at', 'reviewed_by', 'created_at',
+        ]
+        read_only_fields = [
+            'id', 'name', 'email', 'interest', 'artwork_types', 'range',
+            'reviewed_at', 'reviewed_by', 'created_at',
+        ]
+
+    def get_reviewed_by(self, obj):
+        return obj.reviewed_by.get_username() if obj.reviewed_by else None

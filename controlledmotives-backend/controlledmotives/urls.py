@@ -9,10 +9,10 @@ urlpatterns = [
 
     path('api/', include('profiles.profile_urls')),
 
-
+    path('api/v1/', include('openbank.urls')),
     # ── AUTH / USERS / PROFILES (ALL CORE API HERE) ───────
     path('api/', include('profiles.urls')),
-
+    path('api/verify/', include('artwork_intelligence.verify_urls')),
     # ── STORIES ────────────────────────────────────────────
     path('api/stories/', include('stories.urls')),
 

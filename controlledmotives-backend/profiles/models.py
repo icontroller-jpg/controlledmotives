@@ -2020,3 +2020,42 @@ class ReferralVisit(models.Model):
 
     def __str__(self):
         return f"{self.ref or 'anon'} → {self.landing_path}"
+
+
+# ── Append to the END of profiles/models.py ─────────────────────────────
+from django.conf import settings
+from django.db import models
+
+
+class InvitationRequest(models.Model):
+    """A request submitted on the public /invitation form, reviewed in Admin."""
+
+    class Status(models.TextChoices):
+        NEW = 'new', 'New'
+        REVIEWING = 'reviewing', 'Reviewing'
+        APPROVED = 'approved', 'Approved'
+        DECLINED = 'declined', 'Declined'
+
+    # What the visitor submitted
+    name = models.CharField(max_length=120)
+    email = models.EmailField()
+    interest = models.CharField(max_length=280)
+    artwork_types = models.JSONField(default=list, blank=True)   # e.g. ["Painting", "Sculpture"]
+    budget_range = models.CharField(max_length=60, blank=True)   # optional
+
+    # Admin review
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.NEW, db_index=True)
+    admin_notes = models.TextField(blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='+',
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.name} <{self.email}> [{self.status}]'

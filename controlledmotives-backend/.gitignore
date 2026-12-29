@@ -33,3 +33,6 @@ Thumbs.db
 .env
 
 staticfiles/
+
+# Private advisor desk uploads
+private_media/

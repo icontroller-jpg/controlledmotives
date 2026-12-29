@@ -379,7 +379,7 @@ def google_auth(request):
     token = request.data.get("token")
     code = request.data.get("code")
     raw_user_type = request.data.get("user_type")  # no default — None if absent
-    redirect_uri = "https://api.controlledmotives.com/auth/callback"
+    redirect_uri = f"{settings.API_URL}/auth/callback"
 
     client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
@@ -459,7 +459,7 @@ def google_callback(request):
 
     client_id = os.environ.get("GOOGLE_CLIENT_ID") or os.environ.get("VITE_GOOGLE_CLIENT_ID")
     client_secret = os.environ.get("GOOGLE_CLIENT_SECRET")
-    redirect_uri = "https://api.controlledmotives.com/auth/callback"
+    redirect_uri = f"{settings.API_URL}/auth/callback"
 
     try:
         token_res = _GOOGLE_HTTP.post(
@@ -501,7 +501,7 @@ def google_callback(request):
 
     refresh = RefreshToken.for_user(user)
     return redirect(
-        f"https://controlledmotives.com/auth/callback"
+        f"{settings.FRONTEND_URL}/auth/callback"
         f"?access={str(refresh.access_token)}"
         f"&refresh={str(refresh)}"
         f"&user_type={user.user_type}"
@@ -3874,3 +3874,55 @@ class ReferralVisitView(_ShareBeaconView):
             landing_path=data["path"],
             visitor_id=data["visitor_id"],
         )
+
+
+# ── Append to the END of profiles/views.py ──────────────────────────────
+from django.utils import timezone
+from rest_framework import mixins, viewsets
+from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.throttling import AnonRateThrottle
+
+from .models import InvitationRequest
+from .serializers import InvitationRequestAdminSerializer, InvitationRequestCreateSerializer
+
+
+class InvitationSubmitThrottle(AnonRateThrottle):
+    """Keeps the public form from being flooded."""
+    rate = '5/hour'
+
+
+class InvitationRequestViewSet(mixins.CreateModelMixin,
+                               mixins.ListModelMixin,
+                               mixins.RetrieveModelMixin,
+                               mixins.UpdateModelMixin,
+                               viewsets.GenericViewSet):
+    """
+    POST   /api/invitations/        public, throttled  (the /invitation form)
+    GET    /api/invitations/        staff only         (Admin > Invitations)
+    PATCH  /api/invitations/<id>/   staff only         (status, admin_notes)
+    """
+    queryset = InvitationRequest.objects.select_related('reviewed_by')
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_permissions(self):
+        if self.action == 'create':
+            return [AllowAny()]
+        return [IsAdminUser()]   # same is_staff flag the Admin page checks
+
+    def get_throttles(self):
+        if self.action == 'create':
+            return [InvitationSubmitThrottle()]
+        return super().get_throttles()
+
+    def get_serializer_class(self):
+        if self.action == 'create':
+            return InvitationRequestCreateSerializer
+        return InvitationRequestAdminSerializer
+
+    def perform_update(self, serializer):
+        status_changed = ('status' in serializer.validated_data
+                          and serializer.validated_data['status'] != serializer.instance.status)
+        extra = {}
+        if status_changed:
+            extra = {'reviewed_by': self.request.user, 'reviewed_at': timezone.now()}
+        serializer.save(**extra)

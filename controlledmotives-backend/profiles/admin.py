@@ -5,7 +5,7 @@ from .models import (
     Artwork, DrawingArt, Artist, Flower, ArtType,
     AestheticMoment, Like, Notification, Rating,
     VirtualInteractiveArt, Feedback, PostImage, Post, Follow,
-    Plan, SubscriptionPlan, UserSubscription, CustomUser
+    Plan, SubscriptionPlan, UserSubscription, CustomUser, InvitationRequest
 )
 
 
@@ -208,3 +208,11 @@ class ReferralVisitAdmin(admin.ModelAdmin):
     list_filter = ("channel", "campaign")
     search_fields = ("ref", "landing_path", "visitor_id")
     date_hierarchy = "created_at"
+
+
+@admin.register(InvitationRequest)
+class InvitationRequestAdmin(admin.ModelAdmin):
+    list_display = ("name", "email", "status", "created_at")
+    list_filter = ("status",)
+    search_fields = ("name", "email", "interest")
+    readonly_fields = ("created_at", "reviewed_at", "reviewed_by")

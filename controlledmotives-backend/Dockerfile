@@ -16,8 +16,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN SECRET_KEY=dummy-build-time-key python manage.py collectstatic --noinput
+RUN BUILDING_IMAGE=True SECRET_KEY=dummy-build-time-key python manage.py collectstatic --noinput
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate && gunicorn controlledmotives.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120"]
+CMD ["gunicorn", "controlledmotives.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "120"]
