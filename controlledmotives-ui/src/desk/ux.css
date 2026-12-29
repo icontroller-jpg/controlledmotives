@@ -1,0 +1,12 @@
+/* Clearer sign-in and a "where things are" guide on Today */
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line, #d8d3c8); margin: 4px 0 14px; }
+.seg button { all: unset; cursor: pointer; text-align: center; padding: 11px 8px; font: 500 14px var(--sans, system-ui); letter-spacing: .02em; }
+.seg button + button { border-left: 1px solid var(--line, #d8d3c8); }
+.seg button.on { background: var(--ink, #1c1a17); color: var(--paper, #fffdf8); }
+.seg button:focus-visible { outline: 2px solid var(--ink, #1c1a17); outline-offset: 2px; }
+.gate-help { margin: 0 0 14px; font-size: 14px; line-height: 1.5; }
+.guide { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.guide a { display: grid; align-content: start; gap: 4px; padding: 14px 16px; border: 1px solid var(--line, #d8d3c8); text-decoration: none; color: inherit; height: 100%; }
+.guide a:hover, .guide a:focus-visible { border-color: var(--ink, #1c1a17); }
+.guide strong { font: 500 18px var(--serif, Georgia, serif); }
+.guide span { font-size: 14px; line-height: 1.45; color: var(--muted, #6b655b); }

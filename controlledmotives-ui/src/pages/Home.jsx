@@ -1,484 +1,325 @@
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { Link, useLocation } from 'react-router-dom';
-import { api } from '../api';
-import StoriesBar from '../components/StoriesBar';
-import CollectorCard from '../components/CollectorCard';
-import SwitchAccountModal from '../components/SwitchAccountModal';   // NEW — account switcher
-import { saveCurrentAccount } from '../lib/accounts';                // NEW — multi-account store
-import { loadWithBackup, snapshotUrl } from '../lib/backupFetch'; // CHANGED — local copy + CDN snapshot + live
-import './Home.css';
+import { Link } from 'react-router-dom';
+import './Landing.css';
+
+// Where the quiet call to action leads: the invitation request form.
+const INVITE_TO = '/invitation';
 
 // Visually hidden but still read by crawlers and screen readers.
 const VISUALLY_HIDDEN = {
-  position: 'absolute',
-  width: '1px',
-  height: '1px',
-  padding: 0,
-  margin: '-1px',
-  overflow: 'hidden',
-  clip: 'rect(0, 0, 0, 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
+  position: 'absolute', width: '1px', height: '1px', padding: 0, margin: '-1px',
+  overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0,
 };
 
-const ICONS = {
-  home: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 12L12 4l9 8" /><path d="M5 10v9a1 1 0 001 1h4v-5h4v5h4a1 1 0 001-1v-9" />
-    </svg>
-  ),
-  compass: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" /><path d="M16.5 7.5l-3.4 5.1-5.1 1.7 1.7-5.1 5.1-3.4z" />
-    </svg>
-  ),
-  search: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="7" /><path d="M16.5 16.5l4 4" />
-    </svg>
-  ),
-  upload: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" />
-      <path d="M21 15l-5-5L5 21" />
-    </svg>
-  ),
-  bell: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 01-3.46 0" />
-    </svg>
-  ),
-  profile: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.582-7 8-7s8 3 8 7" />
-    </svg>
-  ),
-  moments: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <circle cx="12" cy="12" r="4" />
-      <line x1="12" y1="3" x2="12" y2="7" />
-      <line x1="12" y1="17" x2="12" y2="21" />
-      <line x1="3" y1="12" x2="7" y2="12" />
-      <line x1="17" y1="12" x2="21" y2="12" />
-    </svg>
-  ),
-  settings: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
-    </svg>
-  ),
+/* ── Photography: set a path or URL to replace a drawn scene. Empty = drawn scene. ── */
+const IMAGES = {
+  hero: '/images/hero.jpg',  // opening gallery photograph
+  work: '/images/work.jpg',            // "Art begins as an encounter" (portrait 4:5)
+  ownership: '/images/ownership.jpg',  // "To own is to be entrusted"
+  studio: '/images/studio.jpg',        // "The maker, before the market" (landscape 5:4)
+  gallery: '/images/gallery.jpg',      // "Distinguished galleries" (landscape 5:4)
+  room: '/images/room.jpg',            // private viewing room (the lantern reveals this)
 };
 
-const NAV_ITEMS = [
-  { icon: ICONS.home,    label: 'Home',          to: '/' },
-  { icon: ICONS.search,  label: 'Search',        to: '/search' },
-  { icon: ICONS.moments, label: 'Moments',       to: '/moments' },
-  { icon: ICONS.bell,    label: 'Notifications', to: '/notifications' },
-  { icon: ICONS.upload,  label: 'Create',        to: '/upload' },
-  { icon: ICONS.profile, label: 'Profile',       to: '/profile' },
-];
+// Shows the photograph; if the file is missing or fails to load, falls back
+// to the drawn scene instead of leaving a blank section.
+function Scene({ src, children }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return children;
+  return <img className="lx-img" src={src} alt="" onError={() => setFailed(true)} />;
+}
 
-function LeftNav() {
-  const location = useLocation();
+/* ── Scenes (drawn stand-ins) ── */
+
+function HeroScene() {
   return (
-    <nav className="leftnav" aria-label="Main navigation">
-      <div className="leftnav-inner">
-        <div className="leftnav-top">
-          <ul className="leftnav-list">
-            {NAV_ITEMS.map(({ icon, label, to }) => {
-              const active = location.pathname === to;
-              return (
-                <li key={to}>
-                  <Link
-                    to={to}
-                    className={`leftnav-item${active ? ' leftnav-item--active' : ''}`}
-                    aria-label={label}
-                  >
-                    <span className="leftnav-icon">{icon}</span>
-                    <span className="leftnav-label">{label}</span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        <div className="leftnav-bottom">
-          <Link to="/settings" className="leftnav-item" aria-label="Settings">
-            <span className="leftnav-icon">{ICONS.settings}</span>
-            <span className="leftnav-label">Settings</span>
-          </Link>
-        </div>
-      </div>
-    </nav>
+    <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <linearGradient id="hWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1b1815" /><stop offset=".75" stopColor="#3a332b" /><stop offset="1" stopColor="#262019" /></linearGradient>
+        <linearGradient id="hFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2b251d" /><stop offset="1" stopColor="#0b0a09" /></linearGradient>
+        <linearGradient id="hShaft" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stopColor="#f6e2b4" stopOpacity=".5" /><stop offset="1" stopColor="#f6e2b4" stopOpacity=".05" /></linearGradient>
+        <radialGradient id="hVig" cx=".55" cy=".45" r=".75"><stop offset=".45" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".78" /></radialGradient>
+        <filter id="hB1" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16" /></filter>
+        <filter id="hB2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7" /></filter>
+        <filter id="hGrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4" /><feColorMatrix values="0 0 0 0 .6  0 0 0 0 .55  0 0 0 0 .48  0 0 0 .5 0" /></filter>
+      </defs>
+      <rect width="1600" height="650" fill="url(#hWall)" />
+      <rect y="650" width="1600" height="250" fill="url(#hFloor)" />
+      <rect y="640" width="1600" height="10" fill="#14110e" />
+      <polygon points="330,-10 470,-10 820,650 600,650" fill="url(#hShaft)" filter="url(#hB1)" />
+      <polygon points="560,60 770,60 830,650 600,650" fill="#f0d9a8" opacity=".2" filter="url(#hB1)" />
+      <polygon points="600,650 830,650 990,860 500,860" fill="#f4dfb0" opacity=".26" filter="url(#hB1)" />
+      <rect x="160" y="250" width="200" height="290" fill="#0f0e0d" />
+      <rect x="170" y="262" width="180" height="266" fill="#223130" />
+      <rect x="170" y="262" width="180" height="90" fill="#35504b" opacity=".8" />
+      <rect x="892" y="202" width="440" height="380" fill="#0b0a09" opacity=".8" filter="url(#hB2)" />
+      <rect x="900" y="190" width="440" height="380" fill="#171310" />
+      <rect x="930" y="220" width="380" height="320" fill="#5e3b29" />
+      <rect x="930" y="220" width="380" height="150" fill="#b07a42" opacity=".9" filter="url(#hB2)" />
+      <rect x="930" y="395" width="380" height="145" fill="#241914" filter="url(#hB2)" />
+      <rect x="930" y="220" width="380" height="320" fill="#f6e2b4" opacity=".07" />
+      <rect x="930" y="690" width="380" height="24" fill="#12100d" />
+      <rect x="930" y="690" width="380" height="3" fill="#6a5b46" />
+      <rect x="950" y="714" width="14" height="40" fill="#0d0b09" />
+      <rect x="1276" y="714" width="14" height="40" fill="#0d0b09" />
+      <circle cx="700" cy="592" r="16" fill="#080706" />
+      <path d="M683 612 q17 -7 34 0 l8 92 l-7 0 l-4 80 h-9 l-3 -70 l-3 70 h-9 l-4 -80 l-7 0 z" fill="#080706" />
+      <rect width="1600" height="900" filter="url(#hGrain)" opacity=".3" />
+      <rect width="1600" height="900" fill="url(#hVig)" />
+    </svg>
   );
 }
 
-// How many suggestions show in the sidebar before "see all" is needed.
-const SIDEBAR_PREVIEW_COUNT = 5;
-
-function getInitials(u) {
-  return (u || '??').slice(0, 2).toUpperCase();
-}
-
-function getAvatarColor(u) {
-  const colors = ['#F5D6E8', '#D6F5EE', '#E8D6F5', '#F5EED6', '#D6E8F5'];
-  return colors[(u?.charCodeAt(0) ?? 0) % colors.length];
-}
-
-/* ── Single suggested-user row, shared by the sidebar and modal ── */
-function SuggestionRow({ user, isFollowing, onFollow }) {
+function PlasterScene() {
   return (
-    <div className="rs-suggest">
-      <div
-        className="rs-suggest-av"
-        style={{
-          background: user.profile_image_url ? 'transparent' : getAvatarColor(user.username),
-          overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >
-        {user.profile_image_url
-          ? <img src={user.profile_image_url} alt={user.username} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-          : getInitials(user.username)}
-      </div>
-      <div className="rs-suggest-info">
-        <Link to={`/profile/${user.username}`} className="rs-suggest-name">{user.username}</Link>
-        <span className="rs-suggest-sub">{isFollowing ? 'following' : 'suggested for you'}</span>
-      </div>
-      <button
-        className={`follow-btn${isFollowing ? ' follow-btn--following' : ''}`}
-        onClick={() => onFollow(user)}
-      >
-        {isFollowing ? 'following' : 'follow'}
-      </button>
-    </div>
+    <svg viewBox="0 0 800 1000" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <filter id="aPlaster" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".010 .018" numOctaves="5" seed="7" result="n" /><feDiffuseLighting in="n" surfaceScale="9" diffuseConstant="1.05" lightingColor="#efe0c2"><feDistantLight azimuth="215" elevation="24" /></feDiffuseLighting></filter>
+        <filter id="aPaint" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="4" seed="11" result="n" /><feDiffuseLighting in="n" surfaceScale="5" diffuseConstant="1.1" lightingColor="#a9714a"><feDistantLight azimuth="215" elevation="26" /></feDiffuseLighting></filter>
+        <filter id="aShadow" x="-20%" y="-20%" width="150%" height="150%"><feGaussianBlur stdDeviation="22" /></filter>
+        <linearGradient id="aFall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".55" /></linearGradient>
+      </defs>
+      <rect width="800" height="1000" filter="url(#aPlaster)" />
+      <rect x="170" y="190" width="520" height="680" fill="#000" opacity=".5" filter="url(#aShadow)" />
+      <rect x="150" y="150" width="520" height="680" filter="url(#aPaint)" />
+      <rect width="800" height="1000" fill="url(#aFall)" />
+    </svg>
   );
 }
 
-/* ── Skeletons ───────────────────────────────────────────────── */
-function ProfileSkeleton() {
+function PlinthScene() {
   return (
-    <div className="rs-profile" aria-hidden="true">
-      <div className="skel skel-av skel-av--lg" />
-      <div className="rs-info">
-        <div className="skel skel-line skel-line--name" />
-        <div className="skel skel-line skel-line--sub" />
-      </div>
-    </div>
+    <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <linearGradient id="oCone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f6e2b4" stopOpacity=".5" /><stop offset="1" stopColor="#f6e2b4" stopOpacity=".06" /></linearGradient>
+        <linearGradient id="oPlinth" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#9c8d77" /><stop offset=".55" stopColor="#d8ccb7" /><stop offset="1" stopColor="#6e6252" /></linearGradient>
+        <radialGradient id="oStone" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#f3ead9" /><stop offset=".6" stopColor="#b2a58f" /><stop offset="1" stopColor="#50473b" /></radialGradient>
+        <radialGradient id="oVig" cx=".6" cy=".5" r=".75"><stop offset=".4" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".85" /></radialGradient>
+        <filter id="oB" x="-30%" y="-10%" width="160%" height="120%"><feGaussianBlur stdDeviation="20" /></filter>
+        <filter id="oB2"><feGaussianBlur stdDeviation="10" /></filter>
+      </defs>
+      <rect width="1600" height="900" fill="#0d0c0b" />
+      <polygon points="1000,-10 1160,-10 1360,700 800,700" fill="url(#oCone)" filter="url(#oB)" />
+      <ellipse cx="1080" cy="760" rx="300" ry="38" fill="#f1dcaa" opacity=".3" filter="url(#oB2)" />
+      <rect x="0" y="770" width="1600" height="130" fill="#080807" />
+      <rect x="980" y="560" width="200" height="210" fill="url(#oPlinth)" />
+      <rect x="980" y="560" width="200" height="6" fill="#efe6d3" />
+      <path d="M1010 556 C1000 490 1040 430 1085 428 C1130 426 1165 480 1152 556 Z" fill="url(#oStone)" />
+      <rect width="1600" height="900" fill="url(#oVig)" />
+    </svg>
   );
 }
 
-function SuggestionRowSkeleton() {
+function StudioScene() {
   return (
-    <div className="rs-suggest" aria-hidden="true">
-      <div className="skel skel-av" />
-      <div className="rs-suggest-info">
-        <div className="skel skel-line skel-line--name" />
-        <div className="skel skel-line skel-line--sub" />
-      </div>
-      <div className="skel skel-btn" />
-    </div>
+    <svg viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <linearGradient id="sWall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a241e" /><stop offset="1" stopColor="#4a4034" /></linearGradient>
+        <linearGradient id="sPane" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff3d6" /><stop offset="1" stopColor="#f0d7a0" /></linearGradient>
+        <linearGradient id="sFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3b3329" /><stop offset="1" stopColor="#17130f" /></linearGradient>
+        <filter id="sB" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6" /></filter>
+        <filter id="sB2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="30" /></filter>
+      </defs>
+      <rect width="1000" height="800" fill="url(#sWall)" />
+      <rect y="560" width="1000" height="240" fill="url(#sFloor)" />
+      <rect x="90" y="90" width="420" height="440" fill="#f6e4b8" opacity=".5" filter="url(#sB2)" />
+      <rect x="110" y="110" width="380" height="400" fill="#171310" />
+      <rect x="124" y="124" width="112" height="372" fill="url(#sPane)" />
+      <rect x="250" y="124" width="112" height="372" fill="url(#sPane)" />
+      <rect x="376" y="124" width="100" height="372" fill="url(#sPane)" />
+      <polygon points="124,560 236,560 420,760 150,760" fill="#f5dfaf" opacity=".34" filter="url(#sB)" />
+      <polygon points="250,560 362,560 590,760 440,760" fill="#f5dfaf" opacity=".34" filter="url(#sB)" />
+      <path d="M690 330 L640 700 M780 330 L830 700 M735 330 L735 640" stroke="#0c0a08" strokeWidth="9" fill="none" />
+      <rect x="650" y="300" width="170" height="230" fill="#0f0d0b" />
+      <rect x="650" y="300" width="170" height="230" fill="#e8c98f" opacity=".1" />
+      <rect x="640" y="534" width="190" height="10" fill="#0c0a08" />
+      <rect width="1000" height="800" fill="#000" opacity=".12" />
+    </svg>
   );
 }
 
-/* ── Suggestions list (loading / data) ───────────────────────── */
-function SuggestionsList({ suggestions, loading, followed, onFollow, skeletonCount = 4 }) {
-  if (loading) {
-    return Array.from({ length: skeletonCount }).map((_, i) => (
-      <SuggestionRowSkeleton key={i} />
-    ));
-  }
-  return suggestions.map(u => (
-    <SuggestionRow
-      key={u.id}
-      user={u}
-      isFollowing={!!followed[u.id]}
-      onFollow={onFollow}
-    />
-  ));
-}
-
-/* ── Overlay modal showing the full suggestions list ─────────── */
-function SuggestionsModal({ suggestions, followed, onFollow, onClose }) {
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="suggestions-modal-overlay"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        className="suggestions-modal"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Suggested for you"
-      >
-        <div className="suggestions-modal-header">
-          Suggested for you
-          <button
-            className="suggestions-modal-close"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            &times;
-          </button>
-        </div>
-
-        <div className="suggestions-modal-list">
-          {suggestions.length === 0 && (
-            <p className="suggestions-modal-empty">No suggestions right now.</p>
-          )}
-          {suggestions.map(u => (
-            <SuggestionRow
-              key={u.id}
-              user={u}
-              isFollowing={!!followed[u.id]}
-              onFollow={onFollow}
-            />
-          ))}
-        </div>
-      </div>
-    </div>,
-    document.body
+function CorridorScene() {
+  return (
+    <svg viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <linearGradient id="gL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#1a1613" /><stop offset="1" stopColor="#6b5a45" /></linearGradient>
+        <linearGradient id="gR" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stopColor="#110f0d" /><stop offset="1" stopColor="#4a3e30" /></linearGradient>
+        <linearGradient id="gF" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stopColor="#0d0b09" /><stop offset="1" stopColor="#7d6b52" /></linearGradient>
+        <linearGradient id="gC" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0a0908" /><stop offset="1" stopColor="#2b241d" /></linearGradient>
+        <filter id="gB" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="26" /></filter>
+      </defs>
+      <polygon points="0,0 430,345 430,485 0,800" fill="url(#gL)" />
+      <polygon points="1000,0 570,345 570,485 1000,800" fill="url(#gR)" />
+      <polygon points="0,0 1000,0 570,345 430,345" fill="url(#gC)" />
+      <polygon points="0,800 1000,800 570,485 430,485" fill="url(#gF)" />
+      <ellipse cx="500" cy="415" rx="150" ry="120" fill="#f6e2b4" opacity=".55" filter="url(#gB)" />
+      <rect x="430" y="345" width="140" height="140" fill="#f7e6bf" />
+      <rect x="200" y="130" width="600" height="540" fill="none" stroke="#0b0a08" strokeWidth="22" />
+      <rect x="320" y="230" width="360" height="340" fill="none" stroke="#0b0a08" strokeWidth="14" />
+      <rect x="390" y="300" width="220" height="220" fill="none" stroke="#0b0a08" strokeWidth="9" />
+    </svg>
   );
 }
 
-/* ── Right sidebar ───────────────────────────────────────────── */
-function RightSidebar() {
-  // Decide guest status once, synchronously, so there's no flash of the wrong state.
-  const [isGuest] = useState(() => !localStorage.getItem('access_token'));
-
-  const [suggestions, setSuggestions] = useState([]);
-  const [followed,    setFollowed]    = useState({});
-  const [me,          setMe]          = useState(null);
-  const [loading,     setLoading]     = useState(!isGuest);
-  const [failed,      setFailed]      = useState(false);
-  const [showAllOpen, setShowAllOpen] = useState(false);
-  const [showSwitchOpen, setShowSwitchOpen] = useState(false);   // NEW — account switcher
-
-  useEffect(() => {
-    if (isGuest) return;
-    let cancelled = false;
-
-    Promise.all([api.getMyProfile(), api.getSuggestedUsers()])
-      .then(([profile, suggested]) => {
-        if (cancelled) return;
-        setMe({
-          username: profile.user?.username ?? null,
-          avatar:   profile.artist?.profile_picture ?? null,
-        });
-        // NEW — keep the current user in the saved-accounts list
-        saveCurrentAccount({
-          username: profile.user?.username,
-          avatar:   profile.artist?.profile_picture,
-        });
-        setSuggestions(Array.isArray(suggested) ? suggested : []);
-      })
-      .catch(err => { console.error(err); if (!cancelled) setFailed(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-
-    return () => { cancelled = true; };
-  }, [isGuest]);
-
-  const handleFollow = async (user) => {
-    setFollowed(f => ({ ...f, [user.id]: !f[user.id] }));   // optimistic
-    try { await api.toggleFollow(user.id); }
-    catch { setFollowed(f => ({ ...f, [user.id]: !f[user.id] })); } // rollback
-  };
-
-  const preview = suggestions.slice(0, SIDEBAR_PREVIEW_COUNT);
-
+function RoomScene() {
   return (
-    <aside className="rightsidebar">
-      {/* ── Profile row ── */}
-      {isGuest ? (
-        <div className="rs-profile">
-          <div className="rs-info">
-            <Link to="/login" className="rs-name">Log in</Link>
-            <span className="rs-handle">to see your profile &amp; suggestions</span>
-          </div>
-        </div>
-      ) : loading ? (
-        <ProfileSkeleton />
-      ) : me ? (
-        <div className="rs-profile">
-          <div
-            className="rs-avatar"
-            style={{
-              background: me.avatar ? 'transparent' : getAvatarColor(me.username),
-              overflow: 'hidden', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', fontSize: 14, fontWeight: 500,
-              color: 'var(--text-secondary)',
-            }}
-          >
-            {me.avatar
-              ? <img src={me.avatar} alt={me.username}
-                     style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-              : getInitials(me.username)}
-          </div>
-          <div className="rs-info">
-            <Link to="/profile" className="rs-name">{me.username ?? '—'}</Link>
-            <span className="rs-handle">@{me.username ?? '—'}</span>
-          </div>
-          {/* CHANGED — opens the account switcher */}
-          <button className="rs-switch-btn" onClick={() => setShowSwitchOpen(true)}>Switch</button>
-        </div>
-      ) : null}
-
-      {/* ── Suggestions ── */}
-      {!isGuest && !failed && (loading || suggestions.length > 0) && (
-        <div className="rs-section" aria-busy={loading}>
-          <div className="rs-section-head">
-            <span className="rs-section-title">Suggested for you</span>
-            {!loading && suggestions.length > SIDEBAR_PREVIEW_COUNT && (
-              <button className="rs-section-action" onClick={() => setShowAllOpen(true)}>
-                See all
-              </button>
-            )}
-          </div>
-
-          <SuggestionsList
-            suggestions={preview}
-            loading={loading}
-            followed={followed}
-            onFollow={handleFollow}
-            skeletonCount={SIDEBAR_PREVIEW_COUNT}
-          />
-        </div>
-      )}
-
-      {!isGuest && failed && (
-        <p className="rs-error">Couldn't load suggestions right now.</p>
-      )}
-
-      <p className="rs-footer">
-        <a href="/about">About</a> · <a href="/help">Help</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
-        <br />
-        © 2026 Controlled Motives
-      </p>
-
-      {showAllOpen && (
-        <SuggestionsModal
-          suggestions={suggestions}
-          followed={followed}
-          onFollow={handleFollow}
-          onClose={() => setShowAllOpen(false)}
-        />
-      )}
-
-      {/* NEW — account switcher */}
-      {showSwitchOpen && (
-        <SwitchAccountModal onClose={() => setShowSwitchOpen(false)} />
-      )}
-    </aside>
+    <svg viewBox="0 0 1600 860" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <filter id="vB" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="7" /></filter>
+        <linearGradient id="vFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a231b" /><stop offset="1" stopColor="#0c0a08" /></linearGradient>
+      </defs>
+      <rect width="1600" height="860" fill="#3a3229" />
+      <rect y="640" width="1600" height="220" fill="url(#vFloor)" />
+      <rect y="632" width="1600" height="8" fill="#15110d" />
+      <rect x="150" y="190" width="240" height="330" fill="#120f0c" />
+      <rect x="164" y="204" width="212" height="302" fill="#2c3d3a" />
+      <rect x="164" y="204" width="212" height="110" fill="#4d6b63" filter="url(#vB)" />
+      <rect x="520" y="270" width="200" height="200" fill="#120f0c" />
+      <rect x="534" y="284" width="172" height="172" fill="#8c5a38" />
+      <circle cx="620" cy="370" r="46" fill="#e1c07e" filter="url(#vB)" />
+      <rect x="900" y="110" width="560" height="470" fill="#120f0c" />
+      <rect x="926" y="136" width="508" height="418" fill="#6a4331" />
+      <rect x="926" y="136" width="508" height="190" fill="#c58b48" filter="url(#vB)" />
+      <rect x="926" y="370" width="508" height="184" fill="#2a1d17" filter="url(#vB)" />
+      <rect x="960" y="672" width="440" height="26" fill="#0f0d0a" />
+      <rect x="960" y="672" width="440" height="3" fill="#6a5b46" />
+    </svg>
   );
 }
 
 /* ── Page ────────────────────────────────────────────────────── */
-// CHANGED — cache key for the offline-first artwork feed.
-const ARTWORKS_CACHE_KEY = 'home:artworks';
-const toItems = d => (Array.isArray(d) ? d : (d?.results ?? []));
-
 export default function Home() {
-  const [artworks, setArtworks] = useState([]);
-  const [loading,  setLoading]  = useState(true);
-  const [error,    setError]    = useState(null);
+  // null = resting position; otherwise pixel offset inside the viewing room.
+  const [lamp, setLamp] = useState(null);
 
+  // smooth in-page anchors for this page only
   useEffect(() => {
-    let cancelled = false;
-    let hasData = false;
-
-    // CHANGED — paint local copy, then the CDN snapshot, then live data.
-    // Live may take minutes on a cold backend; it is never aborted early.
-    const load = async () => {
-      let liveError = null;
-      const result = await loadWithBackup({
-        key: ARTWORKS_CACHE_KEY,
-        live: () => api.getArtworks(),
-        snapshot: snapshotUrl('artworks'),
-        select: toItems,
-        valid: items => items.length > 0,
-        onData: items => {
-          if (cancelled) return;
-          hasData = true;
-          setArtworks(items);
-          setError(null);
-          setLoading(false);
-        },
-        onError: err => { liveError = err; },
-      });
-      if (cancelled) return;
-      // only surface an error if there is nothing (not even a backup) to show
-      if (!result && !hasData && liveError) setError(liveError.message);
-      setLoading(false);
-    };
-
-    load();
-
-    // connection/backend came back mid-session: refresh automatically
-    const onOnline = () => load();
-    window.addEventListener('online', onOnline);
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener('online', onOnline);
-    };
+    const el = document.documentElement;
+    const prev = el.style.scrollBehavior;
+    el.style.scrollBehavior = 'smooth';
+    // safety: never leave the hero held if the splash didn't release the page
+    const release = setTimeout(() => el.removeAttribute('data-splash'), 4000);
+    return () => { clearTimeout(release); el.style.scrollBehavior = prev; };
   }, []);
 
+  const track = (x, y, el) => {
+    const r = el.getBoundingClientRect();
+    setLamp({ x: Math.round(x - r.left), y: Math.round(y - r.top) });
+  };
+
+  const lx = lamp ? `${lamp.x}px` : '66%';
+  const ly = lamp ? `${lamp.y}px` : '46%';
+  const lantern = `radial-gradient(circle 300px at ${lx} ${ly}, rgba(7,6,5,0) 0%, rgba(7,6,5,.5) 45%, rgba(7,6,5,.94) 100%)`;
+
   return (
-    <div className="home">
-      <LeftNav />
-      <div className="page-body">
-        <main className="feed-main">
-          {/* Single page heading for SEO / screen readers (Bing "H1 tag missing"). */}
-          <h1 style={VISUALLY_HIDDEN}>Controlled Motives: Luxury Art Marketplace</h1>
+    <div className="lx" id="top">
+      {/* ── Hero ── */}
+      <header className="lx-hero">
+        <div className="lx-hero-scene"><Scene src={IMAGES.hero}><HeroScene /></Scene></div>
+        <div className="lx-hero-shade" />
+        <div className="lx-hero-copy">
+          <h1 className="lx-h1">
+            <span style={VISUALLY_HIDDEN}>Controlled Motives: Luxury Art Marketplace. </span>
+            A World Beyond the Visible.
+          </h1>
+          <p className="lx-sub">A private institution for art, held in trust.</p>
+        </div>
+      </header>
 
-          <StoriesBar />
+      <main>
+        {/* ── Prologue ── */}
+        <section className="lx-ivory lx-prologue">
+          <div className="lx-prologue-in">
+            <p className="lx-lede">Some works are not meant to be found. They are meant to be arrived at.</p>
+            <p className="lx-p">Controlled Motives is a quiet house for art, where the work, the people who make it and the people who keep it are known to one another.</p>
+          </div>
+        </section>
 
-          {loading && artworks.length === 0 && Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="cc-skeleton" />
-          ))}
+        {/* ── Art ── */}
+        <section id="the-work" className="lx-stone lx-sec">
+          <div className="lx-wrap lx-row">
+            <div className="lx-media" style={{ flex: '1 1 440px', aspectRatio: '4 / 5', background: '#b9a98f' }}><Scene src={IMAGES.work}><PlasterScene /></Scene></div>
+            <div className="lx-text">
+              <h2 className="lx-h2">Art begins as an encounter.</h2>
+              <p className="lx-p">Before it is catalogued, valued or named, a work is a presence in a room. We begin there, with light, with silence, and with time enough to look.</p>
+              <p className="lx-note">Nothing here is hurried toward a decision.</p>
+            </div>
+          </div>
+        </section>
 
-          {error && artworks.length === 0 && (
-            <p style={{ padding: '2rem', color: '#c00', textAlign: 'center' }}>
-              Could not load artworks: {error}
-            </p>
-          )}
+        {/* ── Provenance ── */}
+        <section id="provenance" className="lx-ivory lx-sec">
+          <div className="lx-wrap">
+            <h2 className="lx-big">Where a work has been is part of what it is.</h2>
+            <p className="lx-p" style={{ maxWidth: '50ch', marginTop: 36 }}>Each work arrives with its record: who made it, who held it, who cared for it. We keep that history complete and legible, so that what you see is also what you can trust.</p>
+            <div className="lx-chain">
+              <div className="lx-step"><div className="lx-dot" /><p className="lx-step-t">The studio</p><p className="lx-step-c">The hand that made it.</p></div>
+              <div className="lx-step"><div className="lx-dot" /><p className="lx-step-t">The gallery</p><p className="lx-step-c">The eye that shaped its path.</p></div>
+              <div className="lx-step"><div className="lx-dot" /><p className="lx-step-t">The collection</p><p className="lx-step-c">The rooms that kept it.</p></div>
+              <div className="lx-step"><div className="lx-dot lx-dot--open" /><p className="lx-step-t lx-step-t--you">Yours</p><p className="lx-step-c">The care that continues it.</p></div>
+            </div>
+          </div>
+        </section>
 
-          {!loading && !error && artworks.length === 0 && (
-            <p style={{ padding: '2rem', textAlign: 'center', color: '#888' }}>
-              No artworks yet. Be the first to upload!
-            </p>
-          )}
+        {/* ── Ownership ── */}
+        <section className="lx-full">
+          <Scene src={IMAGES.ownership}><PlinthScene /></Scene>
+          <div className="lx-full-copy">
+            <h2 className="lx-h2">To own is to be entrusted.</h2>
+            <p className="lx-p">A work does not belong to its owner so much as it is placed in their care, for a time. We prepare that handover with the same attention the artist gave to the making.</p>
+          </div>
+        </section>
 
-          {artworks
-            .filter(a => a && a.id)
-            .map((artwork, i) => (
-              <CollectorCard
-                key={artwork.id}
-                artwork={artwork}
-                index={i}
-                siblings={artworks}
-              />
-            ))
-          }
-        </main>
-        <RightSidebar />
-      </div>
+        {/* ── Artists ── */}
+        <section id="artists" className="lx-stone lx-sec">
+          <div className="lx-wrap lx-row lx-row--rev">
+            <div className="lx-text">
+              <h2 className="lx-h2">The maker, before the market.</h2>
+              <p className="lx-p">We follow artists into their studios and listen first. Their intentions travel with the work, in their own words and in their own order.</p>
+              <p className="lx-p" style={{ marginTop: 24 }}>Painters, sculptors, photographers and makers of work that has no name yet.</p>
+            </div>
+            <div className="lx-media" style={{ flex: '1.2 1 480px', aspectRatio: '5 / 4', background: '#2a241d' }}><Scene src={IMAGES.studio}><StudioScene /></Scene></div>
+          </div>
+        </section>
+
+        {/* ── Galleries ── */}
+        <section id="galleries" className="lx-charcoal lx-sec">
+          <div className="lx-wrap lx-row">
+            <div className="lx-media" style={{ flex: '1.2 1 480px', aspectRatio: '5 / 4', background: '#0d0c0b' }}><Scene src={IMAGES.gallery}><CorridorScene /></Scene></div>
+            <div className="lx-text">
+              <h2 className="lx-h2">Distinguished galleries, introduced in person.</h2>
+              <p className="lx-p">The galleries we work with are chosen for their conviction and their care. Each presents its artists here as it would in its own rooms: slowly, and in full.</p>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Private viewing ── */}
+        <section
+          id="private-viewing"
+          className="lx-full lx-view"
+          onMouseMove={e => track(e.clientX, e.clientY, e.currentTarget)}
+          onTouchMove={e => { const t = e.touches[0]; if (t) track(t.clientX, t.clientY, e.currentTarget); }}
+          onMouseLeave={() => setLamp(null)}
+          onTouchEnd={() => setLamp(null)}
+        >
+          <Scene src={IMAGES.room}><RoomScene /></Scene>
+          <div className="lx-lantern" style={{ background: lantern }} />
+          <div className="lx-full-copy">
+            <h2 className="lx-h2">Access, Not Exposure.</h2>
+            <p className="lx-p">Works are not paraded. They are shown by invitation, in a room prepared for one guest and one conversation.</p>
+            <Link className="lx-n lx-invite" to={INVITE_TO}>Request an invitation</Link>
+          </div>
+          <p className="lx-hint" aria-hidden="true">Move through the room.</p>
+        </section>
+      </main>
+
+      {/* ── Philosophy ── */}
+      <section className="lx-ivory lx-close" aria-label="Philosophy">
+        <div className="lx-close-in">
+          <h2 className="lx-final">Every Work Has a Story Worth Preserving.</h2>
+          <p className="lx-coda">We exist to see that it is.</p>
+        </div>
+      </section>
     </div>
   );
 }

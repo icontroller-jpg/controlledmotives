@@ -1,237 +1,102 @@
-/* ── Footer.css ─────────────────────────────────────────────── */
+/* Floating dock. Self-contained: replaces Footer.css, nothing here depends on it. */
 
-/* ── Tokens ─────────────────────────────────────────────────── */
-:root {
-  --f-bg:        #ffffff;
-  --f-surface:   #fafafa;
-  --f-border:    rgba(0, 0, 0, 0.08);
-  --f-text:      #9a9a9a;
-  --f-heading:   #1a1a1a;
-  --f-accent:    #a0845c;
-  --f-link:      #777777;
-  --f-link-h:    #1a1a1a;
-  --f-icon-dim:  #444444;
-  --f-icon-act:  #a0845c;
-  --f-radius:    0px;
-  --f-mob-h:     64px;
+.dock-root { height: 0; }
+
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 100;               /* below the splash (9999) */
+  display: none;              /* mobile only, see media query below */
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;       /* full pill curvature */
+  background: rgba(22, 21, 19, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(241, 236, 225, 0.14);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(241, 236, 225, 0.06);
+  font-family: 'Hanken Grotesk', system-ui, sans-serif;
+  transition:
+    opacity 1s ease 0.4s,
+    transform 1s cubic-bezier(0.2, 0.6, 0.2, 1) 0.4s;
 }
 
-/* ── Base ────────────────────────────────────────────────────── */
-.footer {
-  background: var(--f-bg);
-  font-family: 'DM Sans', 'Helvetica Neue', sans-serif;
-  letter-spacing: 0.01em;
+/* held back until the splash releases the page (see SplashScreen.jsx) */
+html[data-splash="on"] .dock {
+  opacity: 0;
+  transform: translate(-50%, 14px);
 }
 
-/* ══════════════════════════════════════════════
-   DESKTOP  (≥ 769 px)
-══════════════════════════════════════════════ */
-@media (min-width: 769px) {
-  .footer {
-    border-top: 1px solid var(--f-border);
-  }
-
-  .footer__inner {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 56px 48px 40px;
-    gap: 48px;
-  }
-
-  /* Brand block */
-  .footer__brand {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    max-width: 220px;
-  }
-
-  .footer__logo-cm {
-    font-family: 'Cormorant Garamond', 'Georgia', serif;
-    font-size: 22px;
-    font-weight: 300;
-    letter-spacing: 0.18em;
-    color: var(--f-heading);
-    text-transform: uppercase;
-  }
-
-  .footer__tagline {
-    font-size: 11.5px;
-    font-weight: 400;
-    color: var(--f-text);
-    line-height: 1.7;
-    margin: 0;
-    letter-spacing: 0.04em;
-  }
-
-  /* Link columns */
-  .footer__links {
-    display: flex;
-    gap: 72px;
-  }
-
-  .footer__col {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .footer__col-title {
-    font-size: 9.5px;
-    font-weight: 500;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--f-accent);
-    margin: 0 0 8px 0;
-  }
-
-  .footer__col a {
-    font-size: 12.5px;
-    color: var(--f-link);
-    text-decoration: none;
-    line-height: 1;
-    transition: color 0.18s ease;
-    letter-spacing: 0.03em;
-  }
-
-  .footer__col a:hover {
-    color: var(--f-link-h);
-  }
-
-  /* Bottom strip */
-  .footer__bottom {
-    border-top: 1px solid var(--f-border);
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 20px 48px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-  }
-
-  .footer__bottom p {
-    font-size: 10.5px;
-    color: var(--f-text);
-    margin: 0;
-    letter-spacing: 0.06em;
-    opacity: 0.6;
-  }
-
-  /* Hide mobile nav on desktop */
-  .footer__mob-nav {
-    display: none;
-  }
+.dock__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 88px;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  color: rgba(241, 236, 225, 0.62);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  transition: color 0.5s ease, background-color 0.5s ease;
 }
 
-/* ══════════════════════════════════════════════
-   MOBILE  (≤ 768 px)
-══════════════════════════════════════════════ */
+.dock__item svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.5;
+}
+
+.dock__item span {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.dock__item:hover,
+.dock__item:focus-visible {
+  color: #f4efe4;
+  background: rgba(241, 236, 225, 0.07);
+}
+
+.dock__item:focus-visible {
+  outline: 1px solid rgba(230, 201, 142, 0.7);
+  outline-offset: 1px;
+}
+
+.dock__item.is-active {
+  color: #e6c98e;
+  background: rgba(230, 201, 142, 0.1);
+}
+
+.dock__avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 1px rgba(241, 236, 225, 0.25);
+  pointer-events: none;
+}
+
+.dock__item.is-active .dock__avatar {
+  box-shadow: 0 0 0 1.5px #e6c98e;
+}
+
+/* shown on phones and small tablets only */
 @media (max-width: 768px) {
+  .dock { display: flex; }
+}
 
-  /* Hide desktop sections on mobile */
-  .footer__inner,
-  .footer__bottom {
-    display: none;
-  }
-
-  /* Fixed bottom icon bar */
-  .footer__mob-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 999;
-    height: var(--f-mob-h);
-    background: var(--f-surface);
-    border-top: 1px solid var(--f-border);
-    display: flex;
-    align-items: stretch;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
-  /* Each nav item — icon + label stacked, no pill */
-  .footer__mob-nav a {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    color: var(--f-icon-dim);
-    text-decoration: none;
-    transition: color 0.15s ease;
-    position: relative;
-    padding-bottom: 6px; /* room for dot below label */
-  }
-
-  .footer__mob-nav a:hover,
-  .footer__mob-nav a.active {
-    color: var(--f-icon-act);
-  }
-
-  /* Label text */
-  .footer__mob-nav a span {
-    font-family: 'DM Sans', 'Helvetica Neue', sans-serif;
-    font-size: 9.5px;
-    font-weight: 400;
-    letter-spacing: 0.04em;
-    line-height: 1;
-    color: inherit;
-    white-space: nowrap;
-  }
-
-  /* Active dot indicator — sits below the label */
-  .footer__mob-nav a.active::after {
-    content: '';
-    position: absolute;
-    bottom: 7px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--f-icon-act);
-  }
-
-  .footer__mob-nav svg {
-    width: 20px;
-    height: 20px;
-    stroke-width: 1.4;
-    flex-shrink: 0;
-  }
-
-  /* Profile tab: long-press friendly (no text selection / iOS callout) */
-  .footer__mob-nav .footer__profile-tab {
-    -webkit-touch-callout: none;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  /* Profile picture in place of the svg */
-  .footer__mob-nav .footer__avatar {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-    display: block;
-    box-sizing: border-box;
-    border: 1.5px solid transparent;
-    pointer-events: none; /* keep the press on the link, not the image */
-    transition: border-color 0.15s ease;
-  }
-
-  .footer__mob-nav .footer__profile-tab.active .footer__avatar {
-    border-color: var(--f-icon-act);
-  }
-
-  /* Give body breathing room above fixed bar */
-  body {
-    padding-bottom: var(--f-mob-h);
-  }
+@media (prefers-reduced-motion: reduce) {
+  .dock,
+  .dock__item { transition: none; }
 }

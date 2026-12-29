@@ -314,7 +314,7 @@ function OwnerMenu({ onEdit, onDelete, onShare, deleting, variant = 'card' }) {
 // Modal
 // ─────────────────────────────────────────────────────────────────────────────
 
-function Modal({ artwork, allImages, contentType, onClose, onDeleted }) {
+export function Modal({ artwork, allImages, contentType, onClose, onDeleted }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [purchased, setPurchased] = useState(false);

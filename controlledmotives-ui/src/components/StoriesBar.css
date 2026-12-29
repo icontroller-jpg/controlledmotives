@@ -1,19 +1,21 @@
-@import url('https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&display=swap');
+/* One font request for the whole app: splash (Montserrat, Sen) and landing page
+   (Newsreader, Hanken Grotesk). Do not add other @imports elsewhere. */
+@import url('https://fonts.googleapis.com/css2?family=Sen:wght@400..800&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Newsreader:ital,opsz,wght@0,6..72,200..400;1,6..72,200..400&family=Hanken+Grotesk:wght@300;400&display=swap');
 
-/* ── Base ─────────────────────────────────────────────────────── */
 .splash {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: #0a0808;
+  background: #0e0d0b;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   opacity: 1;
-  transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: all;
-  overflow: hidden;
+  /* one family for every line of the splash */
+  font-family: 'Montserrat', system-ui, sans-serif;
 }
 
 .splash--fading {
@@ -21,192 +23,97 @@
   pointer-events: none;
 }
 
-/* ── Noise texture ────────────────────────────────────────────── */
 .splash__noise {
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
-  background-size: 200px 200px;
-  opacity: 0.35;
   pointer-events: none;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .6 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
 }
 
-/* ── Vignette ─────────────────────────────────────────────────── */
 .splash__vignette {
   position: absolute;
   inset: 0;
-  background: radial-gradient(
-    ellipse at center,
-    transparent 40%,
-    rgba(0, 0, 0, 0.7) 100%
-  );
   pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.55) 100%);
 }
 
-/* ── Center content ───────────────────────────────────────────── */
 .splash__inner {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  animation: splashReveal 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
-  animation-delay: 0.2s;
+  gap: 14px;
+  animation: splashIn 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
 
-/* ── Wordmark row ─────────────────────────────────────────────── */
 .splash__wordmark-wrap {
   display: flex;
   align-items: baseline;
-  gap: 0;
-  line-height: 1;
 }
 
-.splash__controlled {
-  font-family: 'DM Sans', system-ui, sans-serif;
-  font-size: clamp(36px, 8vw, 64px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: #f0ece4;
-  text-transform: lowercase;
-}
-
-/* ── Flickering dot ───────────────────────────────────────────── */
+.splash__controlled,
+.splash__motives,
 .splash__dot {
-  font-family: 'DM Sans', system-ui, sans-serif;
-  font-size: clamp(36px, 8vw, 64px);
-  font-weight: 600;
-  color: #8B1A1A;
-  animation: dotFlicker 1.8s ease-in-out infinite;
-  animation-delay: 0.8s;
-  display: inline-block;
-  line-height: 1;
-}
-
-@keyframes dotFlicker {
-  0%,  100% { opacity: 1;    color: #8B1A1A; text-shadow: 0 0 12px rgba(139, 26, 26, 0.8); }
-  15%        { opacity: 0.2;  color: #5a1010; text-shadow: none; }
-  20%        { opacity: 1;    color: #a52020; text-shadow: 0 0 18px rgba(165, 32, 32, 0.9); }
-  45%        { opacity: 0.6;  color: #8B1A1A; text-shadow: 0 0 8px rgba(139, 26, 26, 0.5); }
-  50%        { opacity: 0.1;  color: #3d0a0a; text-shadow: none; }
-  55%        { opacity: 1;    color: #c0282a; text-shadow: 0 0 22px rgba(192, 40, 42, 1); }
-  80%        { opacity: 0.85; color: #8B1A1A; text-shadow: 0 0 10px rgba(139, 26, 26, 0.6); }
-}
-
-/* ── Motives ──────────────────────────────────────────────────── */
-.splash__motives {
-  font-family: 'DM Sans', system-ui, sans-serif;
-  font-size: clamp(10px, 2vw, 13px);
+  font-family: 'Montserrat', system-ui, sans-serif;
   font-weight: 300;
-  letter-spacing: 0.55em;
-  text-transform: lowercase;
-  color: rgba(240, 236, 228, 0.38);
-  margin-top: 2px;
+  font-size: clamp(22px, 3.2vw, 30px);
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.55);
 }
 
-/* ── Tagline ──────────────────────────────────────────────────── */
+.splash__dot {
+  color: #c9a0a0;
+}
+
 .splash__tagline {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  margin-top: 177px;
-  padding: 6px 18px;
-  animation: sinceReveal 1s ease both;
-  animation-delay: 1.4s;
+  gap: 0.45em;
+  margin-top: 6px;
 }
 
 .splash__tagline span {
-  font-family: 'Libre Baskerville', serif;
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.16em;
-  color: rgb(232, 18, 19);
-  text-transform: lowercase;
+  color: #c9a0a0;
+  font-family: 'Montserrat', system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
 }
 
-/* ── Loading bar ──────────────────────────────────────────────── */
 .splash__bar-track {
   position: absolute;
   bottom: 0;
   left: 0;
   width: 100%;
   height: 1px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
 }
 
+/* Duration is set inline from SplashScreen.jsx (MIN_MS); 1.2s is the fallback.
+   Animates transform, not width, so painting underneath can't make it stutter. */
 .splash__bar {
   height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, #5a1010, #8B1A1A, #c0282a);
-  animation: splashBar 3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-  animation-delay: 0.2s;
-  box-shadow: 0 0 8px rgba(139, 26, 26, 0.6);
+  width: 100%;
+  background: rgba(255, 255, 255, 0.5);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: splashBar 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-/* ── Story add-more button ────────────────────────────────────── */
-.story--add-more .story-ring {
-  background: transparent;
-  border: 2px dashed rgba(0, 0, 0, 0.25);
-}
-
-.story--add-more .story-avatar--add {
-  background: #f5f5f5;
-}
-
-.story--add-more .story-add-icon {
-  font-size: 22px;
-  font-weight: 300;
-  color: rgba(0, 0, 0, 0.4);
-}
-
-.story--add-more .story-name {
-  color: rgba(0, 0, 0, 0.45);
-  font-style: italic;
-}
-
-/* ── Story skeleton ───────────────────────────────────────────── */
-.story-skeleton {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.story-skeleton__ring {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.08);
-  animation: shimmer 1.4s ease-in-out infinite;
-}
-
-.story-skeleton__label {
-  width: 44px;
-  height: 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.08);
-  animation: shimmer 1.4s ease-in-out infinite;
-  animation-delay: 0.1s;
-}
-
-/* ── Animations ───────────────────────────────────────────────── */
-@keyframes splashReveal {
-  from { opacity: 0; transform: translateY(16px); filter: blur(4px); }
-  to   { opacity: 1; transform: translateY(0);    filter: blur(0); }
-}
-
-@keyframes sinceReveal {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+@keyframes splashIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes splashBar {
-  from { width: 0%; }
-  to   { width: 100%; }
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
 }
 
-@keyframes shimmer {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.4; }
+@media (prefers-reduced-motion: reduce) {
+  .splash__inner { animation: none; }
+  .splash { transition-duration: 0.01s; }
 }

@@ -59,6 +59,13 @@
   color: var(--text-dark);
 }
 
+/* Desktop: white logo (the mobile bar has a white background and keeps the dark one). */
+@media (min-width: 769px) {
+  .navbar__logo-full {
+    color: #fff;
+  }
+}
+
 /* ── Desktop nav links ───────────────────────────────────────── */
 .navbar__links {
   display: flex;
@@ -146,6 +153,11 @@
 
 .navbar__notif-btn:hover   { background: rgba(127, 119, 221, 0.08); }
 .navbar__notif-btn--active { color: #7F77DD; }
+
+/* Desktop: no notification button in the actions area. */
+.navbar__actions .navbar__notif-btn {
+  display: none;
+}
 
 /* ── Unread dot ──────────────────────────────────────────────── */
 .navbar__notif-dot {
@@ -267,6 +279,7 @@
     align-items: center;
     flex-shrink: 0;
     order: 3;
+    margin-left: auto;   /* search no longer pushes it right */
   }
 
   .navbar__logo-notif .navbar__notif-btn {
@@ -365,8 +378,5 @@
   color: var(--text-muted);
 }
 
-@media (max-width: 768px) {
-  .navbar__search-btn {
-    display: flex;
-  }
-}
+/* Search is hidden on every screen size (the mobile override that showed it
+   was removed). */

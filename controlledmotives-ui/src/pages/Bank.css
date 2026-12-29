@@ -1,0 +1,177 @@
+/* Bank.css: matches Home.css. Replaces the old file and both add-on blocks. */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Serif+Display&display=swap');
+
+/* Zero-specificity reset, same as Home, so any class below wins */
+:where(.bk, .bk *, .bk *::before, .bk *::after) { box-sizing: border-box; margin: 0; padding: 0; }
+:where(.bk ul, .bk ol) { list-style: none; }
+
+/* ─── Shell ─────────────────────────────────── */
+.bk {
+  --b-bg: var(--bg, #fafaf8);
+  --card: var(--surface, #fff);
+  --alt: var(--surface-alt, #f4f4f0);
+  --line: var(--border, rgba(0,0,0,.08));
+  --line-md: var(--border-md, rgba(0,0,0,.14));
+  --ink: var(--text-primary, #111110);
+  --mut: var(--text-secondary, #767672);
+  --blue: var(--text-accent, #3a7fff);
+  --nav: var(--nav-collapsed, 68px);  /* set to 0px if this page has no left nav */
+  --top: 7vh;                         /* set to 0px if this page has no top header */
+  min-height: 100vh;
+  margin-top: var(--top);
+  padding: 16px max(16px, calc((100% - var(--nav) - 630px) / 2)) 64px;
+  padding-left: max(calc(var(--nav) + 16px), calc((100% + var(--nav) - 630px) / 2));
+  background: var(--b-bg);
+  color: var(--ink);
+  font: 13.5px/1.55 var(--font-ui, 'DM Sans', system-ui, sans-serif);
+}
+.bk h1, .bk h2 { font-family: var(--font-logo, 'DM Serif Display', Georgia, serif); font-weight: 400; letter-spacing: -.02em; line-height: 1.2; }
+.bk h1 { font-size: 30px; margin-bottom: 8px; }
+.bk h2 { font-size: 22px; }
+.bk h3 { font-size: 14px; font-weight: 500; }
+.bk h4 { font-size: 13.5px; font-weight: 500; margin: 20px 0 8px; }
+.bk h4 small, .bk-money small, .bk-list small, .bk-fold small { color: var(--mut); font-weight: 400; }
+.bk code { font-size: 12px; word-break: break-all; }
+.bk a { color: var(--blue); }
+
+/* ─── Header, tags, tabs ────────────────────── */
+.bk-head { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.bk-eyebrow, .bk-lede, .bk-sub { color: var(--mut); }
+.bk-session { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--mut); }
+.bk-session strong { color: var(--ink); font-weight: 500; }
+.bk-tags, .bk-who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.bk-tabs { display: flex; overflow-x: auto; border-bottom: .5px solid var(--line-md); margin-bottom: 16px; }
+.bk-tabs button { flex: 1; white-space: nowrap; padding: 12px; background: none; border: 0; border-bottom: 2px solid transparent; font-family: inherit; font-size: 13.5px; font-weight: 500; color: var(--mut); cursor: pointer; }
+.bk-tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+
+/* ─── Cards and layout ──────────────────────── */
+.bk-card { background: var(--card); border: .5px solid var(--line); border-radius: 16px; padding: 20px; margin-bottom: 16px; min-width: 0; animation: bkIn .3s ease both; }
+@keyframes bkIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bk-card { animation: none; } }
+.bk-card > h2 + * { margin-top: 12px; }
+.bk-empty { text-align: center; color: var(--mut); padding: 32px 20px; }
+.bk-grid, .bk-stack { display: flex; flex-direction: column; min-width: 0; }
+.bk-stack > .bk-between { margin-bottom: 16px; }
+.bk-between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.bk-grow { flex: 1 1 260px; }
+
+/* ─── Forms ─────────────────────────────────── */
+.bk-form { display: flex; flex-direction: column; gap: 16px; }
+.bk-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--mut); }
+.bk-field small { font-size: 11.5px; }
+.bk input:not([type=checkbox]):not([type=file]), .bk select {
+  width: 100%; min-width: 0; height: 42px; padding: 0 12px;
+  font: 13.5px var(--font-ui, 'DM Sans', system-ui, sans-serif);
+  color: var(--ink); background: var(--alt);
+  border: 1px solid transparent; border-radius: 12px;
+}
+.bk input:focus, .bk select:focus { background: var(--card); border-color: var(--line-md); }
+.bk input:disabled { color: var(--mut); cursor: not-allowed; }
+.bk :is(input, select, button, summary, a):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.bk input[type=file] { max-width: 100%; font: inherit; }
+.bk input[type=file]::file-selector-button { font: inherit; margin-right: 10px; padding: 7px 14px; border: .5px solid var(--line-md); border-radius: 999px; background: var(--card); cursor: pointer; }
+.bk-two, .bk-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 12px; align-items: end; }
+.bk-check { display: flex; align-items: flex-start; gap: 10px; }
+.bk-check input { flex-shrink: 0; width: 16px; height: 16px; margin-top: 2px; accent-color: var(--ink); }
+.bk-row { display: flex; align-items: center; gap: 12px; }
+.bk-row input { flex: 1; }
+.bk-form > h3 { border-top: .5px solid var(--line-md); padding-top: 20px; }
+.bk-party { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding-bottom: 16px; border-bottom: .5px solid var(--line); }
+
+/* ─── Buttons and links ─────────────────────── */
+.bk-btn { display: inline-flex; justify-content: center; align-items: center; padding: 11px 20px; font: 500 13.5px/1.2 var(--font-ui, 'DM Sans', system-ui, sans-serif); color: var(--card); background: var(--ink); border: 1px solid var(--ink); border-radius: 999px; cursor: pointer; transition: opacity .18s ease; }
+.bk-btn:hover { opacity: .85; }
+.bk-btn:disabled { opacity: .4; cursor: not-allowed; }
+.bk-btn--ghost, .bk-btn--demo { background: none; color: var(--ink); border-color: var(--line-md); }
+.bk-btn--demo { border: 1px dashed var(--mut); }
+.bk-btn--big { padding: 14px 28px; margin-block: 4px 12px; }
+.bk-link { background: none; border: 0; font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--blue); cursor: pointer; }
+.bk-link:hover { opacity: .7; }
+.bk-form > .bk-link, .bk-party > .bk-link { align-self: start; justify-self: start; }
+.bk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+
+/* ─── Messages and chips ────────────────────── */
+.bk-small { font-size: 12px; color: var(--mut); margin-block: 6px; }
+.bk-form > .bk-small { margin-block: 0; }
+.bk-warn, .bk-next, .bk-note { padding: 12px 14px; border-radius: 12px; background: #fbf0d9; }
+.bk-warn { color: #8a5a00; font-size: 12.5px; margin-block: 8px; }
+.bk-note { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.bk-note button { background: none; border: 0; font-size: 20px; line-height: 1; color: inherit; cursor: pointer; }
+.bk-note--good, .bk-next.done { background: #e3f1e9; }
+.bk-note--good { color: #1d6b45; }
+.bk-note--bad { background: #fae4e1; color: #a3281f; }
+.bk-chip { display: inline-block; padding: 3px 10px; margin-right: 6px; border-radius: 999px; font-size: 11.5px; font-weight: 500; background: var(--alt); color: var(--mut); }
+.bk-chip--good { background: #e3f1e9; color: #1d6b45; }
+.bk-chip--warn { background: #fbf0d9; color: #8a5a00; }
+.bk-chip--bad { background: #fae4e1; color: #a3281f; }
+.bk-chip--sim { background: none; border: 1px dashed var(--line-md); }
+
+/* ─── Insets, delivery, tax ─────────────────── */
+.bk-inset { background: var(--alt); border-radius: 12px; padding: 16px; margin-top: 16px; }
+.bk-inset input:not([type=checkbox]):not([type=file]), .bk-inset select { background: var(--card) !important; border-color: var(--line) !important; }
+.bk-inset:not(.bk-form) > * + *, .bk-rates > * + * { margin-top: 14px; }
+.bk-inset h4:first-child, .bk-rates h4:first-child { margin-top: 0; }
+.bk-rates + .bk-rates { border-top: .5px solid var(--line-md); padding-top: 16px; }
+.bk-tax { border: .5px solid var(--line-md); border-radius: 12px; padding: 16px; }
+.bk-tax summary { cursor: pointer; }
+.bk-tax summary small { display: block; color: var(--mut); }
+.bk-tax > summary ~ * { margin-top: 14px; }
+.bk-tax li { padding: 6px 0; }
+.bk-split { border: .5px solid var(--line-md); border-radius: 12px; padding: 14px; min-width: 0; }
+.bk-split legend { padding: 0 6px; font-weight: 500; }
+.bk-split > * + * { margin-top: 12px; }
+
+/* ─── Tables, lists, timeline ───────────────── */
+.bk-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.bk-table :is(td, th) { padding: 10px 4px; border-top: .5px solid var(--line-md); text-align: left; vertical-align: top; }
+.bk-table .r { text-align: right; padding-left: 12px; }
+.bk-money .tot td { font-weight: 600; border-top: 1.5px solid var(--ink); }
+.bk-list li { padding: 5px 0; }
+.bk-facts { display: grid; gap: 8px; margin-top: 12px; }
+.bk-facts div { display: flex; align-items: baseline; gap: 12px; }
+.bk-facts dt { width: 90px; flex-shrink: 0; color: var(--mut); font-size: 12px; }
+.bk-fold { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.bk-detail { margin-top: 16px; padding-top: 12px; border-top: .5px solid var(--line); }
+.bk-timeline { border-left: 1.5px solid var(--line-md); }
+.bk-timeline li { display: flex; flex-direction: column; padding: 4px 0 10px 14px; }
+.bk-timeline span { font-size: 11.5px; color: var(--mut); }
+
+/* ─── Welcome and demo guide ────────────────── */
+.bk-welcome > p { margin-block: 10px; }
+.bk-steps { counter-reset: s; display: grid; gap: 10px; margin-block: 14px; }
+.bk-steps li { counter-increment: s; position: relative; display: flex; flex-direction: column; padding: 12px 12px 12px 52px; background: var(--alt); border-radius: 12px; }
+.bk-steps li::before { content: counter(s); position: absolute; left: 14px; top: 14px; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--card); text-align: center; line-height: 26px; font-size: 12px; }
+.bk-steps span { color: var(--mut); }
+.bk-details summary { color: var(--blue); cursor: pointer; font-weight: 500; }
+.bk-details > * + * { margin-top: 10px; }
+.bk-words dl { display: grid; gap: 10px; }
+.bk-words dt { font-weight: 500; }
+.bk-words dd { color: var(--mut); }
+.bk-persona { display: flex; flex: 1 1 140px; flex-direction: column; padding: 10px 14px; text-align: left; font-family: inherit; font-size: 13.5px; font-weight: 500; color: var(--ink); background: none; border: .5px solid var(--line-md); border-radius: 12px; cursor: pointer; }
+.bk-persona small { font-weight: 400; font-size: 11.5px; opacity: .7; }
+.bk-persona.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.bk-persona:disabled:not(.on) { opacity: .5; cursor: wait; }
+.bk-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--line-md); border-radius: 12px; }
+.bk-demo > span { font-size: 12px; color: var(--mut); }
+
+/* ─── Phones ────────────────────────────────── */
+@media (max-width: 600px) {
+  .bk { --nav: 0px; padding: 12px 0 80px; }
+  .bk-head, .bk-tags, .bk-note { margin-inline: 14px; }
+  .bk-card { border-radius: 0; border-inline: 0; margin-bottom: 0; border-bottom: .5px solid var(--line-md); padding: 16px 14px; }
+  .bk-row { flex-wrap: wrap; }
+}
+
+/* ─── Full width (this page has no nav or top header) ─── */
+.bk { --nav: 0px; --top: 0px; width: 100%; }
+
+@media (min-width: 601px) {
+  .bk { padding: 32px clamp(16px, 4vw, 56px) 80px; }
+  .bk-lede, .bk-welcome > p { max-width: 90ch; }
+  .bk-steps { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+}
+
+@media (min-width: 900px) {
+  /* form on the left, artwork cards on the right */
+  .bk-grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 24px; align-items: start; }
+}

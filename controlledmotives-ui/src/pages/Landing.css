@@ -1,0 +1,100 @@
+/* Fonts (Newsreader, Hanken Grotesk) load from the single @import in
+   SplashScreen.css; do not add a second request here. */
+
+.lx{--pad:clamp(24px,6vw,96px);background:#1b1a18;color:#f1ece1;font-family:'Hanken Grotesk',system-ui,sans-serif;font-weight:300;min-height:100vh}
+.lx *{box-sizing:border-box}
+.lx h1,.lx h2,.lx p{margin:0}
+.lx svg{display:block}
+.lx-serif{font-family:'Newsreader',serif}
+
+/* links */
+.lx-n{color:inherit;text-decoration:none;display:inline-block;padding:14px 0;border-bottom:1px solid transparent;transition:border-color .5s ease}
+.lx-n:hover,.lx-n:focus-visible{border-bottom-color:currentColor}
+.lx-n:focus-visible{outline:1px solid currentColor;outline-offset:6px}
+
+.lx-profile{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-bottom:0;border-radius:50%;transition:background-color .5s ease}
+.lx-profile:hover,.lx-profile:focus-visible{background:rgba(241,236,225,.12)}
+.lx-profile:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+
+/* hero */
+.lx-hero{position:relative;height:900px;overflow:hidden;background:#0e0d0c}
+.lx-hero-scene{position:absolute;inset:0;animation:lx-dawn 2.6s ease-out both}
+.lx-hero-shade{position:absolute;left:0;right:0;top:0;height:200px;background:linear-gradient(#0b0a09,rgba(11,10,9,0));opacity:.8}
+.lx-nav{position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:8px 40px;align-items:center;justify-content:space-between;padding:20px var(--pad)}
+.lx-brand{font-family:'Newsreader',serif;font-size:22px;letter-spacing:.08em}
+.lx-links{display:flex;flex-wrap:wrap;gap:0 36px;font-size:14px;letter-spacing:.06em}
+.lx-hero-copy{position:absolute;left:0;right:0;bottom:0;padding:0 var(--pad) 88px;animation:lx-arrive 2.2s cubic-bezier(.2,.6,.2,1) 1.2s both}
+.lx-h1{font-family:'Newsreader',serif;font-weight:200;font-size:clamp(52px,9vw,140px);line-height:.98;letter-spacing:-.025em;max-width:11ch;color:#f4efe4}
+.lx-sub{margin-top:32px;font-size:18px;letter-spacing:.02em;color:rgba(241,236,225,.78);max-width:34ch}
+@keyframes lx-dawn{from{opacity:0}to{opacity:1}}
+@keyframes lx-arrive{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+/* photography */
+.lx-img{display:block;width:100%;height:100%;object-fit:cover}
+.lx-full>.lx-img{position:absolute;inset:0}
+.lx-hero-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(11,10,9,.72),rgba(11,10,9,0) 55%)}
+
+/* section skins */
+.lx-ivory{background:#f1ece1;color:#1b1a18}
+.lx-stone{background:#d3c7b2;color:#1b1a18}
+.lx-charcoal{background:#1b1a18;color:#f1ece1}
+.lx-sec{padding:clamp(72px,10vw,144px) var(--pad)}
+.lx-wrap{max-width:1280px;margin:0 auto}
+.lx-row{display:flex;flex-wrap:wrap;gap:64px 8%;align-items:center}
+.lx-row--rev{flex-wrap:wrap-reverse}
+.lx-media{position:relative;overflow:hidden}
+.lx-text{flex:1 1 380px;max-width:520px}
+
+/* type */
+.lx-h2{font-family:'Newsreader',serif;font-weight:300;font-size:clamp(36px,4.4vw,60px);line-height:1.1;letter-spacing:-.015em}
+.lx-charcoal .lx-h2,.lx-full .lx-h2{color:#f4efe4}
+.lx-p{margin-top:32px;font-size:18px;line-height:1.8;color:rgba(27,26,24,.8)}
+.lx-charcoal .lx-p,.lx-full .lx-p{color:rgba(241,236,225,.78)}
+.lx-note{margin-top:24px;font-family:'Newsreader',serif;font-style:italic;font-weight:300;font-size:24px;line-height:1.4;color:rgba(27,26,24,.9)}
+
+/* prologue */
+.lx-prologue{padding:clamp(96px,14vw,200px) var(--pad)}
+.lx-prologue-in{max-width:1040px;margin:0 auto}
+.lx-lede{font-family:'Newsreader',serif;font-weight:300;font-size:clamp(34px,4.6vw,64px);line-height:1.18;letter-spacing:-.012em}
+.lx-prologue .lx-p{margin-top:56px;max-width:46ch}
+
+/* provenance */
+.lx-big{font-family:'Newsreader',serif;font-weight:300;font-size:clamp(36px,5vw,72px);line-height:1.08;letter-spacing:-.018em;max-width:16ch}
+.lx-chain{margin-top:clamp(64px,9vw,128px);display:flex;flex-wrap:wrap;gap:48px 0;border-top:1px solid rgba(27,26,24,.35)}
+.lx-step{flex:1 1 240px;padding-right:24px;margin-top:-5px}
+.lx-dot{width:9px;height:9px;border-radius:50%;background:#1b1a18}
+.lx-dot--open{background:#f1ece1;border:1px solid #1b1a18}
+.lx-step-t{margin-top:28px;font-family:'Newsreader',serif;font-weight:300;font-size:32px}
+.lx-step-t--you{font-style:italic}
+.lx-step-c{margin-top:10px;font-size:16px;line-height:1.6;color:rgba(27,26,24,.74);max-width:24ch}
+
+/* full-bleed scenes */
+.lx-full{position:relative;overflow:hidden;background:#0d0c0b;height:880px}
+.lx-full>svg{position:absolute;inset:0;width:100%;height:100%}
+.lx-full-copy{position:absolute;left:0;bottom:0;padding:0 var(--pad) 96px;max-width:660px}
+.lx-full-copy .lx-h2{font-size:clamp(38px,5vw,76px);line-height:1.06;letter-spacing:-.018em}
+.lx-full-copy .lx-p{max-width:42ch}
+
+/* private viewing */
+.lx-view{height:860px;background:#070605;cursor:crosshair}
+.lx-lantern{position:absolute;inset:0}
+.lx-view .lx-full-copy{max-width:640px;padding-bottom:80px}
+.lx-view .lx-h2{font-size:clamp(40px,5.4vw,84px);line-height:1.04;letter-spacing:-.02em;text-shadow:0 2px 24px #000}
+.lx-view .lx-p{color:rgba(241,236,225,.86);text-shadow:0 2px 18px #000;margin-top:28px}
+.lx-invite{margin-top:20px;font-size:16px;letter-spacing:.04em;color:#e6c98e}
+.lx-hint{position:absolute;right:var(--pad);top:32px;font-family:'Newsreader',serif;font-style:italic;font-size:18px;color:rgba(241,236,225,.7)}
+
+/* philosophy */
+.lx-close{padding:clamp(104px,14vw,220px) var(--pad)}
+.lx-close-in{max-width:1180px;margin:0 auto;text-align:center}
+.lx-final{margin:0 auto;font-family:'Newsreader',serif;font-weight:200;font-size:clamp(44px,7.4vw,116px);line-height:1.02;letter-spacing:-.025em;max-width:13ch}
+.lx-coda{margin-top:48px;font-family:'Newsreader',serif;font-style:italic;font-weight:300;font-size:clamp(20px,2vw,26px);color:rgba(27,26,24,.76)}
+.lx-foot{max-width:1280px;margin:clamp(96px,12vw,176px) auto 0;padding-top:28px;border-top:1px solid rgba(27,26,24,.25);display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;font-size:14px;color:rgba(27,26,24,.74)}
+.lx-foot a{color:inherit}
+.lx-foot-brand{font-family:'Newsreader',serif;font-size:18px;color:#1b1a18;letter-spacing:.06em}
+
+/* hold the entrance until the splash releases the page */
+html[data-splash="on"] .lx-hero-scene,
+html[data-splash="on"] .lx-hero-copy{animation-play-state:paused}
+
+@media (prefers-reduced-motion:reduce){.lx-hero-scene,.lx-hero-copy{animation:none}.lx-n{transition:none}}

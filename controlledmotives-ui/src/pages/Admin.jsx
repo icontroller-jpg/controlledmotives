@@ -744,6 +744,232 @@ function TreasuryTab() {
   );
 }
 
+// ── Invitations tab ──────────────────────────────────────────────────────
+//
+// Requests submitted on the public /invitation form. Backed by the
+// `invitations` Django app: GET lists them (staff only), PATCH changes
+// status / admin_notes. Moving a request through new → reviewing →
+// approved / declined is the review trail; notes are for the team.
+
+const API_BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
+
+const INVITE_STATUSES = [
+  { value: 'new',       label: 'New' },
+  { value: 'reviewing', label: 'Reviewing' },
+  { value: 'approved',  label: 'Approved' },
+  { value: 'declined',  label: 'Declined' },
+];
+
+async function invitationsRequest(path = '', options = {}) {
+  const token = localStorage.getItem('access_token');
+  const res = await fetch(`${API_BASE}/api/invitations/${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  if (res.status === 401) throw new Error('Session expired. Sign in again.');
+  if (res.status === 403) throw new Error('Staff access required.');
+  if (!res.ok) throw new Error(`Request failed (${res.status}).`);
+  return res.status === 204 ? null : res.json();
+}
+
+function InvitationsTab() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [filter, setFilter] = useState('all');      // all | new | reviewing | approved | declined
+  const [openId, setOpenId] = useState(null);
+  const [drafts, setDrafts] = useState({});         // { [id]: notes being typed }
+  const [pendingIds, setPendingIds] = useState(() => new Set());
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    invitationsRequest()
+      .then(data => setItems(Array.isArray(data) ? data : (data?.results ?? [])))
+      .catch(err => setError(err.message || 'Could not load invitations.'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const save = async (item, patch) => {
+    setPendingIds(prev => new Set(prev).add(item.id));
+    setItems(prev => prev.map(p => p.id === item.id ? { ...p, ...patch } : p));   // optimistic
+    try {
+      const updated = await invitationsRequest(`${item.id}/`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      setItems(prev => prev.map(p => p.id === item.id ? { ...p, ...updated } : p));
+      if ('admin_notes' in patch) {
+        setDrafts(prev => { const next = { ...prev }; delete next[item.id]; return next; });
+      }
+    } catch (err) {
+      setItems(prev => prev.map(p => p.id === item.id ? item : p));               // revert
+      alert(err.message || 'Could not update this request.');
+    } finally {
+      setPendingIds(prev => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  };
+
+  const countOf = status => items.filter(i => i.status === status).length;
+  const visible = items.filter(i => filter === 'all' || i.status === filter);
+  const labelOf = status => INVITE_STATUSES.find(s => s.value === status)?.label ?? status;
+
+  return (
+    <div className="admin-panel">
+      <div className="admin-toolbar">
+        <div className="admin-filter-group">
+          {[{ value: 'all', label: 'All' }, ...INVITE_STATUSES].map(f => (
+            <button
+              key={f.value}
+              className={`admin-filter-btn${filter === f.value ? ' is-active' : ''}`}
+              onClick={() => setFilter(f.value)}
+            >
+              {f.label}{f.value === 'all' ? ` (${items.length})` : ` (${countOf(f.value)})`}
+            </button>
+          ))}
+        </div>
+        <button className="admin-btn admin-btn--ghost" onClick={load} disabled={loading}>
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
+
+      {loading && (
+        <div className="admin-table-skeleton">
+          {Array.from({ length: 5 }).map((_, i) => <div key={i} className="admin-row-skeleton" />)}
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="admin-empty admin-empty--error">
+          <p>{error}</p>
+          <button className="admin-btn admin-btn--ghost" onClick={load}>Try again</button>
+        </div>
+      )}
+
+      {!loading && !error && visible.length === 0 && (
+        <div className="admin-empty">
+          <p>No invitation requests match this filter.</p>
+        </div>
+      )}
+
+      {!loading && !error && visible.length > 0 && (
+        <div className="admin-table">
+          <div className="admin-table-head">
+            <span>Request</span>
+            <span>Interest</span>
+            <span>Status</span>
+            <span></span>
+          </div>
+          {visible.map(item => {
+            const pending = pendingIds.has(item.id);
+            const open = openId === item.id;
+            const notes = drafts[item.id] ?? item.admin_notes ?? '';
+            const excerpt = item.interest.length > 80 ? `${item.interest.slice(0, 80)}…` : item.interest;
+            return (
+              <div key={item.id}>
+                <div className="admin-table-row">
+                  <div className="admin-post-cell">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                      <span className="admin-post-title">{item.name}</span>
+                      <span className="admin-post-user">{item.email}</span>
+                    </div>
+                  </div>
+                  <span className="admin-post-user">{excerpt}</span>
+                  <span className={`admin-pill${item.status === 'approved' ? ' admin-pill--listed' : ''}`}>
+                    {labelOf(item.status)}
+                  </span>
+                  <button
+                    className="admin-btn admin-btn--sm"
+                    onClick={() => setOpenId(open ? null : item.id)}
+                    aria-expanded={open}
+                  >
+                    {open ? 'Close' : 'Review'}
+                  </button>
+                </div>
+
+                {open && (
+                  <div style={{ display: 'grid', gap: 16, padding: '8px 0 28px' }}>
+                    <div>
+                      <label className="admin-label">Interest</label>
+                      <p style={{ margin: '4px 0 0', lineHeight: 1.6 }}>{item.interest}</p>
+                    </div>
+                    <div className="admin-field-row">
+                      <div className="admin-field">
+                        <label className="admin-label">Looking for</label>
+                        <p style={{ margin: '4px 0 0' }}>{(item.artwork_types ?? []).join(', ') || '—'}</p>
+                      </div>
+                      <div className="admin-field">
+                        <label className="admin-label">Approximate range</label>
+                        <p style={{ margin: '4px 0 0' }}>{item.range || '—'}</p>
+                      </div>
+                      <div className="admin-field">
+                        <label className="admin-label">Received</label>
+                        <p style={{ margin: '4px 0 0' }}>{new Date(item.created_at).toLocaleString()}</p>
+                      </div>
+                    </div>
+                    {item.reviewed_by && (
+                      <p style={{ margin: 0, opacity: 0.6, fontSize: 13 }}>
+                        Last updated by {item.reviewed_by}
+                        {item.reviewed_at ? ` on ${new Date(item.reviewed_at).toLocaleString()}` : ''}
+                      </p>
+                    )}
+
+                    <div className="admin-field">
+                      <label className="admin-label">Team notes</label>
+                      <textarea
+                        className="admin-input admin-textarea"
+                        rows={3}
+                        value={notes}
+                        onChange={e => setDrafts(prev => ({ ...prev, [item.id]: e.target.value }))}
+                        placeholder="For the team only. The applicant never sees this."
+                      />
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      <button
+                        className="admin-btn admin-btn--sm admin-btn--ghost"
+                        onClick={() => save(item, { admin_notes: notes })}
+                        disabled={pending || notes === (item.admin_notes ?? '')}
+                      >
+                        Save notes
+                      </button>
+                      {item.status !== 'reviewing' && (
+                        <button className="admin-btn admin-btn--sm" onClick={() => save(item, { status: 'reviewing' })} disabled={pending}>
+                          Mark reviewing
+                        </button>
+                      )}
+                      {item.status !== 'approved' && (
+                        <button className="admin-btn admin-btn--sm admin-btn--primary" onClick={() => save(item, { status: 'approved' })} disabled={pending}>
+                          Approve
+                        </button>
+                      )}
+                      {item.status !== 'declined' && (
+                        <button className="admin-btn admin-btn--sm admin-btn--danger" onClick={() => save(item, { status: 'declined' })} disabled={pending}>
+                          Decline
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Page shell ───────────────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -787,6 +1013,12 @@ export default function AdminPage() {
           >
             Treasury
           </button>
+          <button
+            className={`admin-tab${tab === 'invitations' ? ' is-active' : ''}`}
+            onClick={() => setTab('invitations')}
+          >
+            Invitations
+          </button>
         </nav>
       </header>
 
@@ -794,6 +1026,7 @@ export default function AdminPage() {
         {tab === 'create' && <CreateListingTab />}
         {tab === 'moderate' && <ModerationTab />}
         {tab === 'treasury' && <TreasuryTab />}
+        {tab === 'invitations' && <InvitationsTab />}
       </main>
     </div>
   );

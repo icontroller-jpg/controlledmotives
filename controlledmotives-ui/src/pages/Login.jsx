@@ -26,7 +26,7 @@ const STATEMENTS = [
 function buildOAuthUrl() {
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
-    redirect_uri: 'https://api.controlledmotives.com/auth/callback',
+    redirect_uri: `${import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com'}/auth/callback`,
     response_type: 'code',
     scope: 'openid email profile',
     access_type: 'offline',

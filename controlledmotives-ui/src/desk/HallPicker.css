@@ -1,0 +1,17 @@
+.hall-picker { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+.hall-picker legend { padding: 0; font-weight: 600; margin-bottom: 4px; }
+.hp-hint { margin: 0 0 12px; font-size: 13px; opacity: .7; }
+.hp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.hp-card { position: relative; display: grid; gap: 6px; align-content: start; padding: 8px 8px 12px; border: 1px solid rgba(0,0,0,.18); border-radius: 4px; cursor: pointer; background: transparent; }
+.hp-card input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.hp-card:hover { border-color: rgba(0,0,0,.45); }
+.hp-card.on { border-color: #1c1a17; box-shadow: 0 0 0 1px #1c1a17; }
+.hp-card:has(input:focus-visible) { outline: 2px solid #1c1a17; outline-offset: 2px; }
+.hp-svg { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 2px; }
+.hp-name { font-weight: 600; margin-top: 4px; }
+.hp-blurb { font-size: 13px; line-height: 1.4; opacity: .75; }
+.hp-frame { fill: #f3efe6; stroke: #2a2723; stroke-width: .8; }
+.hp-led { stroke: #fff; stroke-width: 1.6; stroke-linecap: round; }
+.hp-cove { stroke: #ffd98f; stroke-width: 2; stroke-linecap: round; }
+.hall-picker:disabled { opacity: .55; }
+@media (max-width: 420px) { .hp-grid { grid-template-columns: 1fr; } .hp-svg { aspect-ratio: 16 / 10; } }

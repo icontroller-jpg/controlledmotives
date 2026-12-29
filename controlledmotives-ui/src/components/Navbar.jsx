@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useNotificationCount } from '../hooks/useNotificationCount';
 import './Navbar.css';
 
 const links = [
@@ -25,23 +24,6 @@ const links = [
     ),
   },
 ];
-
-function FlowerIcon({ size = 20 }) {
-  return (
-    <svg viewBox="0 0 32 32" width={size} height={size} fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M16,2 C19,7 19,13 16,16 C13,13 13,7 16,2Z" fill="#C4739A" />
-      <path d="M16,30 C19,25 19,19 16,16 C13,19 13,25 16,30Z" fill="#C4739A" />
-      <path d="M2,16 C7,19 13,19 16,16 C13,13 7,13 2,16Z" fill="#C4739A" />
-      <path d="M30,16 C25,19 19,19 16,16 C19,13 25,13 30,16Z" fill="#C4739A" />
-      <path d="M6.1,6.1 C10,8 14,12 16,16 C12,14 8,10 6.1,6.1Z" fill="#D48AAE" />
-      <path d="M25.9,6.1 C22,8 18,12 16,16 C20,14 24,10 25.9,6.1Z" fill="#D48AAE" />
-      <path d="M6.1,25.9 C10,24 14,20 16,16 C12,18 8,22 6.1,25.9Z" fill="#D48AAE" />
-      <path d="M25.9,25.9 C22,24 18,20 16,16 C20,18 24,22 25.9,25.9Z" fill="#D48AAE" />
-      <circle cx="16" cy="16" r="4.5" fill="#F2D4E2" />
-      <circle cx="16" cy="16" r="2" fill="#B5527F" />
-    </svg>
-  );
-}
 
 function useScrollHide(threshold = 8) {
   const [hidden, setHidden] = useState(false);
@@ -101,9 +83,6 @@ export default function Navbar() {
 
   const isLoggedIn = useIsLoggedIn();
 
-  // React Query replaces manual polling — no more 429s
-  const { data: unreadCount = 0 } = useNotificationCount(isLoggedIn);
-
   // Close drawer on route change
   useEffect(() => setMenuOpen(false), [location]);
 
@@ -113,13 +92,6 @@ export default function Navbar() {
   return (
     <nav className={`navbar${isHidden ? ' navbar--hidden' : ''}`}>
       <div className="navbar__inner">
-
-        <Link to="/search" className="navbar__search-btn" aria-label="Search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" width="20" height="20">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M16.5 16.5l4 4" />
-          </svg>
-        </Link>
 
         {/* Logo */}
         <Link to="/" className="navbar__logo">
@@ -140,46 +112,15 @@ export default function Navbar() {
           ))}
         </ul>
 
-        {/* Desktop auth + notif */}
+        {/* Desktop auth */}
         <div className="navbar__actions">
-          {isLoggedIn ? (
-            <Link
-              to="/notifications"
-              className={`navbar__notif-btn ${location.pathname === '/notifications' ? 'navbar__notif-btn--active' : ''}`}
-              aria-label="Notifications"
-            >
-              <FlowerIcon size={20} />
-              {unreadCount > 0 && (
-                <span className="navbar__notif-dot">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </Link>
-          ) : (
+          {!isLoggedIn && (
             <>
               <Link to="/login"  className="navbar__btn navbar__btn--ghost">Sign in</Link>
               <Link to="/signup" className="navbar__btn navbar__btn--solid">Join</Link>
             </>
           )}
         </div>
-
-        {/* Mobile-only notif slot — far right */}
-        {isLoggedIn && (
-          <div className="navbar__logo-notif">
-            <Link
-              to="/notifications"
-              className={`navbar__notif-btn ${location.pathname === '/notifications' ? 'navbar__notif-btn--active' : ''}`}
-              aria-label="Notifications"
-            >
-              <FlowerIcon size={20} />
-              {unreadCount > 0 && (
-                <span className="navbar__notif-dot">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </Link>
-          </div>
-        )}
 
       </div>
 
@@ -197,23 +138,6 @@ export default function Navbar() {
               </Link>
             </li>
           ))}
-
-          {isLoggedIn && (
-            <li>
-              <Link
-                to="/notifications"
-                className={`navbar__drawer-link ${location.pathname === '/notifications' ? 'navbar__drawer-link--active' : ''}`}
-              >
-                <span className="navbar__drawer-icon"><FlowerIcon size={18} /></span>
-                Notifications
-                {unreadCount > 0 && (
-                  <span className="navbar__drawer-notif-badge">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </Link>
-            </li>
-          )}
         </ul>
 
         {!isLoggedIn && (

@@ -38,7 +38,11 @@ import Deposit            from './pages/Deposit';
 import SendInternal       from './pages/SendInternal';
 import SendOnChain        from './pages/SendOnChain';
 import TransactionHistory from './pages/TransactionHistory';
+import InvitationRequest from "./pages/InvitationRequest";
 import AdminPage  from "./pages/Admin.jsx";
+import Verify     from './pages/Verify';
+import Bank       from './pages/Bank';
+import BankConsole from './pages/BankConsole';
 
 const Moments = lazy(() => import('./pages/Moments'));
 
@@ -132,6 +136,8 @@ export default function App() {
           {/* ── Fully public — no navbar, no auth ── */}
           <Route path="/login"  element={<PublicOnly><Login /></PublicOnly>} />
           <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+          {/* Open to everyone, including signed-in members who share the link. */}
+          <Route path="/invitation" element={<InvitationRequest />} />
           {/* Not wrapped in RequireAuth — reached right after a Google
               sign-in that created a type-less account, with the fresh
               access_token already in localStorage but before the user
@@ -143,6 +149,11 @@ export default function App() {
           <Route path="/terms" element={<Terms />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/admin-1707" element={<AdminPage />} />
+          {/* Public artwork check: NFC tap / surface scan, no login */}
+          <Route path="/verify" element={<Verify />} />
+          {/* Bank customer portal and sandbox bank console (talk to /api/v1) */}
+          <Route path="/bank" element={<Bank />} />
+          <Route path="/bank/console" element={<BankConsole />} />
 
 
           {/* ── Fullscreen, no navbar/footer ── */}

@@ -1,0 +1,73 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,400&family=DM+Sans:wght@400;500&display=swap');
+
+/* The artist profile. Everything is scoped under .ap so it cannot leak into other pages. */
+.ap {
+  --paper: #f7f5f0; --ink: #1c1b17; --muted: #6c675c; --line: #dcd7cb; --accent: #6b5a3e;
+  box-sizing: border-box; background: var(--paper); color: var(--ink);
+  font: 400 16px/1.7 'DM Sans', system-ui, sans-serif; min-height: 100vh;
+}
+@media (prefers-color-scheme: dark) {
+  .ap { --paper: #1b1a17; --ink: #eeeae0; --muted: #a8a294; --line: #3a372f; --accent: #c2ab80; }
+}
+.ap *, .ap *::before, .ap *::after { box-sizing: inherit; }
+.ap h1, .ap h2, .ap h3, .ap blockquote, .ap .ap-big { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 300; line-height: 1.12; margin: 0; color: var(--ink); }
+.ap h1 { font-size: clamp(52px, 8vw, 104px); }
+.ap h2 { font-size: 36px; margin-bottom: 32px; }
+.ap h3 { font-size: 25px; font-weight: 400; }
+.ap p { margin: 0; }
+.ap-main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.ap section { padding: 96px 0; border-top: 1px solid var(--line); }
+.ap .ap-muted { color: var(--muted); font-size: 14px; }
+
+.ap-owner { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; justify-content: space-between; padding: 12px 24px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ap-owner span { color: var(--muted); }
+.ap-owner nav { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.ap-hero { display: grid; grid-template-columns: 5fr 6fr; gap: 64px; align-items: end; padding: 64px 0 80px; }
+.ap-portrait { aspect-ratio: 3/4; background: var(--line); display: grid; place-items: center; overflow: hidden; color: var(--muted); font: 300 120px 'Cormorant Garamond', Georgia, serif; }
+.ap-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ap .ap-big { font-size: 30px; font-style: italic; margin: 28px 0; max-width: 22ch; }
+.ap-verified { display: inline-flex; gap: 6px; align-items: center; color: var(--accent); }
+.ap-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+.ap .ap-btn { font: 500 14px 'DM Sans', system-ui, sans-serif; padding: 13px 24px; background: var(--ink); color: var(--paper); border: 1px solid var(--ink); cursor: pointer; text-decoration: none; display: inline-block; line-height: 1.2; }
+.ap .ap-btn.quiet { background: none; color: var(--ink); border-color: var(--line); padding: 9px 16px; }
+.ap .ap-btn:disabled { opacity: .5; cursor: default; }
+
+.ap-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; }
+.ap-three h3 { margin-bottom: 10px; }
+.ap-story { display: grid; grid-template-columns: 3fr 2fr; gap: 72px; }
+.ap-story p + p { margin-top: 18px; }
+.ap blockquote { font-size: 34px; font-style: italic; border-left: 2px solid var(--accent); padding-left: 24px; align-self: start; }
+
+.ap-film { width: 100%; aspect-ratio: 16/10; background: #000; display: block; }
+.ap-film--empty { display: grid; place-items: center; background: var(--line); color: var(--muted); font-size: 14px; }
+.ap-film-tools { margin-top: 20px; display: grid; gap: 14px; }
+.ap-field { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+.ap-field input { font: inherit; color: var(--ink); background: none; border: 1px solid var(--line); padding: 12px; }
+.ap-error { color: #b3261e; font-size: 14px; }
+@media (prefers-color-scheme: dark) { .ap-error { color: #f2b8b5; } }
+
+.ap-work { display: grid; grid-template-columns: 3fr 2fr; gap: 56px; align-items: end; margin-bottom: 96px; }
+.ap-work:last-child { margin-bottom: 0; }
+.ap-work:nth-of-type(even) .ap-art { order: 2; }
+.ap-art { box-shadow: 0 22px 36px -24px #000a; background: var(--line); display: block; }
+.ap-art img { width: 100%; height: auto; display: block; }
+.ap-art.empty { aspect-ratio: 5/4; }
+.ap-work a.ap-link { color: inherit; text-decoration: none; }
+.ap-work a.ap-link:hover h3 { text-decoration: underline; text-underline-offset: 4px; }
+.ap-work p + p { margin-top: 10px; }
+.ap-more { margin-top: 40px; }
+
+.ap dl { margin: 0; }
+.ap dl > div { display: grid; grid-template-columns: 140px 1fr; gap: 20px; padding: 14px 0; border-top: 1px solid var(--line); }
+.ap dt { color: var(--muted); }
+.ap dd { margin: 0; }
+
+.ap :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .ap-hero, .ap-story, .ap-work, .ap-three { grid-template-columns: 1fr; gap: 32px; }
+  .ap-work .ap-art { order: 0 !important; }
+  .ap section { padding: 64px 0; }
+  .ap dl > div { grid-template-columns: 1fr; gap: 2px; }
+}
