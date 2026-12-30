@@ -1,3 +1,4 @@
+
 name: Controlled Motives Frontend CI/CD
 
 on:
@@ -96,3 +97,116 @@ jobs:
         run: npx wrangler deploy --config wrangler.jsonc
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Verify production deployment
+        working-directory: .
+        env:
+          SITE_URL: https://controlledmotives.com
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.SITE_URL;
+
+          const sleep = ms =>
+            new Promise(resolve => setTimeout(resolve, ms));
+
+          async function request(url) {
+            return fetch(url, {
+              cache: "no-store",
+              headers: {
+                "Cache-Control": "no-cache",
+                "Pragma": "no-cache"
+              }
+            });
+          }
+
+          async function verify() {
+            console.log(`Checking production: ${base}`);
+
+            const home = await request(base);
+
+            if (!home.ok) {
+              throw new Error(`Homepage returned HTTP ${home.status}`);
+            }
+
+            const html = await home.text();
+
+            if (!html.includes("<html") && !html.includes("<!DOCTYPE html")) {
+              throw new Error("Homepage did not return HTML");
+            }
+
+            const assets = [
+              ...html.matchAll(
+                /(?:src|href)=["']([^"']+\.(?:js|css)(?:\?[^"']*)?)["']/gi
+              )
+            ].map(match => match[1]);
+
+            const uniqueAssets = [...new Set(assets)];
+
+            if (uniqueAssets.length === 0) {
+              throw new Error("No JavaScript or CSS assets found in homepage");
+            }
+
+            console.log(`Found ${uniqueAssets.length} production assets`);
+
+            for (const asset of uniqueAssets) {
+              const url = new URL(asset, base);
+              const response = await request(url);
+
+              if (!response.ok) {
+                throw new Error(
+                  `${url.pathname} returned HTTP ${response.status}`
+                );
+              }
+
+              const contentType =
+                response.headers.get("content-type") || "";
+
+              const isJS = /\.js(?:\?|$)/i.test(url.href);
+              const isCSS = /\.css(?:\?|$)/i.test(url.href);
+
+              if (isJS && !/javascript|ecmascript/i.test(contentType)) {
+                throw new Error(
+                  `${url.pathname}: expected JavaScript, received ${contentType}`
+                );
+              }
+
+              if (isCSS && !contentType.toLowerCase().includes("text/css")) {
+                throw new Error(
+                  `${url.pathname}: expected text/css, received ${contentType}`
+                );
+              }
+
+              const body = await response.text();
+
+              if (/^\s*(?:<!doctype html|<html)/i.test(body)) {
+                throw new Error(`${url.pathname} returned HTML instead of an asset`);
+              }
+
+              console.log(`PASS ${url.pathname} (${contentType})`);
+            }
+
+            console.log("PRODUCTION SMOKE TEST PASSED");
+          }
+
+          let lastError;
+
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              await verify();
+              process.exit(0);
+            } catch (error) {
+              lastError = error;
+              console.log(
+                `Attempt ${attempt}/12 failed: ${error.message}`
+              );
+
+              if (attempt < 12) {
+                await sleep(10000);
+              }
+            }
+          }
+
+          console.error("PRODUCTION SMOKE TEST FAILED");
+          console.error(lastError);
+          process.exit(1);
+          NODE
