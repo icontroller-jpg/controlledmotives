@@ -181,17 +181,24 @@ export class Backend extends DurableObject {
         EMAIL_HOST_PASSWORD: this.env.EMAIL_HOST_PASSWORD,
         DEFAULT_FROM_EMAIL: this.env.DEFAULT_FROM_EMAIL,
 
-        // Backblaze B2
+        // Backblaze B2 — S3-compatible media storage
         AWS_ACCESS_KEY_ID: this.env.AWS_ACCESS_KEY_ID,
         AWS_SECRET_ACCESS_KEY: this.env.AWS_SECRET_ACCESS_KEY,
+        AWS_STORAGE_BUCKET_NAME:
+          this.env.AWS_STORAGE_BUCKET_NAME || "controlledmotives",
+        AWS_S3_REGION_NAME:
+          this.env.AWS_S3_REGION_NAME || "us-east-005",
+        AWS_S3_ENDPOINT_URL:
+          this.env.AWS_S3_ENDPOINT_URL ||
+          "https://s3.us-east-005.backblazeb2.com",
+
+        // Explicitly retain B2 as the active default media provider
+        USE_CLOUDINARY: "false",
 
         // Private advisor desk
         DESK_LINK_KEY: this.env.DESK_LINK_KEY,
         DESK_PRIVATE_ROOT: this.env.DESK_PRIVATE_ROOT,
         DESK_S3_BUCKET: this.env.DESK_S3_BUCKET,
-
-        // Cloudinary
-        USE_CLOUDINARY: this.env.USE_CLOUDINARY,
 
         // Other APIs
         PEXELS_API_KEY: this.env.PEXELS_API_KEY,
@@ -262,6 +269,15 @@ export class Backend extends DurableObject {
       );
 
       console.log("Starting Controlled Motives Django container");
+      console.log("Media provider: Backblaze B2");
+      console.log(
+        "B2 configuration present:",
+        Boolean(
+          cleanEnv.AWS_ACCESS_KEY_ID &&
+          cleanEnv.AWS_SECRET_ACCESS_KEY &&
+          cleanEnv.AWS_STORAGE_BUCKET_NAME
+        )
+      );
 
       container.start({
         image: container.images.base,
@@ -287,8 +303,6 @@ export class Backend extends DurableObject {
           }
         );
 
-        // Any HTTP response proves that the HTTP server is reachable.
-        // A 301, 302 or 404 is not a container startup failure.
         await response.body?.cancel();
 
         console.log(
@@ -297,10 +311,8 @@ export class Backend extends DurableObject {
         );
 
         return;
-
       } catch (error) {
         lastError = error;
-
         await scheduler.wait(200);
       }
     }
@@ -340,7 +352,6 @@ export default {
       const response = await backend.fetch(request);
 
       return addCors(response, origin);
-
     } catch (error) {
       console.error(
         "Controlled Motives Worker request failed:",
