@@ -1,78 +1,147 @@
-// src/lib/googleAuth.js
-// Helpers for signing in with a Google ID token against a backend that may
-// still be waking up (Render cold start).
-const BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
 
-// HTTP statuses that mean "the server isn't ready yet / slow down", not
-// "your token is bad". Cloudflare's 52x are origin-unreachable errors.
-const RETRYABLE = new Set([408, 425, 429, 502, 503, 504, 520, 521, 522, 523, 524]);
+const BASE = (
+  import.meta.env.VITE_API_URL ||
+  'https://api.controlledmotives.com'
+).replace(/\/+$/, '');
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-// Read the (unverified) claims out of a Google ID token. For DISPLAY ONLY
-// (name, photo) - the backend is the one that verifies the signature and
-// decides who the user really is.
-export function decodeJwt(token) {
-  try {
-    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const json = decodeURIComponent(
-      atob(part).split('').map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')
-    );
-    return JSON.parse(json);
-  } catch {
-    return null;
-  }
+const DEFAULT_TIMEOUT_MS = 15000;
+const MAX_ATTEMPTS = 3;
+
+const RETRYABLE_STATUS_CODES = [408, 425, 429, 500, 502, 503, 504];
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// POST the Google credential to /api/google_auth/, retrying while the backend
-// boots. Resolves with the final Response (success OR a real 4xx/5xx error:
-// the caller handles those). Throws only if we give up waiting, or the Google
-// token itself expires (they last ~1 hour).
-export async function postGoogleToken(credential, {
-  exp,                       // token expiry, seconds since epoch (from decodeJwt)
-  onWaking,                  // called once if the server is slow to answer
-  maxWaitMs = 150000,
-  attemptTimeoutMs = 45000,
-  fetchImpl = (...a) => fetch(...a),
-  sleepImpl = sleep,
-} = {}) {
-  const deadline = Date.now() + maxWaitMs;
-  let attempt = 0;
-  let wakingSent = false;
-  const notifyWaking = () => { if (!wakingSent) { wakingSent = true; onWaking?.(); } };
-  const wakeTimer = setTimeout(notifyWaking, 4000);
+function createTimeoutSignal(timeoutMs) {
+  if (
+    typeof AbortSignal !== 'undefined' &&
+    typeof AbortSignal.timeout === 'function'
+  ) {
+    return AbortSignal.timeout(timeoutMs);
+  }
 
-  try {
-    for (;;) {
-      attempt += 1;
-      if (exp && Date.now() / 1000 > exp - 5) {
-        throw new Error('Google sign-in expired. Please try again.');
-      }
+  return undefined;
+}
 
-      let res = null;
+function requestWithRetry(
+  url,
+  options = {},
+  {
+    attempts = MAX_ATTEMPTS,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+  } = {}
+) {
+  return (async () => {
+    let lastError;
+
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout
-          ? AbortSignal.timeout(attemptTimeoutMs)
-          : undefined;
-        res = await fetchImpl(`${BASE}/api/google_auth/`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: credential }),
-          signal,
+        const signal = createTimeoutSignal(timeoutMs);
+
+        const response = await fetch(url, {
+          ...options,
+          ...(signal ? { signal } : {}),
         });
-      } catch {
-        res = null;          // network error / timeout: backend probably booting
-      }
 
-      if (res && !RETRYABLE.has(res.status)) return res;
+        if (
+          RETRYABLE_STATUS_CODES.includes(response.status) &&
+          attempt < attempts
+        ) {
+          await sleep(500 * attempt);
+          continue;
+        }
 
-      notifyWaking();
-      if (Date.now() >= deadline) {
-        throw new Error('The server is taking too long to wake up. Please try again in a minute.');
+        return response;
+      } catch (error) {
+        lastError = error;
+
+        if (attempt === attempts) break;
+
+        await sleep(500 * attempt);
       }
-      await sleepImpl(Math.min(2000 * attempt, 8000));   // also keeps us under 20 req/min
     }
-  } finally {
-    clearTimeout(wakeTimer);
-  }
+
+    throw lastError || new Error('Request failed.');
+  })();
 }
+
+export function initializeGoogleAuth(callback) {
+  if (!GOOGLE_CLIENT_ID) {
+    throw new Error('VITE_GOOGLE_CLIENT_ID is not configured.');
+  }
+
+  if (typeof callback !== 'function') {
+    throw new Error('Google authentication callback is required.');
+  }
+
+  if (!window.google?.accounts?.id) {
+    throw new Error('Google Identity Services has not loaded.');
+  }
+
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback,
+  });
+}
+
+export async function googleLogin(credential) {
+  if (!credential || typeof credential !== 'string') {
+    throw new Error('Google credential is missing or invalid.');
+  }
+
+  let response;
+
+  try {
+    response = await requestWithRetry(
+      `${BASE}/api/google_auth/`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({ credential }),
+      }
+    );
+  } catch (error) {
+    console.error('Google authentication network error:', error);
+
+    throw new Error(
+      'Unable to connect to the authentication server. Please try again.'
+    );
+  }
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(
+      `Invalid server response (HTTP ${response.status}).`
+    );
+  }
+
+  if (!response.ok) {
+    console.error('Google authentication failed:', {
+      status: response.status,
+      data,
+    });
+
+    throw new Error(
+      data?.detail ||
+      data?.error ||
+      data?.message ||
+      `Google sign-in failed (HTTP ${response.status}).`
+    );
+  }
+
+  return data;
+}
+
+export { GOOGLE_CLIENT_ID };
+
+export default googleLogin;
