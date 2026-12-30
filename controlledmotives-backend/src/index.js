@@ -193,7 +193,10 @@ export class Backend extends DurableObject {
           "https://s3.us-east-005.backblazeb2.com",
 
         // Explicitly retain B2 as the active default media provider
-        USE_CLOUDINARY: "false",
+        // Cloudinary media storage
+        USE_CLOUDINARY: this.env.USE_CLOUDINARY || "true",
+        CLOUDINARY_URL: this.env.CLOUDINARY_URL,
+
 
         // Private advisor desk
         DESK_LINK_KEY: this.env.DESK_LINK_KEY,
