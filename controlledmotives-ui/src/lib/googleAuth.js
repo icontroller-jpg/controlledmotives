@@ -1,32 +1,87 @@
 
+/**
+ * Controlled Motives - Google Authentication
+ *
+ * Uses Google Identity Services and sends Google ID tokens
+ * to the production Django API.
+ */
+
 const BASE = (
   import.meta.env.VITE_API_URL ||
   'https://api.controlledmotives.com'
 ).replace(/\/+$/, '');
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+export const GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+
+const GOOGLE_AUTH_ENDPOINT = `${BASE}/api/google_auth/`;
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_ATTEMPTS = 3;
 
-const RETRYABLE_STATUS_CODES = [408, 425, 429, 500, 502, 503, 504];
+const RETRYABLE_STATUS_CODES = [
+  408,
+  425,
+  429,
+  500,
+  502,
+  503,
+  504,
+];
 
+/**
+ * Decode a JWT payload.
+ * This only decodes the token; it does NOT verify its signature.
+ */
+export function decodeJwt(token) {
+  if (!token || typeof token !== 'string') {
+    throw new Error('Invalid Google ID token.');
+  }
+
+  try {
+    const parts = token.split('.');
+
+    if (parts.length !== 3) {
+      throw new Error('Invalid JWT format.');
+    }
+
+    const base64 = parts[1]
+      .replace(/-/g, '+')
+      .replace(/_/g, '/');
+
+    const padded = base64.padEnd(
+      Math.ceil(base64.length / 4) * 4,
+      '='
+    );
+
+    const binary = atob(padded);
+
+    const bytes = Uint8Array.from(
+      binary,
+      (character) => character.charCodeAt(0)
+    );
+
+    const payload = new TextDecoder().decode(bytes);
+
+    return JSON.parse(payload);
+  } catch (error) {
+    console.error('Google JWT decoding failed:', error);
+
+    throw new Error('Unable to decode Google ID token.');
+  }
+}
+
+/**
+ * Delay between retry attempts.
+ */
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function createTimeoutSignal(timeoutMs) {
-  if (
-    typeof AbortSignal !== 'undefined' &&
-    typeof AbortSignal.timeout === 'function'
-  ) {
-    return AbortSignal.timeout(timeoutMs);
-  }
-
-  return undefined;
-}
-
-function requestWithRetry(
+/**
+ * Make an API request with timeout and retry support.
+ */
+async function requestWithRetry(
   url,
   options = {},
   {
@@ -34,59 +89,54 @@ function requestWithRetry(
     timeoutMs = DEFAULT_TIMEOUT_MS,
   } = {}
 ) {
-  return (async () => {
-    let lastError;
+  let lastError;
 
-    for (let attempt = 1; attempt <= attempts; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const controller = new AbortController();
+
+      const timeout = setTimeout(
+        () => controller.abort(),
+        timeoutMs
+      );
+
+      let response;
+
       try {
-        const signal = createTimeoutSignal(timeoutMs);
-
-        const response = await fetch(url, {
+        response = await fetch(url, {
           ...options,
-          ...(signal ? { signal } : {}),
+          signal: controller.signal,
         });
-
-        if (
-          RETRYABLE_STATUS_CODES.includes(response.status) &&
-          attempt < attempts
-        ) {
-          await sleep(500 * attempt);
-          continue;
-        }
-
-        return response;
-      } catch (error) {
-        lastError = error;
-
-        if (attempt === attempts) break;
-
-        await sleep(500 * attempt);
+      } finally {
+        clearTimeout(timeout);
       }
+
+      if (
+        RETRYABLE_STATUS_CODES.includes(response.status) &&
+        attempt < attempts
+      ) {
+        await sleep(500 * attempt);
+        continue;
+      }
+
+      return response;
+    } catch (error) {
+      lastError = error;
+
+      if (attempt === attempts) {
+        break;
+      }
+
+      await sleep(500 * attempt);
     }
+  }
 
-    throw lastError || new Error('Request failed.');
-  })();
+  throw lastError || new Error('Authentication request failed.');
 }
 
-export function initializeGoogleAuth(callback) {
-  if (!GOOGLE_CLIENT_ID) {
-    throw new Error('VITE_GOOGLE_CLIENT_ID is not configured.');
-  }
-
-  if (typeof callback !== 'function') {
-    throw new Error('Google authentication callback is required.');
-  }
-
-  if (!window.google?.accounts?.id) {
-    throw new Error('Google Identity Services has not loaded.');
-  }
-
-  window.google.accounts.id.initialize({
-    client_id: GOOGLE_CLIENT_ID,
-    callback,
-  });
-}
-
+/**
+ * Send a Google ID token to the Django backend.
+ */
 export async function googleLogin(credential) {
   if (!credential || typeof credential !== 'string') {
     throw new Error('Google credential is missing or invalid.');
@@ -96,7 +146,7 @@ export async function googleLogin(credential) {
 
   try {
     response = await requestWithRetry(
-      `${BASE}/api/google_auth/`,
+      GOOGLE_AUTH_ENDPOINT,
       {
         method: 'POST',
         headers: {
@@ -104,7 +154,9 @@ export async function googleLogin(credential) {
           Accept: 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ credential }),
+        body: JSON.stringify({
+          credential,
+        }),
       }
     );
   } catch (error) {
@@ -121,7 +173,7 @@ export async function googleLogin(credential) {
     data = await response.json();
   } catch {
     throw new Error(
-      `Invalid server response (HTTP ${response.status}).`
+      `Invalid authentication server response (HTTP ${response.status}).`
     );
   }
 
@@ -142,6 +194,45 @@ export async function googleLogin(credential) {
   return data;
 }
 
-export { GOOGLE_CLIENT_ID };
+/**
+ * Backwards-compatible export.
+ * Existing useGoogleOneTap.js imports this function.
+ */
+export async function postGoogleToken(credential) {
+  return googleLogin(credential);
+}
+
+/**
+ * Initialize Google Identity Services.
+ */
+export function initializeGoogleAuth(callback) {
+  if (!GOOGLE_CLIENT_ID) {
+    throw new Error(
+      'VITE_GOOGLE_CLIENT_ID is not configured.'
+    );
+  }
+
+  if (typeof callback !== 'function') {
+    throw new Error(
+      'Google authentication callback is required.'
+    );
+  }
+
+  if (!window.google?.accounts?.id) {
+    throw new Error(
+      'Google Identity Services has not loaded.'
+    );
+  }
+
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback,
+  });
+}
+
+/**
+ * Export the API base URL for other modules if needed.
+ */
+export { BASE };
 
 export default googleLogin;
