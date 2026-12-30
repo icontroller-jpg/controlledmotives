@@ -1,4 +1,4 @@
-
+﻿
 from pathlib import Path
 import os
 import warnings
@@ -20,7 +20,7 @@ warnings.filterwarnings(
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# ── Core / environment switches ─────────────────────────────────────────────
+# â”€â”€ Core / environment switches â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 SECRET_KEY = config(
     "SECRET_KEY",
@@ -68,7 +68,7 @@ MEDIA_ROOT = os.path.join(BASE_DIR, "media")
 
 LOGIN_REDIRECT_URL = FRONTEND_URL
 
-# ── CSRF trusted origins ────────────────────────────────────────────────────
+# â”€â”€ CSRF trusted origins â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 CSRF_TRUSTED_ORIGINS = [
     "https://controlledmotives.com",
@@ -89,7 +89,7 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
 ]
 
-# ── Session and CSRF cookies ────────────────────────────────────────────────
+# â”€â”€ Session and CSRF cookies â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 SESSION_COOKIE_SAMESITE = "Lax" if DEBUG else "None"
 SESSION_COOKIE_SECURE = not DEBUG
@@ -97,7 +97,7 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SAMESITE = "Lax" if DEBUG else "None"
 CSRF_COOKIE_SECURE = not DEBUG
 
-# ── Production hardening ────────────────────────────────────────────────────
+# â”€â”€ Production hardening â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = config(
@@ -116,7 +116,7 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
 
-# ── Static and media files ───────────────────────────────────────────────────
+# â”€â”€ Static and media files â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 STATIC_URL = "/static/"
 STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
@@ -127,7 +127,7 @@ STATICFILES_DIRS = [
 
 PEXELS_API_KEY = os.environ.get("PEXELS_API_KEY")
 
-# ── CSP ─────────────────────────────────────────────────────────────────────
+# â”€â”€ CSP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 CSP_SCRIPT_SRC = ("'self'",)
 
@@ -139,7 +139,7 @@ CSP_IMG_SRC = (
     "https://res.cloudinary.com",
 )
 
-# ── REST Framework ──────────────────────────────────────────────────────────
+# â”€â”€ REST Framework â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
@@ -169,7 +169,7 @@ REST_FRAMEWORK = {
     },
 }
 
-# ── CORS ────────────────────────────────────────────────────────────────────
+# â”€â”€ CORS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 CORS_ALLOWED_ORIGINS = [
     "https://controlledmotives.com",
@@ -210,7 +210,7 @@ CORS_EXPOSE_HEADERS = (
 
 CORS_URLS_REGEX = r"^/.*$"
 
-# ── Installed apps ──────────────────────────────────────────────────────────
+# â”€â”€ Installed apps â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -246,7 +246,7 @@ INSTALLED_APPS = [
     "openbank",
 ]
 
-# ── Middleware ──────────────────────────────────────────────────────────────
+# â”€â”€ Middleware â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
@@ -266,7 +266,7 @@ MIDDLEWARE = [
 ROOT_URLCONF = "profiles.urls"
 WSGI_APPLICATION = "controlledmotives.wsgi.application"
 
-# ── Templates ───────────────────────────────────────────────────────────────
+# â”€â”€ Templates â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 TEMPLATES = [
     {
@@ -287,7 +287,7 @@ TEMPLATES = [
     },
 ]
 
-# ── Authentication ──────────────────────────────────────────────────────────
+# â”€â”€ Authentication â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 AUTH_USER_MODEL = "profiles.CustomUser"
 
@@ -302,6 +302,8 @@ ACCOUNT_SIGNUP_FIELDS = [
 
 ACCOUNT_EMAIL_VERIFICATION = "optional"
 
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
 SOCIALACCOUNT_QUERY_EMAIL = True
 SOCIALACCOUNT_EMAIL_REQUIRED = True
 
@@ -327,7 +329,7 @@ REST_AUTH_REGISTER_SERIALIZERS = {
     "REGISTER_SERIALIZER": "controlledmotives.serializers.UserSerializer"
 }
 
-# ── Email ───────────────────────────────────────────────────────────────────
+# â”€â”€ Email â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
@@ -356,7 +358,7 @@ DEFAULT_FROM_EMAIL = config(
     default=EMAIL_HOST_USER
 )
 
-# ── Storage: Backblaze B2 for media, WhiteNoise for static ──────────────────
+# â”€â”€ Storage: Backblaze B2 for media, WhiteNoise for static â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 STORAGES = {
     "default": {
@@ -381,7 +383,7 @@ AWS_QUERYSTRING_EXPIRE = 3600
 AWS_DEFAULT_ACL = None
 AWS_S3_FILE_OVERWRITE = False
 
-# ── Private advisor desk ────────────────────────────────────────────────────
+# â”€â”€ Private advisor desk â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 DESK_LINK_KEY = config("DESK_LINK_KEY", default="")
 DESK_PRIVATE_ROOT = config("DESK_PRIVATE_ROOT", default="")
@@ -398,7 +400,7 @@ if DESK_S3_BUCKET:
         },
     }
 
-# ── Cloudinary ──────────────────────────────────────────────────────────────
+# â”€â”€ Cloudinary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 USE_CLOUDINARY = config(
     "USE_CLOUDINARY",
@@ -406,9 +408,9 @@ USE_CLOUDINARY = config(
     cast=bool
 )
 
-# ── Database: Neon PostgreSQL in production ─────────────────────────────────
+# â”€â”€ Database: Neon PostgreSQL in production â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-# ── Database: Neon PostgreSQL in production ────────────────────────────────
+# â”€â”€ Database: Neon PostgreSQL in production â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -456,7 +458,7 @@ else:
     )
 
 
-# ── Cache and sessions: no Redis dependency ─────────────────────────────────
+# â”€â”€ Cache and sessions: no Redis dependency â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 CACHES = {
     "default": {
@@ -470,7 +472,7 @@ CACHES = {
 # This is important because the container may stop when idle.
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 
-# ── Authentication / registration ──────────────────────────────────────────
+# â”€â”€ Authentication / registration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -479,7 +481,7 @@ ADMIN_URL = config(
     default="admin/"
 )
 
-# ── Logging ─────────────────────────────────────────────────────────────────
+# â”€â”€ Logging â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 LOGGING = {
     "version": 1,
@@ -501,7 +503,7 @@ LOGGING = {
     },
 }
 
-# ── Internationalization ────────────────────────────────────────────────────
+# â”€â”€ Internationalization â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
@@ -509,7 +511,7 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-# ── Third-party integrations ────────────────────────────────────────────────
+# â”€â”€ Third-party integrations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 PINATA_JWT = os.environ.get("PINATA_JWT")
 
@@ -549,7 +551,7 @@ PAYNOW_MERCHANT_LOGIN_EMAIL = os.environ.get(
     "PAYNOW_MERCHANT_LOGIN_EMAIL"
 )
 
-# ── PlusPesa ────────────────────────────────────────────────────────────────
+# â”€â”€ PlusPesa â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 PLUSPESA_BASE_URL = os.environ.get(
     "PLUSPESA_BASE_URL",
@@ -577,7 +579,7 @@ PLUSPESA_PROMPT_TTL_SECONDS = int(
     os.environ.get("PLUSPESA_PROMPT_TTL_SECONDS", "300")
 )
 
-# ── Binance Pay ─────────────────────────────────────────────────────────────
+# â”€â”€ Binance Pay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 BINANCE_PAY_ENABLED = config(
     "BINANCE_PAY_ENABLED",
@@ -591,7 +593,7 @@ BINANCE_PAY_SECRET_KEY = os.environ.get("BINANCE_PAY_SECRET_KEY", "")
 BINANCE_API_KEY = os.environ.get("BINANCE_API_KEY", "")
 BINANCE_API_SECRET = os.environ.get("BINANCE_API_SECRET", "")
 
-# ── Razorpay ────────────────────────────────────────────────────────────────
+# â”€â”€ Razorpay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
@@ -606,7 +608,7 @@ RAZORPAYX_WEBHOOK_SECRET = os.environ.get(
     ""
 )
 
-# ── Other payment / API integrations ────────────────────────────────────────
+# â”€â”€ Other payment / API integrations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 
@@ -616,12 +618,12 @@ MOONPAY_WEBHOOK_KEY = os.getenv("MOONPAY_WEBHOOK_KEY")
 
 STRIPE_SECRET_KEY = os.getenv("STRIPE_SECRET_KEY")
 
-# ── Open banking API headers ────────────────────────────────────────────────
+# â”€â”€ Open banking API headers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 # Browser requests to /bank pages use these additional headers.
 # CORS_ALLOW_HEADERS was defined above and is extended here only once.
 
-# ── Open banking sandbox ────────────────────────────────────────────────────
+# â”€â”€ Open banking sandbox â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 # The demo mode is permitted only during local development.
 # It cannot be enabled on a production server by an environment variable.
@@ -634,3 +636,4 @@ OPENBANK_SANDBOX_DEMO = (
         cast=bool
     )
 )
+

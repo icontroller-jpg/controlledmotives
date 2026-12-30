@@ -2,6 +2,117 @@
 import { DurableObject } from "cloudflare:workers";
 
 const IDLE_TIMEOUT = 5 * 60 * 1000;
+const CONTAINER_PORT = 8000;
+
+const ALLOWED_ORIGINS = new Set([
+  "https://controlledmotives.com",
+  "https://www.controlledmotives.com",
+]);
+
+const ALLOWED_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+];
+
+const ALLOWED_HEADERS = [
+  "accept",
+  "authorization",
+  "content-type",
+  "origin",
+  "user-agent",
+  "x-csrftoken",
+  "x-requested-with",
+];
+
+function corsHeaders(origin) {
+  const headers = new Headers();
+
+  headers.set("Vary", "Origin");
+
+  if (ALLOWED_ORIGINS.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+    headers.set(
+      "Access-Control-Allow-Methods",
+      ALLOWED_METHODS.join(", ")
+    );
+    headers.set(
+      "Access-Control-Allow-Headers",
+      ALLOWED_HEADERS.join(", ")
+    );
+    headers.set("Access-Control-Max-Age", "86400");
+  }
+
+  return headers;
+}
+
+function preflightResponse(request) {
+  const origin = request.headers.get("Origin") || "";
+
+  if (!ALLOWED_ORIGINS.has(origin)) {
+    return new Response("Origin not allowed", {
+      status: 403,
+    });
+  }
+
+  const requestedMethod = request.headers.get(
+    "Access-Control-Request-Method"
+  );
+
+  if (
+    requestedMethod &&
+    !ALLOWED_METHODS.includes(requestedMethod.toUpperCase())
+  ) {
+    return new Response("Method not allowed", {
+      status: 405,
+      headers: corsHeaders(origin),
+    });
+  }
+
+  const requestedHeaders = (
+    request.headers.get("Access-Control-Request-Headers") || ""
+  )
+    .split(",")
+    .map((header) => header.trim().toLowerCase())
+    .filter(Boolean);
+
+  const allowedHeaderSet = new Set(ALLOWED_HEADERS);
+
+  if (requestedHeaders.some((header) => !allowedHeaderSet.has(header))) {
+    return new Response("Request header not allowed", {
+      status: 403,
+      headers: corsHeaders(origin),
+    });
+  }
+
+  return new Response(null, {
+    status: 204,
+    headers: corsHeaders(origin),
+  });
+}
+
+function addCors(response, origin) {
+  const headers = new Headers(response.headers);
+  const cors = corsHeaders(origin);
+
+  for (const [key, value] of cors.entries()) {
+    headers.set(key, value);
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// DURABLE OBJECT
+// ─────────────────────────────────────────────────────────────
 
 export class Backend extends DurableObject {
   starting;
@@ -17,36 +128,46 @@ export class Backend extends DurableObject {
     const url = new URL(request.url);
 
     url.protocol = "http:";
-    url.hostname = "container";
+    url.host = "container";
 
     const forwarded = new Request(url, request);
 
     forwarded.headers.delete("host");
+
     forwarded.headers.set(
       "x-forwarded-proto",
       originalUrl.protocol.slice(0, -1)
     );
 
-    return this.ctx.container.getTcpPort(8000).fetch(forwarded);
+    return this.ctx.container
+      .getTcpPort(CONTAINER_PORT)
+      .fetch(forwarded);
   }
 
   async startContainer() {
     const container = this.ctx.container;
 
+    if (!this.env.DATABASE_URL) {
+      throw new Error("DATABASE_URL Worker secret is missing");
+    }
+
+    if (!this.env.SECRET_KEY) {
+      throw new Error("SECRET_KEY Worker secret is missing");
+    }
+
     if (!container.running) {
-      if (!this.env.DATABASE_URL) {
-        throw new Error("DATABASE_URL Worker secret is missing");
-      }
-
-      if (!this.env.SECRET_KEY) {
-        throw new Error("SECRET_KEY Worker secret is missing");
-      }
-
       const containerEnv = {
+        // Essential Django settings
+        DJANGO_ENV: "production",
         DATABASE_URL: this.env.DATABASE_URL,
         SECRET_KEY: this.env.SECRET_KEY,
         DEBUG: "False",
 
+        // Google authentication
+        GOOGLE_CLIENT_ID: this.env.GOOGLE_CLIENT_ID,
+        GOOGLE_CLIENT_SECRET: this.env.GOOGLE_CLIENT_SECRET,
+
+        // Domains and proxy configuration
         FRONTEND_URL: this.env.FRONTEND_URL,
         API_URL: this.env.API_URL,
         SECURE_SSL_REDIRECT: this.env.SECURE_SSL_REDIRECT,
@@ -77,38 +198,51 @@ export class Backend extends DurableObject {
         PINATA_JWT: this.env.PINATA_JWT,
 
         // Wallet and provenance integrations
-        PLATFORM_WALLET_PRIVATE_KEY: this.env.PLATFORM_WALLET_PRIVATE_KEY,
-        PLATFORM_WALLET_ADDRESS: this.env.PLATFORM_WALLET_ADDRESS,
+        PLATFORM_WALLET_PRIVATE_KEY:
+          this.env.PLATFORM_WALLET_PRIVATE_KEY,
+        PLATFORM_WALLET_ADDRESS:
+          this.env.PLATFORM_WALLET_ADDRESS,
         INFURA_WSS_URL: this.env.INFURA_WSS_URL,
-        TOKEN_CONTRACT_ADDRESS: this.env.TOKEN_CONTRACT_ADDRESS,
-        NFT_CONTRACT_ADDRESS: this.env.NFT_CONTRACT_ADDRESS,
+        TOKEN_CONTRACT_ADDRESS:
+          this.env.TOKEN_CONTRACT_ADDRESS,
+        NFT_CONTRACT_ADDRESS:
+          this.env.NFT_CONTRACT_ADDRESS,
         ETHEREUM_RPC_URL: this.env.ETHEREUM_RPC_URL,
 
         // Paynow
-        PAYNOW_INTEGRATION_ID: this.env.PAYNOW_INTEGRATION_ID,
-        PAYNOW_INTEGRATION_KEY: this.env.PAYNOW_INTEGRATION_KEY,
-        PAYNOW_MERCHANT_LOGIN_EMAIL: this.env.PAYNOW_MERCHANT_LOGIN_EMAIL,
+        PAYNOW_INTEGRATION_ID:
+          this.env.PAYNOW_INTEGRATION_ID,
+        PAYNOW_INTEGRATION_KEY:
+          this.env.PAYNOW_INTEGRATION_KEY,
+        PAYNOW_MERCHANT_LOGIN_EMAIL:
+          this.env.PAYNOW_MERCHANT_LOGIN_EMAIL,
 
         // PlusPesa
         PLUSPESA_BASE_URL: this.env.PLUSPESA_BASE_URL,
         PLUSPESA_PUBLIC_KEY: this.env.PLUSPESA_PUBLIC_KEY,
         PLUSPESA_SECRET_KEY: this.env.PLUSPESA_SECRET_KEY,
-        PLUSPESA_CALLBACK_SECRET: this.env.PLUSPESA_CALLBACK_SECRET,
-        PLUSPESA_USD_TZS_RATE: this.env.PLUSPESA_USD_TZS_RATE,
-        PLUSPESA_PROMPT_TTL_SECONDS: this.env.PLUSPESA_PROMPT_TTL_SECONDS,
+        PLUSPESA_CALLBACK_SECRET:
+          this.env.PLUSPESA_CALLBACK_SECRET,
+        PLUSPESA_USD_TZS_RATE:
+          this.env.PLUSPESA_USD_TZS_RATE,
+        PLUSPESA_PROMPT_TTL_SECONDS:
+          this.env.PLUSPESA_PROMPT_TTL_SECONDS,
 
         // Binance Pay
         BINANCE_PAY_ENABLED: this.env.BINANCE_PAY_ENABLED,
         BINANCE_PAY_API_KEY: this.env.BINANCE_PAY_API_KEY,
-        BINANCE_PAY_SECRET_KEY: this.env.BINANCE_PAY_SECRET_KEY,
+        BINANCE_PAY_SECRET_KEY:
+          this.env.BINANCE_PAY_SECRET_KEY,
         BINANCE_API_KEY: this.env.BINANCE_API_KEY,
         BINANCE_API_SECRET: this.env.BINANCE_API_SECRET,
 
         // Razorpay
         RAZORPAY_KEY_ID: this.env.RAZORPAY_KEY_ID,
         RAZORPAY_KEY_SECRET: this.env.RAZORPAY_KEY_SECRET,
-        RAZORPAYX_ACCOUNT_NUMBER: this.env.RAZORPAYX_ACCOUNT_NUMBER,
-        RAZORPAYX_WEBHOOK_SECRET: this.env.RAZORPAYX_WEBHOOK_SECRET,
+        RAZORPAYX_ACCOUNT_NUMBER:
+          this.env.RAZORPAYX_ACCOUNT_NUMBER,
+        RAZORPAYX_WEBHOOK_SECRET:
+          this.env.RAZORPAYX_WEBHOOK_SECRET,
 
         // Other payments and services
         RESEND_API_KEY: this.env.RESEND_API_KEY,
@@ -121,12 +255,13 @@ export class Backend extends DurableObject {
         ADMIN_URL: this.env.ADMIN_URL,
       };
 
-      // Do not pass undefined values into the container.
       const cleanEnv = Object.fromEntries(
         Object.entries(containerEnv).filter(
-          ([, value]) => value !== undefined
+          ([, value]) => value !== undefined && value !== null
         )
       );
+
+      console.log("Starting Controlled Motives Django container");
 
       container.start({
         image: container.images.base,
@@ -138,39 +273,93 @@ export class Backend extends DurableObject {
 
     await container.setInactivityTimeout(IDLE_TIMEOUT);
 
-    const port = container.getTcpPort(8000);
+    const port = container.getTcpPort(CONTAINER_PORT);
+
     let lastError;
 
     for (let attempt = 0; attempt < 100; attempt++) {
       try {
-        const response = await port.fetch("http://container/", {
-          signal: AbortSignal.timeout(1000),
-        });
+        const response = await port.fetch(
+          "http://container/",
+          {
+            signal: AbortSignal.timeout(1000),
+            redirect: "manual",
+          }
+        );
 
+        // Any HTTP response proves that the HTTP server is reachable.
+        // A 301, 302 or 404 is not a container startup failure.
         await response.body?.cancel();
 
-        if (response.ok) {
-          return;
-        }
+        console.log(
+          "Django container HTTP server is reachable:",
+          response.status
+        );
 
-        throw new Error(`Django returned ${response.status}`);
+        return;
+
       } catch (error) {
         lastError = error;
+
         await scheduler.wait(200);
       }
     }
 
-    throw new Error("Django container did not become ready", {
-      cause: lastError,
-    });
+    console.error(
+      "Django container readiness failure:",
+      lastError
+    );
+
+    throw new Error(
+      "Django container did not become ready on port 8000",
+      { cause: lastError }
+    );
   }
 }
 
+// ─────────────────────────────────────────────────────────────
+// WORKER ENTRY POINT
+// ─────────────────────────────────────────────────────────────
+
 export default {
   async fetch(request, env) {
-    const id = env.BACKEND.idFromName("controlledmotives-main");
-    const backend = env.BACKEND.get(id);
+    const origin = request.headers.get("Origin") || "";
 
-    return backend.fetch(request);
+    // Handle browser preflight before starting the container.
+    if (request.method === "OPTIONS") {
+      return preflightResponse(request);
+    }
+
+    try {
+      const id = env.BACKEND.idFromName(
+        "controlledmotives-main"
+      );
+
+      const backend = env.BACKEND.get(id);
+
+      const response = await backend.fetch(request);
+
+      return addCors(response, origin);
+
+    } catch (error) {
+      console.error(
+        "Controlled Motives Worker request failed:",
+        error
+      );
+
+      const headers = corsHeaders(origin);
+
+      headers.set("Content-Type", "application/json");
+
+      return new Response(
+        JSON.stringify({
+          error: "Backend temporarily unavailable",
+        }),
+        {
+          status: 502,
+          headers,
+        }
+      );
+    }
   },
 };
