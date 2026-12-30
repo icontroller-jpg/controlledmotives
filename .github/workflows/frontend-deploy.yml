@@ -1,0 +1,98 @@
+name: Controlled Motives Frontend CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'controlledmotives-ui/**'
+      - '.github/workflows/frontend-deploy.yml'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'controlledmotives-ui/**'
+      - '.github/workflows/frontend-deploy.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controlledmotives-frontend-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-validate:
+    name: Build and validate frontend
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: controlledmotives-ui
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: controlledmotives-ui/.nvmrc
+          cache: npm
+          cache-dependency-path: controlledmotives-ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Validate production assets
+        run: npm run validate:dist
+
+      - name: Upload validated build
+        uses: actions/upload-artifact@v4
+        with:
+          name: controlledmotives-frontend-dist
+          path: controlledmotives-ui/dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy-production:
+    name: Deploy frontend to Cloudflare
+    needs: build-and-validate
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+
+    defaults:
+      run:
+        working-directory: controlledmotives-ui
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: controlledmotives-ui/.nvmrc
+          cache: npm
+          cache-dependency-path: controlledmotives-ui/package-lock.json
+
+      - name: Install Wrangler
+        run: npm ci
+
+      - name: Download validated build
+        uses: actions/download-artifact@v4
+        with:
+          name: controlledmotives-frontend-dist
+          path: controlledmotives-ui/dist/
+
+      - name: Deploy validated build to Cloudflare
+        run: npx wrangler deploy --config wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

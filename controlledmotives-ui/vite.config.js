@@ -43,14 +43,19 @@ export default defineConfig({
 
   base: '/',
 
-  build: {
-    rollupOptions: {
-      input: {
-        main: 'index.html',
-        private: 'private.html',
+    build: {
+      rollupOptions: {
+        input: {
+          main: 'index.html',
+          private: 'private.html',
+        },
+        output: {
+          entryFileNames: 'assets/[name]-[hash].js',
+          chunkFileNames: 'assets/[name]-[hash].js',
+          assetFileNames: 'assets/[name]-[hash][extname]',
+        },
       },
     },
-  },
 
   server: {
     proxy: {
