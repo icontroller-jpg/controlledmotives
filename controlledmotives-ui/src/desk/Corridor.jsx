@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { day } from './ui';
-import './corridor.css';
+import './Corridor.css';
 
 // Metres. The hall bends in one constant-radius arc (to the left). Works hang on the two long walls,
 // alternating sides; the visitor walks down the middle along the arc. `s` is distance along it.
