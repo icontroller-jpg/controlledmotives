@@ -1,8 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-import { cloudflare } from "@cloudflare/vite-plugin";
-
 // /desk and /room are served by a separate entry (private.html) that loads no
 // analytics. Production hosting needs the same rewrite: see public/_redirects.
 function privateEntry() {
@@ -26,7 +24,7 @@ function privateEntry() {
 }
 
 export default defineConfig({
-  plugins: [react(), privateEntry(), cloudflare()],
+  plugins: [react(), privateEntry()],
   base: '/',
   build: {
     rollupOptions: { input: { main: 'index.html', private: 'private.html' } },
