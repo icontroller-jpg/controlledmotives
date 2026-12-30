@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "controlledmotives",
+  "name": "controlledmotives-ui",
+  "account_id": "9f31abeb4ad1cd8d0c9df539f7f33edd",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
