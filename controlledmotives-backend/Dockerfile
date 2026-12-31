@@ -1,7 +1,9 @@
+
 FROM python:3.11-slim
 
 RUN apt-get update && apt-get install -y \
-    libjpeg-dev zlib1g-dev libpng-dev libpq-dev libfreetype6-dev gcc curl postgresql-client \
+    libjpeg-dev zlib1g-dev libpng-dev libpq-dev \
+    libfreetype6-dev gcc curl postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,13 +13,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements.txt .
+
 RUN pip install --upgrade pip --no-cache-dir
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN BUILDING_IMAGE=True SECRET_KEY=dummy-build-time-key python manage.py collectstatic --noinput
+# Make the startup script executable.
+RUN chmod +x /app/entrypoint.sh
+
+# Collect static files during image build.
+RUN BUILDING_IMAGE=True \
+    SECRET_KEY=dummy-build-time-key \
+    python manage.py collectstatic --noinput
 
 EXPOSE 8000
 
-CMD ["gunicorn", "controlledmotives.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "2", "--timeout", "120"]
+# Migrate production database, then start Gunicorn.
+ENTRYPOINT ["/app/entrypoint.sh"]
