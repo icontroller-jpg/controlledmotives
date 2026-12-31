@@ -3877,14 +3877,23 @@ class ReferralVisitView(_ShareBeaconView):
 
 
 # ── Append to the END of profiles/views.py ──────────────────────────────
-from django.utils import timezone
 from rest_framework import mixins, viewsets
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.throttling import AnonRateThrottle
 
-from .models import InvitationRequest
 from .serializers import InvitationRequestAdminSerializer, InvitationRequestCreateSerializer
+import hashlib
+import secrets
+from datetime import timedelta
 
+from django.conf import settings
+from django.core.mail import send_mail
+from django.db import transaction
+from django.utils import timezone
+
+from rest_framework.exceptions import ValidationError
+
+from .models import Invitation, InvitationRequest
 
 class InvitationSubmitThrottle(AnonRateThrottle):
     """Keeps the public form from being flooded."""
@@ -3920,9 +3929,63 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
         return InvitationRequestAdminSerializer
 
     def perform_update(self, serializer):
-        status_changed = ('status' in serializer.validated_data
-                          and serializer.validated_data['status'] != serializer.instance.status)
-        extra = {}
-        if status_changed:
-            extra = {'reviewed_by': self.request.user, 'reviewed_at': timezone.now()}
-        serializer.save(**extra)
+        instance = serializer.instance
+        old_status = instance.status
+        new_status = serializer.validated_data.get(
+            "status",
+            old_status,
+        )
+
+        if old_status == InvitationRequest.Status.APPROVED:
+            if new_status != old_status:
+                raise ValidationError(
+                    "An approved request cannot be changed."
+                )
+
+        with transaction.atomic():
+            request = serializer.save(
+                reviewed_by=self.request.user,
+                reviewed_at=timezone.now(),
+            )
+
+            if (
+                    new_status == InvitationRequest.Status.APPROVED
+                    and old_status != InvitationRequest.Status.APPROVED
+            ):
+                if Invitation.objects.filter(request=request).exists():
+                    raise ValidationError(
+                        "An invitation already exists for this request."
+                    )
+
+                raw_token = secrets.token_urlsafe(32)
+                token_hash = hashlib.sha256(
+                    raw_token.encode("utf-8")
+                ).hexdigest()
+
+                invitation = Invitation.objects.create(
+                    request=request,
+                    email=request.email,
+                    token_hash=token_hash,
+                    expires_at=timezone.now() + timedelta(hours=48),
+                )
+
+                invitation_url = (
+                    f"{settings.FRONTEND_URL}/create-account"
+                    f"?token={raw_token}"
+                )
+
+                transaction.on_commit(
+                    lambda: send_mail(
+                        subject="Your Controlled Motives invitation",
+                        message=(
+                            "Your request to access Controlled Motives "
+                            "has been approved.\n\n"
+                            f"Create your account here:\n{invitation_url}\n\n"
+                            "This invitation expires in 48 hours and "
+                            "can only be used once."
+                        ),
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=[request.email],
+                        fail_silently=False,
+                    )
+                )

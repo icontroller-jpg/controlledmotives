@@ -2059,3 +2059,39 @@ class InvitationRequest(models.Model):
 
     def __str__(self):
         return f'{self.name} <{self.email}> [{self.status}]'
+
+from datetime import timedelta
+from django.utils import timezone
+
+
+class Invitation(models.Model):
+    """A secure, single-use invitation issued after approval."""
+
+    request = models.OneToOneField(
+        InvitationRequest,
+        on_delete=models.CASCADE,
+        related_name="invitation",
+    )
+
+    email = models.EmailField(db_index=True)
+    token_hash = models.CharField(max_length=64, unique=True)
+
+    expires_at = models.DateTimeField()
+    redeemed_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def is_valid(self):
+        return (
+            self.redeemed_at is None
+            and self.revoked_at is None
+            and self.expires_at > timezone.now()
+        )
+
+    def __str__(self):
+        return f"Invitation for {self.email}"

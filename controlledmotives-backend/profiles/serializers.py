@@ -12,7 +12,7 @@ from .models import (
     FashionArt, Feedback, FiatWallet, FineArt, GalleryArtist, KIND_CHOICES, Like,
     Notification, Painting, PhotographyContent, Post, PostImage, Profile,
     ProvenanceEvent, SubscriptionPlan, ThriftStoreItem, UserSettings,
-    UserSubscription, VirtualInteractiveArt, InvitationRequest,
+    UserSubscription, VirtualInteractiveArt, InvitationRequest, Invitation,
 )
 
 User = get_user_model()

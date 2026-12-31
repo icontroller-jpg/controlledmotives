@@ -1,0 +1,560 @@
+🪵  Writing logs to "C:\Users\ICON\AppData\Roaming\xdg.config\.wrangler\logs\wrangler-2026-12-31_17-32-16_480.log"
+.env file not found at "C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\.env.local". Continuing... For more details, refer to https://developers.cloudflare.com/workers/wrangler/system-environment-variables/
+
+ ⛅️ wrangler 4.177.0
+────────────────────
+Metrics dispatcher: Posting data {"deviceId":"a74b0240-d954-4ba5-a784-8c255c8872ed","event":"wrangler command started","timestamp":1798738336534,"properties":{"amplitude_session_id":1798738336517,"amplitude_event_id":0,"wranglerVersion":"4.177.0","wranglerMajorVersion":4,"wranglerMinorVersion":177,"wranglerPatchVersion":0,"osPlatform":"Windows","osVersion":"Windows 11 Home Single Language","nodeVersion":24,"packageManager":"npm","isFirstUsage":false,"configFileType":"jsonc","isCI":false,"isPagesCI":false,"isWorkersCI":false,"isInteractive":false,"hasAssets":false,"agent":null,"argsUsed":["yes"],"argsCombination":"yes","sanitizedCommand":"versions deploy","sanitizedArgs":{"yes":true},"currentAgentSkillsInstalled":null}}
+Metrics dispatcher: Posting data {"deviceId":"a74b0240-d954-4ba5-a784-8c255c8872ed","event":"deploy worker versions","timestamp":1798738336548,"properties":{"amplitude_session_id":1798738336524,"amplitude_event_id":0,"wranglerVersion":"4.177.0","wranglerMajorVersion":4,"wranglerMinorVersion":177,"wranglerPatchVersion":0,"osPlatform":"Windows","osVersion":"Windows 11 Home Single Language","nodeVersion":24,"packageManager":"npm","isFirstUsage":false,"configFileType":"none","isCI":false,"isPagesCI":false,"isWorkersCI":false,"isInteractive":false,"hasAssets":false,"agent":null,"category":"Workers","os":"win32:x64","currentAgentSkillsInstalled":null}}
+╭ Deploy Worker Versions by splitting traffic between multiple versions
+│
+├ Fetching latest deployment
+-- START CF API REQUEST: GET https://api.cloudflare.com/client/v4/accounts/9f31abeb4ad1cd8d0c9df539f7f33edd/workers/scripts/controlledmotives/deployments
+QUERY STRING: 
+HEADERS: {
+  "authorization": "[REDACTED]",
+  "user-agent": "wrangler/4.177.0"
+}
+INIT: {
+  "headers": {}
+}
+-- END CF API REQUEST
+-- START CF API RESPONSE: OK 200
+HEADERS: {
+  "api-version": "[REDACTED]",
+  "cache-control": "[REDACTED]",
+  "cf-auditlog-id": "[REDACTED]",
+  "cf-cache-status": "[REDACTED]",
+  "cf-ray": "a72b05c32e9f53df-BOM",
+  "connection": "[REDACTED]",
+  "content-encoding": "gzip",
+  "content-type": "application/json; charset=UTF-8",
+  "date": "Thu, 31 Dec 2026 17:32:16 GMT",
+  "ratelimit": "[REDACTED]",
+  "ratelimit-policy": "[REDACTED]",
+  "server": "cloudflare",
+  "set-cookie": "[REDACTED]",
+  "transfer-encoding": "chunked",
+  "vary": "[REDACTED]"
+}
+RESPONSE: {
+  "result": {
+    "deployments": [
+      {
+        "id": "568af477-bd76-4c99-9ba0-f307e62fc90a",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "",
+          "workers/triggered_by": "deployment"
+        },
+        "versions": [
+          {
+            "version_id": "f0a15f26-22ad-4b76-bfec-de8d668c8de4",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T17:31:16.134527Z"
+      },
+      {
+        "id": "9f5d9500-04c3-4d90-8e17-6243423c11fd",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Automatic deployment on upload.",
+          "workers/triggered_by": "upload"
+        },
+        "versions": [
+          {
+            "version_id": "f0a15f26-22ad-4b76-bfec-de8d668c8de4",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T09:00:33.476395Z"
+      },
+      {
+        "id": "9418cdac-eb62-4af2-a67c-822e498c1fbc",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Automatic deployment on upload.",
+          "workers/triggered_by": "upload"
+        },
+        "versions": [
+          {
+            "version_id": "d13b86fd-0633-4d38-b495-b0fb2b64c349",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T08:59:29.735322Z"
+      },
+      {
+        "id": "3061293d-246d-456e-8fca-e70c16af0fbd",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Automatic deployment on upload.",
+          "workers/triggered_by": "upload"
+        },
+        "versions": [
+          {
+            "version_id": "756344eb-4a50-483d-8b43-f725fee60d7e",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T08:48:39.152054Z"
+      },
+      {
+        "id": "1ca19a41-e94c-4e3e-87ac-b3f5f0f6ca28",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Automatic deployment on upload.",
+          "workers/triggered_by": "upload"
+        },
+        "versions": [
+          {
+            "version_id": "7b449e7f-4786-41af-840a-567a1d7c8a00",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T08:47:55.104722Z"
+      },
+      {
+        "id": "c1052aec-0aba-47d6-92ea-8333b81e75ea",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Automatic deployment on upload.",
+          "workers/triggered_by": "upload"
+        },
+        "versions": [
+          {
+            "version_id": "f60852b0-1dac-4722-8008-d6be4a27ddce",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T08:35:28.655439Z"
+      },
+      {
+        "id": "0749b68e-746c-45a8-a2b9-982ee1a7ddfd",
+        "source": "wrangler",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Automatic deployment on upload.",
+          "workers/triggered_by": "upload"
+        },
+        "versions": [
+          {
+            "version_id": "eac6a90a-311c-4145-96d8-b19c1c9fbc7b",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T08:29:34.364448Z"
+      },
+      {
+        "id": "284fa468-bcc3-4a2e-a191-046dc408e662",
+        "source": "dash",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Deployed version bef9d3c7",
+          "workers/triggered_by": "deployment"
+        },
+        "versions": [
+          {
+            "version_id": "bef9d3c7-159c-40cc-87d7-503ebe7981e8",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T07:42:11.565224Z"
+      },
+      {
+        "id": "0cd9f1ee-d043-47c8-ab7e-d3d683ecce2a",
+        "source": "dash",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Deployed version 1f2075f2",
+          "workers/triggered_by": "deployment"
+        },
+        "versions": [
+          {
+            "version_id": "1f2075f2-897b-4e58-ba32-fe1ab86045d1",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T07:39:16.605538Z"
+      },
+      {
+        "id": "a1543326-68cb-412e-b5c1-98b2a452aee3",
+        "source": "dash",
+        "strategy": "percentage",
+        "author_email": "vestro263@gmail.com",
+        "annotations": {
+          "workers/message": "Deployed version 2562b4ef",
+          "workers/triggered_by": "deployment"
+        },
+        "versions": [
+          {
+            "version_id": "2562b4ef-4152-4b75-8354-ff3e0171a926",
+            "percentage": 100
+          }
+        ],
+        "created_on": "2026-12-31T07:37:18.739438Z"
+      }
+    ]
+  },
+  "success": true,
+  "errors": [],
+  "messages": [],
+  "result_info": {
+    "page": 1,
+    "per_page": 10,
+    "count": 10,
+    "total_count": 42,
+    "total_pages": 5
+  }
+}
+
+-- END CF API RESPONSE
+│
+-- START CF API REQUEST: GET https://api.cloudflare.com/client/v4/accounts/9f31abeb4ad1cd8d0c9df539f7f33edd/workers/scripts/controlledmotives/versions/f0a15f26-22ad-4b76-bfec-de8d668c8de4
+QUERY STRING: 
+HEADERS: {
+  "authorization": "[REDACTED]",
+  "user-agent": "wrangler/4.177.0"
+}
+INIT: {
+  "headers": {}
+}
+-- END CF API REQUEST
+-- START CF API RESPONSE: OK 200
+HEADERS: {
+  "api-version": "[REDACTED]",
+  "cache-control": "[REDACTED]",
+  "cf-auditlog-id": "[REDACTED]",
+  "cf-cache-status": "[REDACTED]",
+  "cf-ray": "a72b05c92a0253df-BOM",
+  "connection": "[REDACTED]",
+  "content-encoding": "gzip",
+  "content-type": "application/json; charset=UTF-8",
+  "date": "Thu, 31 Dec 2026 17:32:17 GMT",
+  "ratelimit": "[REDACTED]",
+  "ratelimit-policy": "[REDACTED]",
+  "server": "cloudflare",
+  "set-cookie": "[REDACTED]",
+  "transfer-encoding": "chunked",
+  "vary": "[REDACTED]"
+}
+RESPONSE: {
+  "result": {
+    "id": "f0a15f26-22ad-4b76-bfec-de8d668c8de4",
+    "number": 43,
+    "metadata": {
+      "created_on": "2026-12-31T09:00:33.476395Z",
+      "source": "wrangler",
+      "author_id": "436ff9e322eb6a5363197607e8bef2b7",
+      "author_email": "vestro263@gmail.com",
+      "has_preview": false
+    },
+    "annotations": {
+      "workers/triggered_by": "upload"
+    },
+    "resources": {
+      "script": {
+        "etag": "0d9d9be002f0b7abd4ff86226df5d78b64e64ebd2da0d3fd2f0713b84ba39d38",
+        "handlers": [
+          "fetch"
+        ],
+        "named_handlers": [
+          {
+            "name": "Backend",
+            "handlers": [
+              "class"
+            ]
+          }
+        ],
+        "last_deployed_from": "wrangler"
+      },
+      "script_runtime": {
+        "exports": {
+          "Backend": {
+            "type": "durable-object",
+            "storage": "sqlite"
+          }
+        },
+        "compatibility_date": "2026-12-29",
+        "usage_model": "standard",
+        "containers": [
+          {
+            "class_name": "Backend",
+            "name": "controlledmotives-backend",
+            "images": {
+              "base": "registry.cloudflare.com/9f31abeb4ad1cd8d0c9df539f7f33edd/controlledmotives-backend-base@sha256:931a0ef7333fe9bebe2b9e7e5672316d5ddb0ea548a9822b3be9d0ee67d2287a"
+            }
+          }
+        ]
+      },
+      "bindings": [
+        {
+          "class_name": "Backend",
+          "name": "BACKEND",
+          "namespace_id": "1ca168c4b9d744c9903fe870b709b8ba",
+          "type": "durable_object_namespace"
+        },
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "type": "secret_text"
+        },
+        {
+          "name": "DATABASE_URL",
+          "type": "secret_text"
+        },
+        {
+          "name": "GOOGLE_CLIENT_ID",
+          "type": "secret_text"
+        },
+        {
+          "name": "GOOGLE_CLIENT_SECRET",
+          "type": "secret_text"
+        },
+        {
+          "name": "SECRET_KEY",
+          "type": "secret_text"
+        },
+        {
+          "name": "USE_CLOUDINARY",
+          "type": "secret_text"
+        }
+      ]
+    }
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
+
+-- END CF API RESPONSE
+├ Your current deployment has 1 version(s):
+│
+│ (100%) f0a15f26-22ad-4b76-bfec-de8d668c8de4
+│       Created:  2026-12-31T09:00:33.476395Z
+│           Tag:  -
+│       Message:  -
+│
+├ Fetching versions
+│
+├ Which version(s) do you want to deploy?
+├ 1 Worker Version(s) selected
+│
+├     Worker Version 1:  f0a15f26-22ad-4b76-bfec-de8d668c8de4
+│              Created:  2026-12-31T09:00:33.476395Z
+│                  Tag:  -
+│              Message:  -
+│
+├ What percentage of traffic should Worker Version 1 receive?
+├ 100% of traffic
+├
+├ Add a deployment message (skipped)
+│
+-- START CF API REQUEST: GET https://api.cloudflare.com/client/v4/accounts/9f31abeb4ad1cd8d0c9df539f7f33edd/workers/scripts/controlledmotives/versions/f0a15f26-22ad-4b76-bfec-de8d668c8de4
+QUERY STRING: 
+HEADERS: {
+  "authorization": "[REDACTED]",
+  "user-agent": "wrangler/4.177.0"
+}
+INIT: {
+  "headers": {}
+}
+-- END CF API REQUEST
+-- START CF API RESPONSE: OK 200
+HEADERS: {
+  "api-version": "[REDACTED]",
+  "cache-control": "[REDACTED]",
+  "cf-auditlog-id": "[REDACTED]",
+  "cf-cache-status": "[REDACTED]",
+  "cf-ray": "a72b05cf4fbe53df-BOM",
+  "connection": "[REDACTED]",
+  "content-encoding": "gzip",
+  "content-type": "application/json; charset=UTF-8",
+  "date": "Thu, 31 Dec 2026 17:32:18 GMT",
+  "ratelimit": "[REDACTED]",
+  "ratelimit-policy": "[REDACTED]",
+  "server": "cloudflare",
+  "set-cookie": "[REDACTED]",
+  "transfer-encoding": "chunked",
+  "vary": "[REDACTED]"
+}
+RESPONSE: {
+  "result": {
+    "id": "f0a15f26-22ad-4b76-bfec-de8d668c8de4",
+    "number": 43,
+    "metadata": {
+      "created_on": "2026-12-31T09:00:33.476395Z",
+      "source": "wrangler",
+      "author_id": "436ff9e322eb6a5363197607e8bef2b7",
+      "author_email": "vestro263@gmail.com",
+      "has_preview": false
+    },
+    "annotations": {
+      "workers/triggered_by": "upload"
+    },
+    "resources": {
+      "script": {
+        "etag": "0d9d9be002f0b7abd4ff86226df5d78b64e64ebd2da0d3fd2f0713b84ba39d38",
+        "handlers": [
+          "fetch"
+        ],
+        "named_handlers": [
+          {
+            "name": "Backend",
+            "handlers": [
+              "class"
+            ]
+          }
+        ],
+        "last_deployed_from": "wrangler"
+      },
+      "script_runtime": {
+        "exports": {
+          "Backend": {
+            "type": "durable-object",
+            "storage": "sqlite"
+          }
+        },
+        "compatibility_date": "2026-12-29",
+        "usage_model": "standard",
+        "containers": [
+          {
+            "class_name": "Backend",
+            "name": "controlledmotives-backend",
+            "images": {
+              "base": "registry.cloudflare.com/9f31abeb4ad1cd8d0c9df539f7f33edd/controlledmotives-backend-base@sha256:931a0ef7333fe9bebe2b9e7e5672316d5ddb0ea548a9822b3be9d0ee67d2287a"
+            }
+          }
+        ]
+      },
+      "bindings": [
+        {
+          "class_name": "Backend",
+          "name": "BACKEND",
+          "namespace_id": "1ca168c4b9d744c9903fe870b709b8ba",
+          "type": "durable_object_namespace"
+        },
+        {
+          "name": "CLOUDFLARE_API_TOKEN",
+          "type": "secret_text"
+        },
+        {
+          "name": "DATABASE_URL",
+          "type": "secret_text"
+        },
+        {
+          "name": "GOOGLE_CLIENT_ID",
+          "type": "secret_text"
+        },
+        {
+          "name": "GOOGLE_CLIENT_SECRET",
+          "type": "secret_text"
+        },
+        {
+          "name": "SECRET_KEY",
+          "type": "secret_text"
+        },
+        {
+          "name": "USE_CLOUDINARY",
+          "type": "secret_text"
+        }
+      ]
+    }
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
+
+-- END CF API RESPONSE
+├ Deploying 1 version(s)
+-- START CF API REQUEST: POST https://api.cloudflare.com/client/v4/accounts/9f31abeb4ad1cd8d0c9df539f7f33edd/workers/scripts/controlledmotives/deployments
+QUERY STRING: 
+HEADERS: {
+  "authorization": "[REDACTED]",
+  "content-type": "application/json",
+  "user-agent": "wrangler/4.177.0"
+}
+INIT: {
+  "method": "POST",
+  "headers": {
+    "content-type": "application/json"
+  },
+  "body": "{\"strategy\":\"percentage\",\"versions\":[{\"version_id\":\"f0a15f26-22ad-4b76-bfec-de8d668c8de4\",\"percentage\":100}],\"annotations\":{\"workers/message\":\"\"},\"code_update_strategy\":{\"mode\":\"deferred\",\"max_delay\":300}}"
+}
+-- END CF API REQUEST
+-- START CF API RESPONSE: OK 200
+HEADERS: {
+  "api-version": "[REDACTED]",
+  "cache-control": "[REDACTED]",
+  "cf-auditlog-id": "[REDACTED]",
+  "cf-cache-status": "[REDACTED]",
+  "cf-ray": "a72b05d5ccc853df-BOM",
+  "connection": "[REDACTED]",
+  "content-encoding": "gzip",
+  "content-type": "application/json; charset=UTF-8",
+  "date": "Thu, 31 Dec 2026 17:32:19 GMT",
+  "ratelimit": "[REDACTED]",
+  "ratelimit-policy": "[REDACTED]",
+  "server": "cloudflare",
+  "set-cookie": "[REDACTED]",
+  "transfer-encoding": "chunked",
+  "vary": "[REDACTED]"
+}
+RESPONSE: {
+  "result": {
+    "id": "575aa6fa-9f46-4f07-86b9-73d42cfb6968"
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
+
+-- END CF API RESPONSE
+│
+-- START CF API REQUEST: https://api.cloudflare.com/client/v4/accounts/9f31abeb4ad1cd8d0c9df539f7f33edd/containers/applications/1ca168c4b9d744c9903fe870b709b8ba
+HEADERS: {
+  "accept": "application/json",
+  "authorization": "[REDACTED]",
+  "user-agent": "wrangler/4.177.0"
+}
+BODY: {}
+-- END CF API REQUEST
+-- START CF API RESPONSE: OK 200
+RESPONSE: {
+  id: '1ca168c4b9d744c9903fe870b709b8ba',
+  created_at: '2026-12-30T05:04:27.456999936Z',
+  updated_at: '2026-12-30T05:04:27.456999936Z',
+  account_id: '9f31abeb4ad1cd8d0c9df539f7f33edd',
+  name: 'controlledmotives-backend-backend',
+  scheduling_policy: 'durable_object',
+  durable_objects: { namespace_id: '1ca168c4b9d744c9903fe870b709b8ba' },
+  configuration: {},
+  health: { instances: { active: 0, starting: 0 } }
+}
+-- END CF API RESPONSE
+
+[31mX [41;31m[[41;97mERROR[41;31m][0m [1mThe Worker Versions were deployed successfully, but Wrangler could not finish creating their Durable Object-managed Container applications. Re-run the same `wrangler versions deploy` command to retry the idempotent application creation.[0m
+
+
+Error: The Worker Versions were deployed successfully, but Wrangler could not finish creating their Durable Object-managed Container applications. Re-run the same `wrangler versions deploy` command to retry the idempotent application creation.
+    at Object.versionsDeployHandler [as handler] (C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\node_modules\wrangler\wrangler-dist\cli.js:215409:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\node_modules\wrangler\wrangler-dist\cli.js:120668:21
+    at async Object.handler (C:\Users\ICON\PycharmProjects\controlled motives\controlledmotives-backend\node_modules\wrangler\wrangler-dist\cli.js:120624:4)
+Metrics dispatcher: Posting data {"deviceId":"a74b0240-d954-4ba5-a784-8c255c8872ed","event":"wrangler command errored","timestamp":1798738341988,"properties":{"amplitude_session_id":1798738336517,"amplitude_event_id":1,"wranglerVersion":"4.177.0","wranglerMajorVersion":4,"wranglerMinorVersion":177,"wranglerPatchVersion":0,"osPlatform":"Windows","osVersion":"Windows 11 Home Single Language","nodeVersion":24,"packageManager":"npm","isFirstUsage":false,"configFileType":"jsonc","isCI":false,"isPagesCI":false,"isWorkersCI":false,"isInteractive":false,"hasAssets":false,"agent":null,"argsUsed":["yes"],"argsCombination":"yes","sanitizedCommand":"versions deploy","sanitizedArgs":{"yes":true},"durationMs":5400,"errorType":"UserError","errorMessage":"versions deploy durable object container application creation failed after deployment","currentAgentSkillsInstalled":null}}
+🪵  Logs were written to "C:\Users\ICON\AppData\Roaming\xdg.config\.wrangler\logs\wrangler-2026-12-31_17-32-16_480.log"
