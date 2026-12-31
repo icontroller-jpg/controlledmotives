@@ -21,7 +21,11 @@ User = get_user_model()
 
 
 def make_user(name):
-    return User.objects.create_user(username=name, password="x" * 12)
+    return User.objects.create_user(
+        username=name,
+        email=f"{name}@test.controlledmotives.local",
+        password="x" * 12,
+    )
 
 
 def make_artwork(artist, title="Tanzanian sunset"):

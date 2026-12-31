@@ -7,6 +7,7 @@ from .utils import send_login_email
 
 User = get_user_model()
 
+from django.db import transaction
 # --- Redis cache invalidation -------------------------------------------
 from django.db.models.signals import post_save, post_delete, m2m_changed
 from django.dispatch import receiver
@@ -146,10 +147,21 @@ def create_artist_profile(sender, instance, created, **kwargs):
 def ensure_provenance_pipeline(sender, instance, created, **kwargs):
     if not created:
         return
-    if not instance.image:
-        return  # nothing to process yet -- e.g. a fixture/test artwork with no file
 
+    if not instance.image:
+        return
+
+    # Create provenance records as part of the artwork transaction.
     service = ProvenanceService(instance)
     service.get_or_create_record()
-    service.log_event(ProvenanceEvent.EVENT_UPLOADED, actor_label='system')
-    run_provenance_pipeline_async(instance.id)
+    service.log_event(
+        ProvenanceEvent.EVENT_UPLOADED,
+        actor_label="system",
+    )
+
+    artwork_id = instance.pk
+
+    # Start processing only after the database transaction commits.
+    transaction.on_commit(
+        lambda: run_provenance_pipeline_async(artwork_id)
+    )

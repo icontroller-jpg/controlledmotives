@@ -19,9 +19,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
-from .models_physical import *  # noqa
-User = settings.AUTH_USER_MODEL
 
+User = settings.AUTH_USER_MODEL
 
 # --------------------------------------------------------------------------- #
 #  Shared helpers
@@ -598,7 +597,25 @@ class Certificate(models.Model):
 from auditlog.registry import auditlog  # noqa: E402
 
 for _model in (
-    ArtworkIdentity, EvidenceFile, Attestation, OwnershipRecord, MarketSale,
-    RiskConfig, MarketAlert, AlertNote, ValuationRecord, Dispute, Certificate,
+    ArtworkIdentity,
+    EvidenceFile,
+    Attestation,
+    OwnershipRecord,
+    MarketSale,
+    RiskConfig,
+    MarketAlert,
+    AlertNote,
+    ValuationRecord,
+    Dispute,
+    Certificate,
 ):
     auditlog.register(_model)
+
+
+# Import physical artwork models only after their dependencies
+# (AppendOnlyModel and ArtworkIdentity) have been defined.
+from .models_physical import (  # noqa: E402, F401
+    PhysicalTag,
+    SurfaceFingerprint,
+    VerificationScan,
+)
