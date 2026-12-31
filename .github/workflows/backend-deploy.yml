@@ -86,6 +86,34 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
+      - name: Print Wrangler diagnostic log on failure
+        if: failure()
+        shell: bash
+        run: |
+          LOG_DIR="$HOME/.config/.wrangler/logs"
+
+          echo "===== WRANGLER LOG FILES ====="
+
+          if [ ! -d "$LOG_DIR" ]; then
+            echo "Wrangler log directory not found: $LOG_DIR"
+            exit 0
+          fi
+
+          LOG_FILE=$(find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' \
+            -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
+
+          if [ -z "$LOG_FILE" ]; then
+            echo "No Wrangler log file found."
+            exit 0
+          fi
+
+          echo "===== LATEST WRANGLER LOG: $LOG_FILE ====="
+
+          sed -E \
+            -e 's/(Bearer )[A-Za-z0-9._~+\/=-]+/\1[REDACTED]/g' \
+            -e 's/("?(authorization|Authorization)"?[[:space:]]*:[[:space:]]*")[^"]+/\1[REDACTED]/g' \
+            "$LOG_FILE" | tail -n 250
+
       - name: Verify production API
         run: |
           echo "Checking production API..."
