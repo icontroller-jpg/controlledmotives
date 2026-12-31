@@ -3,6 +3,9 @@ import { DurableObject } from "cloudflare:workers";
 
 const IDLE_TIMEOUT = 5 * 60 * 1000;
 const CONTAINER_PORT = 8000;
+const STARTUP_ATTEMPTS = 100;
+const STARTUP_RETRY_DELAY = 200;
+const STARTUP_REQUEST_TIMEOUT = 1000;
 
 const ALLOWED_ORIGINS = new Set([
   "https://controlledmotives.com",
@@ -82,7 +85,9 @@ function preflightResponse(request) {
 
   const allowedHeaderSet = new Set(ALLOWED_HEADERS);
 
-  if (requestedHeaders.some((header) => !allowedHeaderSet.has(header))) {
+  if (requestedHeaders.some(
+    (header) => !allowedHeaderSet.has(header)
+  )) {
     return new Response("Request header not allowed", {
       status: 403,
       headers: corsHeaders(origin),
@@ -116,8 +121,30 @@ function addCors(response, origin) {
 
 export class Backend extends DurableObject {
   starting;
+  monitoring;
+
+  constructor(ctx, env) {
+    super(ctx, env);
+
+    const container = ctx.container;
+
+    // Reattach monitoring if the Durable Object restarts
+    // while its container is still running.
+    if (container.running) {
+      void ctx.blockConcurrencyWhile(async () => {
+        await container.setInactivityTimeout(IDLE_TIMEOUT);
+      });
+
+      this.observeExit();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────
+  // REQUEST FORWARDING
+  // ───────────────────────────────────────────────────────────
 
   async fetch(request) {
+    // Concurrent requests share the same startup operation.
     this.starting ??= this.startContainer().finally(() => {
       this.starting = undefined;
     });
@@ -139,10 +166,23 @@ export class Backend extends DurableObject {
       originalUrl.protocol.slice(0, -1)
     );
 
-    return this.ctx.container
-      .getTcpPort(CONTAINER_PORT)
-      .fetch(forwarded);
+    try {
+      return await this.ctx.container
+        .getTcpPort(CONTAINER_PORT)
+        .fetch(forwarded);
+    } catch (error) {
+      console.error(
+        "Django container request forwarding failed:",
+        error
+      );
+
+      throw error;
+    }
   }
+
+  // ───────────────────────────────────────────────────────────
+  // CONTAINER STARTUP
+  // ───────────────────────────────────────────────────────────
 
   async startContainer() {
     const container = this.ctx.container;
@@ -181,7 +221,7 @@ export class Backend extends DurableObject {
         EMAIL_HOST_PASSWORD: this.env.EMAIL_HOST_PASSWORD,
         DEFAULT_FROM_EMAIL: this.env.DEFAULT_FROM_EMAIL,
 
-        // Backblaze B2 — S3-compatible media storage
+        // Backblaze B2
         AWS_ACCESS_KEY_ID: this.env.AWS_ACCESS_KEY_ID,
         AWS_SECRET_ACCESS_KEY: this.env.AWS_SECRET_ACCESS_KEY,
         AWS_STORAGE_BUCKET_NAME:
@@ -192,11 +232,9 @@ export class Backend extends DurableObject {
           this.env.AWS_S3_ENDPOINT_URL ||
           "https://s3.us-east-005.backblazeb2.com",
 
-        // Explicitly retain B2 as the active default media provider
-        // Cloudinary media storage
+        // Cloudinary
         USE_CLOUDINARY: this.env.USE_CLOUDINARY || "true",
         CLOUDINARY_URL: this.env.CLOUDINARY_URL,
-
 
         // Private advisor desk
         DESK_LINK_KEY: this.env.DESK_LINK_KEY,
@@ -271,8 +309,17 @@ export class Backend extends DurableObject {
         )
       );
 
-      console.log("Starting Controlled Motives Django container");
-      console.log("Media provider: Backblaze B2");
+      const mediaProvider =
+        cleanEnv.USE_CLOUDINARY === "true"
+          ? "Cloudinary"
+          : "Backblaze B2";
+
+      console.log(
+        "Starting Controlled Motives Django container"
+      );
+
+      console.log("Media provider:", mediaProvider);
+
       console.log(
         "B2 configuration present:",
         Boolean(
@@ -282,53 +329,147 @@ export class Backend extends DurableObject {
         )
       );
 
+      console.log(
+        "Cloudinary configuration present:",
+        Boolean(cleanEnv.CLOUDINARY_URL)
+      );
+
+      console.log("Django environment: production");
+      console.log("Container HTTP port:", CONTAINER_PORT);
+
       container.start({
         image: container.images.base,
         instance: "basic",
         enableInternet: true,
         env: cleanEnv,
+        stdout: "pipe",
+        stderr: "pipe",
       });
+
+      console.log(
+        "Controlled Motives container start requested"
+      );
     }
 
+    // Monitor both newly started and existing containers.
+    this.observeExit();
+
     await container.setInactivityTimeout(IDLE_TIMEOUT);
+
+    // ─────────────────────────────────────────────────────────
+    // APPLICATION READINESS CHECK
+    // ─────────────────────────────────────────────────────────
 
     const port = container.getTcpPort(CONTAINER_PORT);
 
     let lastError;
 
-    for (let attempt = 0; attempt < 100; attempt++) {
+    console.log(
+      "Waiting for Django HTTP server on port",
+      CONTAINER_PORT
+    );
+
+    for (
+      let attempt = 1;
+      attempt <= STARTUP_ATTEMPTS;
+      attempt++
+    ) {
       try {
         const response = await port.fetch(
           "http://container/",
           {
-            signal: AbortSignal.timeout(1000),
+            signal: AbortSignal.timeout(
+              STARTUP_REQUEST_TIMEOUT
+            ),
             redirect: "manual",
           }
         );
 
+        const status = response.status;
+
         await response.body?.cancel();
 
+        // Any HTTP response proves that the server is
+        // listening, even if Django returns a 4xx/5xx.
         console.log(
-          "Django container HTTP server is reachable:",
-          response.status
+          "Django HTTP server reachable:",
+          status,
+          "Attempt:",
+          attempt
         );
 
         return;
       } catch (error) {
         lastError = error;
-        await scheduler.wait(200);
+
+        if (
+          attempt === 1 ||
+          attempt % 10 === 0
+        ) {
+          console.warn(
+            "Django startup probe failed:",
+            {
+              attempt,
+              maxAttempts: STARTUP_ATTEMPTS,
+              containerRunning: container.running,
+              error: error?.message || String(error),
+            }
+          );
+        }
+
+        await scheduler.wait(STARTUP_RETRY_DELAY);
       }
     }
 
     console.error(
       "Django container readiness failure:",
-      lastError
+      {
+        containerRunning: container.running,
+        port: CONTAINER_PORT,
+        attempts: STARTUP_ATTEMPTS,
+        lastError: lastError?.message || String(lastError),
+      }
     );
 
     throw new Error(
-      "Django container did not become ready on port 8000",
+      `Django container did not become ready on port ${CONTAINER_PORT}`,
       { cause: lastError }
     );
+  }
+
+  // ───────────────────────────────────────────────────────────
+  // CONTAINER LIFECYCLE MONITORING
+  // ───────────────────────────────────────────────────────────
+
+  observeExit() {
+    if (this.monitoring) {
+      return;
+    }
+
+    const container = this.ctx.container;
+
+    this.monitoring = container
+      .monitor()
+      .then(() => {
+        console.log(
+          "Controlled Motives container exited successfully"
+        );
+      })
+      .catch((error) => {
+        console.error(
+          "CONTROLLED MOTIVES CONTAINER FAILURE:",
+          {
+            message: error?.message || String(error),
+            exitCode: error?.exitCode,
+            stack: error?.stack,
+          }
+        );
+      })
+      .finally(() => {
+        this.monitoring = undefined;
+      });
+
+    this.ctx.waitUntil(this.monitoring);
   }
 }
 
@@ -340,7 +481,7 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || "";
 
-    // Handle browser preflight before starting the container.
+    // Browser preflight requests do not need the container.
     if (request.method === "OPTIONS") {
       return preflightResponse(request);
     }
@@ -358,7 +499,11 @@ export default {
     } catch (error) {
       console.error(
         "Controlled Motives Worker request failed:",
-        error
+        {
+          message: error?.message || String(error),
+          cause: error?.cause?.message,
+          stack: error?.stack,
+        }
       );
 
       const headers = corsHeaders(origin);
