@@ -1,0 +1,4 @@
+/desk /private.html 200
+/desk/* /private.html 200
+/room /private.html 200
+/room/* /private.html 200
