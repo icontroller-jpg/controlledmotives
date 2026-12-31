@@ -380,6 +380,16 @@ else:
 # process-local memory cache (suitable for local development/single instance).
 # ─────────────────────────────────────────────────────────────────────────
 
+FRONTEND_URL = os.getenv(
+    "FRONTEND_URL",
+    "https://controlledmotives.com",
+)
+
+DEFAULT_FROM_EMAIL = os.getenv(
+    "DEFAULT_FROM_EMAIL",
+    "Controlled Motives <studio@controlledmotives.com>",
+)
+
 REDIS_URL = os.getenv("REDIS_URL") or config("REDIS_URL", default="")
 
 SESSION_ENGINE = "django.contrib.sessions.backends.db"

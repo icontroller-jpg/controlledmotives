@@ -16,18 +16,16 @@ COPY requirements.txt .
 
 RUN pip install --upgrade pip --no-cache-dir
 RUN pip install --no-cache-dir -r requirements.txt
-
 COPY . .
 
-# Make the startup script executable.
-RUN chmod +x /app/entrypoint.sh
+# Normalize Windows line endings and prepare the startup script
+RUN sed -i 's/\r$//' /app/entrypoint.sh \
+    && chmod 755 /app/entrypoint.sh \
+    && test -s /app/entrypoint.sh
 
-# Collect static files during image build.
-RUN BUILDING_IMAGE=True \
-    SECRET_KEY=dummy-build-time-key \
-    python manage.py collectstatic --noinput
+RUN BUILDING_IMAGE=True SECRET_KEY=dummy-build-time-key python manage.py collectstatic --noinput
 
 EXPOSE 8000
 
-# Migrate production database, then start Gunicorn.
-ENTRYPOINT ["/app/entrypoint.sh"]
+# Explicitly execute through the shell
+ENTRYPOINT ["/bin/sh", "/app/entrypoint.sh"]

@@ -27,9 +27,9 @@ concurrency:
 
 jobs:
   build-and-validate:
-    name: Build and validate backend container
+    name: Validate backend application and container
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     defaults:
       run:
@@ -39,6 +39,41 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Python / Django validation
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: controlledmotives-backend/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check Django configuration
+        run: python manage.py check
+        env:
+          DJANGO_ENV: development
+          DEBUG: 'True'
+          SECRET_KEY: ci-validation-only-secret-key
+
+      - name: Check migration consistency
+        run: python manage.py makemigrations --check --dry-run
+        env:
+          DJANGO_ENV: development
+          DEBUG: 'True'
+          SECRET_KEY: ci-validation-only-secret-key
+
+      - name: Run Django tests
+        run: python manage.py test
+        env:
+          DJANGO_ENV: development
+          DEBUG: 'True'
+          SECRET_KEY: ci-validation-only-secret-key
+
+      # Cloudflare Worker validation
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -46,7 +81,7 @@ jobs:
           cache: npm
           cache-dependency-path: controlledmotives-backend/package-lock.json
 
-      - name: Install Wrangler
+      - name: Install Wrangler dependencies
         run: npm ci
 
       - name: Validate Worker JavaScript
@@ -58,9 +93,14 @@ jobs:
   deploy-production:
     name: Deploy backend to Cloudflare
     needs: build-and-validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
+    if: >
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
+
     environment: production
 
     defaults:
@@ -78,7 +118,7 @@ jobs:
           cache: npm
           cache-dependency-path: controlledmotives-backend/package-lock.json
 
-      - name: Install Wrangler
+      - name: Install Wrangler dependencies
         run: npm ci
 
       - name: Deploy backend Worker and container

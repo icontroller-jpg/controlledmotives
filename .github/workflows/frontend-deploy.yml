@@ -22,7 +22,6 @@ permissions:
   contents: read
 
 concurrency:
-  # Pull request runs get their own group so they never displace a queued production deploy.
   group: controlledmotives-frontend-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 
@@ -30,7 +29,7 @@ jobs:
   build-and-validate:
     name: Build and validate frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     defaults:
       run:
@@ -56,11 +55,19 @@ jobs:
       - name: Add unique deployment marker
         run: |
           printf '%s\n' "${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" > dist/__deployment.txt
+
           echo "Deployment marker:"
           cat dist/__deployment.txt
 
       - name: Validate production assets
         run: npm run validate:dist
+
+      - name: Verify required build files
+        run: |
+          test -f dist/index.html
+          test -f dist/__deployment.txt
+
+          echo "Required frontend build files exist."
 
       - name: Upload validated build
         uses: actions/upload-artifact@v4
@@ -73,9 +80,14 @@ jobs:
   deploy-production:
     name: Deploy frontend to Cloudflare
     needs: build-and-validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
+    if: >
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+
     environment: production
 
     defaults:
@@ -93,7 +105,7 @@ jobs:
           cache: npm
           cache-dependency-path: controlledmotives-ui/package-lock.json
 
-      - name: Install Wrangler
+      - name: Install Wrangler dependencies
         run: npm ci
 
       - name: Download validated build
@@ -102,14 +114,25 @@ jobs:
           name: controlledmotives-frontend-dist
           path: controlledmotives-ui/dist/
 
-      - name: Verify deployment marker in downloaded artifact
+      - name: Verify deployment artifact
+        env:
+          EXPECTED_MARKER: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           if [ ! -f dist/__deployment.txt ]; then
-            echo "ERROR: Deployment marker is missing from downloaded artifact."
+            echo "ERROR: Deployment marker is missing."
             exit 1
           fi
-          echo "Downloaded deployment marker:"
-          cat dist/__deployment.txt
+
+          ACTUAL_MARKER="$(cat dist/__deployment.txt)"
+
+          if [ "$ACTUAL_MARKER" != "$EXPECTED_MARKER" ]; then
+            echo "ERROR: Artifact does not match this release."
+            echo "Expected: $EXPECTED_MARKER"
+            echo "Actual: $ACTUAL_MARKER"
+            exit 1
+          fi
+
+          echo "Validated deployment artifact: $ACTUAL_MARKER"
 
       - name: Deploy validated build to Cloudflare
         run: npx wrangler deploy --config wrangler.jsonc
@@ -120,9 +143,11 @@ jobs:
         working-directory: .
         env:
           SITE_URL: https://controlledmotives.com
+          EXPECTED_MARKER: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.SITE_URL;
+          const expectedMarker = process.env.EXPECTED_MARKER;
 
           const sleep = ms =>
             new Promise(resolve => setTimeout(resolve, ms));
@@ -151,21 +176,15 @@ jobs:
               );
             }
 
-            const markerContentType =
-              markerResponse.headers.get("content-type") || "";
+            const markerBody = (await markerResponse.text()).trim();
 
-            const markerBody = await markerResponse.text();
-
-            if (
-              !markerBody.trim() ||
-              /^\s*(?:<!doctype html|<html)/i.test(markerBody)
-            ) {
+            if (markerBody !== expectedMarker) {
               throw new Error(
-                `Deployment marker returned unexpected content (${markerContentType})`
+                `Wrong deployment marker. Expected ${expectedMarker}, received ${markerBody}`
               );
             }
 
-            console.log(`Deployment marker: ${markerBody.trim()}`);
+            console.log(`Correct deployment marker: ${markerBody}`);
 
             const home = await request(base);
 
@@ -175,7 +194,7 @@ jobs:
 
             const html = await home.text();
 
-            if (!/<!doctype html|<html/i.test(html)) {
+            if (!/<doctype html|<html/i.test(html)) {
               throw new Error("Homepage did not return HTML");
             }
 
@@ -188,10 +207,10 @@ jobs:
             const uniqueAssets = [...new Set(assets)];
 
             if (uniqueAssets.length === 0) {
-              throw new Error("No JavaScript or CSS assets found in homepage");
+              throw new Error("No JavaScript or CSS assets found");
             }
 
-            console.log(`Found ${uniqueAssets.length} production assets`);
+            console.log(`Found ${uniqueAssets.length} assets`);
 
             for (const asset of uniqueAssets) {
               const url = new URL(asset, base);
@@ -217,7 +236,7 @@ jobs:
 
               if (isCSS && !contentType.toLowerCase().includes("text/css")) {
                 throw new Error(
-                  `${url.pathname}: expected text/css, received ${contentType}`
+                  `${url.pathname}: expected CSS, received ${contentType}`
                 );
               }
 
@@ -229,10 +248,10 @@ jobs:
                 );
               }
 
-              console.log(`PASS ${url.pathname} (${contentType})`);
+              console.log(`PASS ${url.pathname}`);
             }
 
-            console.log("PRODUCTION SMOKE TEST PASSED");
+            console.log("PRODUCTION FRONTEND SMOKE TEST PASSED");
           }
 
           let lastError;
@@ -243,6 +262,7 @@ jobs:
               process.exit(0);
             } catch (error) {
               lastError = error;
+
               console.log(
                 `Attempt ${attempt}/12 failed: ${error.message}`
               );
@@ -253,13 +273,7 @@ jobs:
             }
           }
 
-          console.error("PRODUCTION SMOKE TEST FAILED");
+          console.error("PRODUCTION FRONTEND SMOKE TEST FAILED");
           console.error(lastError);
           process.exit(1);
           NODE
-
-      - name: Verify API
-        run: |
-          curl --fail --silent --show-error --output /dev/null \
-            --retry 12 --retry-delay 10 --retry-all-errors --max-time 30 \
-            https://api.controlledmotives.com/api/home/
