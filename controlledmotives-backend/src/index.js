@@ -85,9 +85,11 @@ function preflightResponse(request) {
 
   const allowedHeaderSet = new Set(ALLOWED_HEADERS);
 
-  if (requestedHeaders.some(
-    (header) => !allowedHeaderSet.has(header)
-  )) {
+  if (
+    requestedHeaders.some(
+      (header) => !allowedHeaderSet.has(header)
+    )
+  ) {
     return new Response("Request header not allowed", {
       status: 403,
       headers: corsHeaders(origin),
@@ -128,8 +130,6 @@ export class Backend extends DurableObject {
 
     const container = ctx.container;
 
-    // Reattach monitoring if the Durable Object restarts
-    // while its container is still running.
     if (container.running) {
       void ctx.blockConcurrencyWhile(async () => {
         await container.setInactivityTimeout(IDLE_TIMEOUT);
@@ -144,7 +144,6 @@ export class Backend extends DurableObject {
   // ───────────────────────────────────────────────────────────
 
   async fetch(request) {
-    // Concurrent requests share the same startup operation.
     this.starting ??= this.startContainer().finally(() => {
       this.starting = undefined;
     });
@@ -197,23 +196,19 @@ export class Backend extends DurableObject {
 
     if (!container.running) {
       const containerEnv = {
-        // Essential Django settings
         DJANGO_ENV: "production",
         DATABASE_URL: this.env.DATABASE_URL,
         SECRET_KEY: this.env.SECRET_KEY,
         DEBUG: "False",
 
-        // Google authentication
         GOOGLE_CLIENT_ID: this.env.GOOGLE_CLIENT_ID,
         GOOGLE_CLIENT_SECRET: this.env.GOOGLE_CLIENT_SECRET,
 
-        // Domains and proxy configuration
         FRONTEND_URL: this.env.FRONTEND_URL,
         API_URL: this.env.API_URL,
         SECURE_SSL_REDIRECT: this.env.SECURE_SSL_REDIRECT,
         NUM_PROXIES: this.env.NUM_PROXIES,
 
-        // Email
         EMAIL_HOST: this.env.EMAIL_HOST,
         EMAIL_PORT: this.env.EMAIL_PORT,
         EMAIL_USE_TLS: this.env.EMAIL_USE_TLS,
@@ -221,7 +216,6 @@ export class Backend extends DurableObject {
         EMAIL_HOST_PASSWORD: this.env.EMAIL_HOST_PASSWORD,
         DEFAULT_FROM_EMAIL: this.env.DEFAULT_FROM_EMAIL,
 
-        // Backblaze B2
         AWS_ACCESS_KEY_ID: this.env.AWS_ACCESS_KEY_ID,
         AWS_SECRET_ACCESS_KEY: this.env.AWS_SECRET_ACCESS_KEY,
         AWS_STORAGE_BUCKET_NAME:
@@ -232,20 +226,16 @@ export class Backend extends DurableObject {
           this.env.AWS_S3_ENDPOINT_URL ||
           "https://s3.us-east-005.backblazeb2.com",
 
-        // Cloudinary
         USE_CLOUDINARY: this.env.USE_CLOUDINARY || "false",
         CLOUDINARY_URL: this.env.CLOUDINARY_URL,
 
-        // Private advisor desk
         DESK_LINK_KEY: this.env.DESK_LINK_KEY,
         DESK_PRIVATE_ROOT: this.env.DESK_PRIVATE_ROOT,
         DESK_S3_BUCKET: this.env.DESK_S3_BUCKET,
 
-        // Other APIs
         PEXELS_API_KEY: this.env.PEXELS_API_KEY,
         PINATA_JWT: this.env.PINATA_JWT,
 
-        // Wallet and provenance integrations
         PLATFORM_WALLET_PRIVATE_KEY:
           this.env.PLATFORM_WALLET_PRIVATE_KEY,
         PLATFORM_WALLET_ADDRESS:
@@ -257,7 +247,6 @@ export class Backend extends DurableObject {
           this.env.NFT_CONTRACT_ADDRESS,
         ETHEREUM_RPC_URL: this.env.ETHEREUM_RPC_URL,
 
-        // Paynow
         PAYNOW_INTEGRATION_ID:
           this.env.PAYNOW_INTEGRATION_ID,
         PAYNOW_INTEGRATION_KEY:
@@ -265,7 +254,6 @@ export class Backend extends DurableObject {
         PAYNOW_MERCHANT_LOGIN_EMAIL:
           this.env.PAYNOW_MERCHANT_LOGIN_EMAIL,
 
-        // PlusPesa
         PLUSPESA_BASE_URL: this.env.PLUSPESA_BASE_URL,
         PLUSPESA_PUBLIC_KEY: this.env.PLUSPESA_PUBLIC_KEY,
         PLUSPESA_SECRET_KEY: this.env.PLUSPESA_SECRET_KEY,
@@ -276,7 +264,6 @@ export class Backend extends DurableObject {
         PLUSPESA_PROMPT_TTL_SECONDS:
           this.env.PLUSPESA_PROMPT_TTL_SECONDS,
 
-        // Binance Pay
         BINANCE_PAY_ENABLED: this.env.BINANCE_PAY_ENABLED,
         BINANCE_PAY_API_KEY: this.env.BINANCE_PAY_API_KEY,
         BINANCE_PAY_SECRET_KEY:
@@ -284,7 +271,6 @@ export class Backend extends DurableObject {
         BINANCE_API_KEY: this.env.BINANCE_API_KEY,
         BINANCE_API_SECRET: this.env.BINANCE_API_SECRET,
 
-        // Razorpay
         RAZORPAY_KEY_ID: this.env.RAZORPAY_KEY_ID,
         RAZORPAY_KEY_SECRET: this.env.RAZORPAY_KEY_SECRET,
         RAZORPAYX_ACCOUNT_NUMBER:
@@ -292,14 +278,12 @@ export class Backend extends DurableObject {
         RAZORPAYX_WEBHOOK_SECRET:
           this.env.RAZORPAYX_WEBHOOK_SECRET,
 
-        // Other payments and services
         RESEND_API_KEY: this.env.RESEND_API_KEY,
         MOONPAY_API_KEY: this.env.MOONPAY_API_KEY,
         MOONPAY_SECRET_KEY: this.env.MOONPAY_SECRET_KEY,
         MOONPAY_WEBHOOK_KEY: this.env.MOONPAY_WEBHOOK_KEY,
         STRIPE_SECRET_KEY: this.env.STRIPE_SECRET_KEY,
 
-        // Administration
         ADMIN_URL: this.env.ADMIN_URL,
       };
 
@@ -309,18 +293,28 @@ export class Backend extends DurableObject {
         )
       );
 
-      const cloudinaryRequested = ["true", "1", "yes", "on"].includes(
+      const cloudinaryRequested = [
+        "true",
+        "1",
+        "yes",
+        "on",
+      ].includes(
         String(cleanEnv.USE_CLOUDINARY).trim().toLowerCase()
       );
 
-      if (cloudinaryRequested && !cleanEnv.CLOUDINARY_URL) {
+      if (
+        cloudinaryRequested &&
+        !cleanEnv.CLOUDINARY_URL
+      ) {
         console.error(
           "CONFIG ERROR: Cloudinary enabled without CLOUDINARY_URL. Using B2."
         );
       }
 
       cleanEnv.USE_CLOUDINARY =
-        cloudinaryRequested && cleanEnv.CLOUDINARY_URL ? "true" : "false";
+        cloudinaryRequested && cleanEnv.CLOUDINARY_URL
+          ? "true"
+          : "false";
 
       const mediaProvider =
         cleanEnv.USE_CLOUDINARY === "true"
@@ -362,14 +356,9 @@ export class Backend extends DurableObject {
       );
     }
 
-    // Monitor both newly started and existing containers.
     this.observeExit();
 
     await container.setInactivityTimeout(IDLE_TIMEOUT);
-
-    // ─────────────────────────────────────────────────────────
-    // APPLICATION READINESS CHECK
-    // ─────────────────────────────────────────────────────────
 
     const port = container.getTcpPort(CONTAINER_PORT);
 
@@ -400,8 +389,6 @@ export class Backend extends DurableObject {
 
         await response.body?.cancel();
 
-        // Any HTTP response proves that the server is
-        // listening, even if Django returns a 4xx/5xx.
         console.log(
           "Django HTTP server reachable:",
           status,
@@ -490,46 +477,61 @@ export class Backend extends DurableObject {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
 
-    // Browser preflight requests do not need the container.
-    if (request.method === "OPTIONS") {
-      return preflightResponse(request);
+    // API domain: forward all API requests to Django.
+    if (url.hostname === "api.controlledmotives.com") {
+      if (request.method === "OPTIONS") {
+        return preflightResponse(request);
+      }
+
+      try {
+        const id = env.BACKEND.idFromName(
+          "controlledmotives-main"
+        );
+
+        const backend = env.BACKEND.get(id);
+
+        const response = await backend.fetch(request);
+
+        return addCors(response, origin);
+      } catch (error) {
+        console.error(
+          "Controlled Motives Worker request failed:",
+          {
+            message: error?.message || String(error),
+            cause: error?.cause?.message,
+            stack: error?.stack,
+          }
+        );
+
+        const headers = corsHeaders(origin);
+
+        headers.set("Content-Type", "application/json");
+
+        return new Response(
+          JSON.stringify({
+            error: "Backend temporarily unavailable",
+          }),
+          {
+            status: 502,
+            headers,
+          }
+        );
+      }
     }
 
-    try {
-      const id = env.BACKEND.idFromName(
-        "controlledmotives-main"
-      );
-
-      const backend = env.BACKEND.get(id);
-
-      const response = await backend.fetch(request);
-
-      return addCors(response, origin);
-    } catch (error) {
-      console.error(
-        "Controlled Motives Worker request failed:",
-        {
-          message: error?.message || String(error),
-          cause: error?.cause?.message,
-          stack: error?.stack,
-        }
-      );
-
-      const headers = corsHeaders(origin);
-
-      headers.set("Content-Type", "application/json");
-
-      return new Response(
-        JSON.stringify({
-          error: "Backend temporarily unavailable",
-        }),
-        {
-          status: 502,
-          headers,
-        }
-      );
+    // Main website: serve Vite's built frontend.
+    if (
+      url.hostname === "controlledmotives.com" ||
+      url.hostname === "www.controlledmotives.com"
+    ) {
+      return env.ASSETS.fetch(request);
     }
+
+    return new Response("Not found", {
+      status: 404,
+    });
   },
 };
