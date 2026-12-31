@@ -159,6 +159,7 @@ INSTALLED_APPS = [
     "profiles",
     "stories",
     "django_q",
+    'artwork_intelligence.apps.ArtworkIntelligenceConfig',
     "django_extensions",
     "wallet.apps.WalletConfig",
     "auditlog",

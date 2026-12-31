@@ -121,8 +121,9 @@ jobs:
       - name: Install Wrangler dependencies
         run: npm ci
 
+      # DEBUG LOGGING ENABLED
       - name: Deploy backend Worker and container
-        run: npx wrangler deploy --config wrangler.jsonc
+        run: npx wrangler deploy --config wrangler.jsonc --log-level debug
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
@@ -152,7 +153,7 @@ jobs:
           sed -E \
             -e 's/(Bearer )[A-Za-z0-9._~+\/=-]+/\1[REDACTED]/g' \
             -e 's/("?(authorization|Authorization)"?[[:space:]]*:[[:space:]]*")[^"]+/\1[REDACTED]/g' \
-            "$LOG_FILE" | tail -n 250
+            "$LOG_FILE" | tail -n 300
 
       - name: Verify production API
         run: |
