@@ -1,25 +1,25 @@
+
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import './Admin.css';
 
 // ── Access guard ─────────────────────────────────────────────────────────
-// Checks Django's real is_staff flag (the same one PostViewSet checks on
-// the backend), stored in localStorage by login()/getMyProfile in api.js.
+
 function isAdmin() {
   return localStorage.getItem('is_staff') === 'true';
 }
 
 const ART_TYPES = [
-  { value: 'painting',   label: 'Painting' },
+  { value: 'painting', label: 'Painting' },
   { value: 'photography', label: 'Photography' },
-  { value: 'sculpture',  label: 'Sculpture' },
-  { value: 'digital',    label: 'Digital' },
+  { value: 'sculpture', label: 'Sculpture' },
+  { value: 'digital', label: 'Digital' },
   { value: 'mixed_media', label: 'Mixed media' },
-  { value: 'print',      label: 'Print' },
+  { value: 'print', label: 'Print' },
 ];
 
-// ── Create Listing tab ──────────────────────────────────────────────────
+// ── Create Listing tab ───────────────────────────────────────────────────
 
 const EMPTY_FORM = {
   title: '',
@@ -35,10 +35,11 @@ function CreateListingTab() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [preview, setPreview] = useState(null);
   const [submitting, setSubmitting] = useState(false);
-  const [status, setStatus] = useState(null); // null | 'ok' | 'error'
+  const [status, setStatus] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const setField = (key, value) => setForm(f => ({ ...f, [key]: value }));
+  const setField = (key, value) =>
+    setForm(f => ({ ...f, [key]: value }));
 
   const handleImage = (e) => {
     const file = e.target.files?.[0] || null;
@@ -53,11 +54,13 @@ function CreateListingTab() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     if (!form.title.trim()) {
       setStatus('error');
       setErrorMsg('Title is required.');
       return;
     }
+
     if (!form.image) {
       setStatus('error');
       setErrorMsg('An image is required.');
@@ -69,11 +72,20 @@ function CreateListingTab() {
 
     const body = new FormData();
     body.append('title', form.title.trim());
-    if (form.description.trim()) body.append('description', form.description.trim());
+
+    if (form.description.trim()) {
+      body.append('description', form.description.trim());
+    }
+
     if (form.price) body.append('price', form.price);
+
     body.append('art_type', form.art_type);
     body.append('is_for_sale', form.is_for_sale ? 'true' : 'false');
-    if (form.edition_total) body.append('edition_total', form.edition_total);
+
+    if (form.edition_total) {
+      body.append('edition_total', form.edition_total);
+    }
+
     body.append('image', form.image);
 
     try {
@@ -99,7 +111,13 @@ function CreateListingTab() {
               {preview
                 ? <img src={preview} alt="Preview" className="admin-dropzone-preview" />
                 : <span className="admin-dropzone-hint">Choose a file</span>}
-              <input type="file" accept="image/*" onChange={handleImage} hidden />
+
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImage}
+                hidden
+              />
             </label>
           </div>
 
@@ -145,7 +163,9 @@ function CreateListingTab() {
                 onChange={e => setField('art_type', e.target.value)}
               >
                 {ART_TYPES.map(t => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
                 ))}
               </select>
             </div>
@@ -175,9 +195,23 @@ function CreateListingTab() {
         </div>
 
         <div className="admin-form-actions">
-          {status === 'ok' && <span className="admin-status admin-status--ok">Listing created</span>}
-          {status === 'error' && <span className="admin-status admin-status--error">{errorMsg}</span>}
-          <button className="admin-btn admin-btn--primary" type="submit" disabled={submitting}>
+          {status === 'ok' && (
+            <span className="admin-status admin-status--ok">
+              Listing created
+            </span>
+          )}
+
+          {status === 'error' && (
+            <span className="admin-status admin-status--error">
+              {errorMsg}
+            </span>
+          )}
+
+          <button
+            className="admin-btn admin-btn--primary"
+            type="submit"
+            disabled={submitting}
+          >
             {submitting ? 'Creating…' : 'Create listing'}
           </button>
         </div>
@@ -186,25 +220,19 @@ function CreateListingTab() {
   );
 }
 
-// ── Post Moderation tab ─────────────────────────────────────────────────
-//
-// Uses the existing GET /api/posts/ and PATCH /api/posts/<id>/ endpoints.
-// PostViewSet.get_queryset() returns every post when request.user.is_staff
-// is true, and update/partial_update/destroy all allow staff to bypass the
-// ownership check. partial_update also creates/removes the linked Artwork
-// row when is_listed flips, which is what makes a listed post actually
-// show up on Home.
+// ── Post Moderation tab ───────────────────────────────────────────────────
 
 function ModerationTab() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [pendingIds, setPendingIds] = useState(() => new Set());
-  const [filter, setFilter] = useState('all'); // all | listed | unlisted
+  const [filter, setFilter] = useState('all');
 
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
+
     api.getPosts()
       .then(data => {
         const items = Array.isArray(data) ? data : (data.results ?? []);
@@ -214,20 +242,30 @@ function ModerationTab() {
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
   const toggleListing = async (post) => {
     const nextValue = !post.is_listed;
+
     setPendingIds(prev => new Set(prev).add(post.id));
 
-    // optimistic update
-    setPosts(prev => prev.map(p => p.id === post.id ? { ...p, is_listed: nextValue } : p));
+    setPosts(prev =>
+      prev.map(p =>
+        p.id === post.id ? { ...p, is_listed: nextValue } : p
+      )
+    );
 
     try {
       await api.updatePost(post.id, { is_listed: nextValue });
     } catch (err) {
-      // revert on failure
-      setPosts(prev => prev.map(p => p.id === post.id ? { ...p, is_listed: post.is_listed } : p));
+      setPosts(prev =>
+        prev.map(p =>
+          p.id === post.id ? { ...p, is_listed: post.is_listed } : p
+        )
+      );
+
       alert(err.message || 'Could not update listing status.');
     } finally {
       setPendingIds(prev => {
@@ -258,21 +296,30 @@ function ModerationTab() {
             </button>
           ))}
         </div>
-        <button className="admin-btn admin-btn--ghost" onClick={load} disabled={loading}>
+
+        <button
+          className="admin-btn admin-btn--ghost"
+          onClick={load}
+          disabled={loading}
+        >
           {loading ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
 
       {loading && (
         <div className="admin-table-skeleton">
-          {Array.from({ length: 5 }).map((_, i) => <div key={i} className="admin-row-skeleton" />)}
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="admin-row-skeleton" />
+          ))}
         </div>
       )}
 
       {!loading && error && (
         <div className="admin-empty admin-empty--error">
           <p>{error}</p>
-          <button className="admin-btn admin-btn--ghost" onClick={load}>Try again</button>
+          <button className="admin-btn admin-btn--ghost" onClick={load}>
+            Try again
+          </button>
         </div>
       )}
 
@@ -290,8 +337,10 @@ function ModerationTab() {
             <span>Status</span>
             <span></span>
           </div>
+
           {visible.map(post => {
             const pending = pendingIds.has(post.id);
+
             return (
               <div className="admin-table-row" key={post.id}>
                 <div className="admin-post-cell">
@@ -300,12 +349,20 @@ function ModerationTab() {
                       ? <img src={post.image_url} alt={post.title || 'Post'} />
                       : <div className="admin-thumb-placeholder" />}
                   </div>
-                  <span className="admin-post-title">{post.title || 'Untitled'}</span>
+
+                  <span className="admin-post-title">
+                    {post.title || 'Untitled'}
+                  </span>
                 </div>
-                <span className="admin-post-user">@{post.artist?.username || post.username || 'unknown'}</span>
+
+                <span className="admin-post-user">
+                  @{post.artist?.username || post.username || 'unknown'}
+                </span>
+
                 <span className={`admin-pill${post.is_listed ? ' admin-pill--listed' : ''}`}>
                   {post.is_listed ? 'Listed' : 'Not listed'}
                 </span>
+
                 <button
                   className={`admin-btn admin-btn--sm${post.is_listed ? ' admin-btn--danger' : ' admin-btn--primary'}`}
                   onClick={() => toggleListing(post)}
@@ -323,27 +380,12 @@ function ModerationTab() {
 }
 
 // ── Treasury tab ─────────────────────────────────────────────────────────
-//
-// Paynow settlement -> staff executes a P2P trade by hand on Binance's own
-// P2P UI (picking the trader/rate themselves) -> logs it here, which
-// credits PlatformTreasury('USDT') immediately (it's a completed trade
-// being recorded, not a pending one) -> Binance Withdraw sends USDT
-// on-chain to the Indian exchange/liquidity partner -> once the partner
-// confirms they've credited INR to the RazorpayX account, that amount is
-// logged here too, which is what unlocks razorpayx_withdraw() payouts
-// against it.
-//
-// No Binance API call happens on the buy leg — Convert doesn't apply here
-// (the source funds are a Zimbabwe bank balance, never a Binance balance),
-// so there's no quote/expiry/countdown involved, unlike Withdraw below
-// which is a real Binance API call.
 
 function TreasuryTab() {
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // P2P buy (manual entry — staff already executed the trade on Binance P2P)
   const [buyAmount, setBuyAmount] = useState('');
   const [buyCurrency, setBuyCurrency] = useState('USD');
   const [buyRate, setBuyRate] = useState('');
@@ -352,7 +394,6 @@ function TreasuryTab() {
   const [recordingBuy, setRecordingBuy] = useState(false);
   const [buyMsg, setBuyMsg] = useState(null);
 
-  // withdraw
   const [wdAmount, setWdAmount] = useState('');
   const [wdAddress, setWdAddress] = useState('');
   const [wdNetwork, setWdNetwork] = useState('TRX');
@@ -361,35 +402,43 @@ function TreasuryTab() {
   const [withdrawMsg, setWithdrawMsg] = useState(null);
 
   const [checkingId, setCheckingId] = useState(null);
-
-  // partner INR confirmation — keyed by conversion id
-  const [partnerInputs, setPartnerInputs] = useState({}); // { [id]: "amount string" }
+  const [partnerInputs, setPartnerInputs] = useState({});
   const [confirmingId, setConfirmingId] = useState(null);
   const [partnerMsg, setPartnerMsg] = useState(null);
 
-  const buyAmountUsdt = (buyAmount && buyRate && Number(buyRate) > 0)
-    ? (Number(buyAmount) / Number(buyRate)).toFixed(8)
-    : null;
+  const buyAmountUsdt =
+    buyAmount && buyRate && Number(buyRate) > 0
+      ? (Number(buyAmount) / Number(buyRate)).toFixed(8)
+      : null;
 
   const loadDashboard = useCallback(() => {
     setLoading(true);
     setError(null);
+
     api.getTreasuryDashboard()
       .then(setDashboard)
       .catch(err => setError(err.message || 'Could not load treasury dashboard.'))
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { loadDashboard(); }, [loadDashboard]);
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   const handleRecordP2PBuy = async (e) => {
     e.preventDefault();
     setBuyMsg(null);
+
     if (!buyAmount || !buyRate || !buyTraderNote.trim()) {
-      setBuyMsg({ type: 'error', text: 'Amount, rate, and trader note are all required.' });
+      setBuyMsg({
+        type: 'error',
+        text: 'Amount, rate, and trader note are all required.',
+      });
       return;
     }
+
     setRecordingBuy(true);
+
     try {
       const result = await api.recordBinanceP2PBuy({
         source_amount: buyAmount,
@@ -398,14 +447,22 @@ function TreasuryTab() {
         p2p_trader_note: buyTraderNote.trim(),
         notes: buyNotes.trim(),
       });
-      setBuyMsg({ type: 'ok', text: `Logged: ${result.settled_amount} USDT credited to treasury.` });
+
+      setBuyMsg({
+        type: 'ok',
+        text: `Logged: ${result.settled_amount} USDT credited to treasury.`,
+      });
+
       setBuyAmount('');
       setBuyRate('');
       setBuyTraderNote('');
       setBuyNotes('');
       loadDashboard();
     } catch (err) {
-      setBuyMsg({ type: 'error', text: err.message || 'Could not record the P2P buy.' });
+      setBuyMsg({
+        type: 'error',
+        text: err.message || 'Could not record the P2P buy.',
+      });
     } finally {
       setRecordingBuy(false);
     }
@@ -414,12 +471,15 @@ function TreasuryTab() {
   const handleWithdraw = async (e) => {
     e.preventDefault();
     setWithdrawMsg(null);
+
     if (!wdAmount || !wdAddress.trim()) return;
+
     if (!window.confirm(
       `Send ${wdAmount} USDT on ${wdNetwork} to ${wdAddress.trim()}? This cannot be undone if the network is wrong.`
     )) return;
 
     setWithdrawing(true);
+
     try {
       const result = await api.withdrawBinanceUsdt({
         amount: wdAmount,
@@ -427,18 +487,23 @@ function TreasuryTab() {
         network: wdNetwork,
         address_tag: wdTag.trim(),
       });
+
       setWithdrawMsg({
         type: result.status === 'FAILED' ? 'error' : 'ok',
         text: result.status === 'FAILED'
           ? (result.failure_reason || 'Withdrawal failed.')
           : `Withdrawal ${result.status.toLowerCase()} — Binance id ${result.binance_withdraw_id || '—'}.`,
       });
+
       setWdAmount('');
       setWdAddress('');
       setWdTag('');
       loadDashboard();
     } catch (err) {
-      setWithdrawMsg({ type: 'error', text: err.message || 'Could not submit withdrawal.' });
+      setWithdrawMsg({
+        type: 'error',
+        text: err.message || 'Could not submit withdrawal.',
+      });
     } finally {
       setWithdrawing(false);
     }
@@ -446,6 +511,7 @@ function TreasuryTab() {
 
   const handleCheckStatus = async (id) => {
     setCheckingId(id);
+
     try {
       await api.checkTreasuryStatus(id);
       loadDashboard();
@@ -459,19 +525,34 @@ function TreasuryTab() {
   const handleConfirmPartner = async (id) => {
     const amount = partnerInputs[id];
     if (!amount) return;
+
     if (!window.confirm(
       `Confirm the partner actually credited ${amount} INR to the RazorpayX account? This unlocks it for payouts.`
     )) return;
 
     setConfirmingId(id);
     setPartnerMsg(null);
+
     try {
       await api.confirmBinancePartnerInr(id, amount);
-      setPartnerInputs(prev => { const next = { ...prev }; delete next[id]; return next; });
-      setPartnerMsg({ type: 'ok', text: 'Partner INR confirmed — available for payouts.' });
+
+      setPartnerInputs(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+
+      setPartnerMsg({
+        type: 'ok',
+        text: 'Partner INR confirmed — available for payouts.',
+      });
+
       loadDashboard();
     } catch (err) {
-      setPartnerMsg({ type: 'error', text: err.message || 'Could not confirm partner INR.' });
+      setPartnerMsg({
+        type: 'error',
+        text: err.message || 'Could not confirm partner INR.',
+      });
     } finally {
       setConfirmingId(null);
     }
@@ -481,7 +562,9 @@ function TreasuryTab() {
     return (
       <div className="admin-panel">
         <div className="admin-table-skeleton">
-          {Array.from({ length: 4 }).map((_, i) => <div key={i} className="admin-row-skeleton" />)}
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="admin-row-skeleton" />
+          ))}
         </div>
       </div>
     );
@@ -492,7 +575,9 @@ function TreasuryTab() {
       <div className="admin-panel">
         <div className="admin-empty admin-empty--error">
           <p>{error}</p>
-          <button className="admin-btn admin-btn--ghost" onClick={loadDashboard}>Try again</button>
+          <button className="admin-btn admin-btn--ghost" onClick={loadDashboard}>
+            Try again
+          </button>
         </div>
       </div>
     );
@@ -501,15 +586,23 @@ function TreasuryTab() {
   return (
     <div className="admin-panel">
 
-      {/* ── Balances ─────────────────────────────────────────────── */}
       <div className="admin-form-grid" style={{ marginBottom: 32 }}>
         <div className="admin-field">
           <label className="admin-label">Platform treasury</label>
+
           {(dashboard?.platform_treasury ?? []).length === 0 && (
             <p style={{ opacity: 0.6 }}>No treasury balances yet.</p>
           )}
+
           {(dashboard?.platform_treasury ?? []).map(t => (
-            <div key={t.asset} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
+            <div
+              key={t.asset}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                padding: '6px 0',
+              }}
+            >
               <span>{t.asset}</span>
               <strong>{t.balance}</strong>
             </div>
@@ -518,15 +611,30 @@ function TreasuryTab() {
 
         <div className="admin-field">
           <label className="admin-label">Binance live balances</label>
+
           {!dashboard?.binance_live_balances && (
             <p style={{ opacity: 0.6 }}>Unavailable — check API key config.</p>
           )}
-          {dashboard?.binance_live_balances && Object.entries(dashboard.binance_live_balances).map(([asset, b]) => (
-            <div key={asset} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-              <span>{asset}</span>
-              <strong>{b.free}{b.locked !== '0' && b.locked !== '0.00000000' ? ` (+${b.locked} locked)` : ''}</strong>
-            </div>
-          ))}
+
+          {dashboard?.binance_live_balances &&
+            Object.entries(dashboard.binance_live_balances).map(([asset, b]) => (
+              <div
+                key={asset}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  padding: '6px 0',
+                }}
+              >
+                <span>{asset}</span>
+                <strong>
+                  {b.free}
+                  {b.locked !== '0' && b.locked !== '0.00000000'
+                    ? ` (+${b.locked} locked)`
+                    : ''}
+                </strong>
+              </div>
+            ))}
         </div>
 
         <div className="admin-field">
@@ -537,13 +645,18 @@ function TreasuryTab() {
         </div>
       </div>
 
-      {/* ── Log a P2P buy ────────────────────────────────────────── */}
-      <form className="admin-form" onSubmit={handleRecordP2PBuy} style={{ marginBottom: 32 }}>
+      <form
+        className="admin-form"
+        onSubmit={handleRecordP2PBuy}
+        style={{ marginBottom: 32 }}
+      >
         <label className="admin-label">Log a P2P buy</label>
+
         <p style={{ opacity: 0.6, marginTop: -4, marginBottom: 12, fontSize: 13 }}>
           Execute the trade yourself on Binance P2P first, then record it here —
           this doesn't place a trade, it only logs the rate and credits treasury.
         </p>
+
         <div className="admin-field-row">
           <div className="admin-field">
             <label className="admin-label">Amount sold</label>
@@ -557,6 +670,7 @@ function TreasuryTab() {
               placeholder="500.00"
             />
           </div>
+
           <div className="admin-field">
             <label className="admin-label">Currency</label>
             <input
@@ -566,6 +680,7 @@ function TreasuryTab() {
               placeholder="USD"
             />
           </div>
+
           <div className="admin-field">
             <label className="admin-label">Rate (fiat per 1 USDT)</label>
             <input
@@ -579,6 +694,7 @@ function TreasuryTab() {
             />
           </div>
         </div>
+
         <div className="admin-field">
           <label className="admin-label">Trader / ad reference</label>
           <input
@@ -588,6 +704,7 @@ function TreasuryTab() {
             placeholder="e.g. merchant username or ad ID, for your own audit trail"
           />
         </div>
+
         <div className="admin-field">
           <label className="admin-label">Notes (optional)</label>
           <input
@@ -597,22 +714,37 @@ function TreasuryTab() {
             placeholder="e.g. which Paynow settlement batch this covers"
           />
         </div>
+
         {buyAmountUsdt && (
-          <p style={{ opacity: 0.8, fontSize: 13 }}>≈ {buyAmountUsdt} USDT</p>
+          <p style={{ opacity: 0.8, fontSize: 13 }}>
+            ≈ {buyAmountUsdt} USDT
+          </p>
         )}
+
         <div className="admin-form-actions">
           {buyMsg && (
-            <span className={`admin-status admin-status--${buyMsg.type}`}>{buyMsg.text}</span>
+            <span className={`admin-status admin-status--${buyMsg.type}`}>
+              {buyMsg.text}
+            </span>
           )}
-          <button className="admin-btn admin-btn--primary" type="submit" disabled={recordingBuy}>
+
+          <button
+            className="admin-btn admin-btn--primary"
+            type="submit"
+            disabled={recordingBuy}
+          >
             {recordingBuy ? 'Logging…' : 'Log buy'}
           </button>
         </div>
       </form>
 
-      {/* ── Withdraw ─────────────────────────────────────────────── */}
-      <form className="admin-form" onSubmit={handleWithdraw} style={{ marginBottom: 32 }}>
+      <form
+        className="admin-form"
+        onSubmit={handleWithdraw}
+        style={{ marginBottom: 32 }}
+      >
         <label className="admin-label">Withdraw USDT on-chain</label>
+
         <div className="admin-field-row">
           <div className="admin-field">
             <label className="admin-label">Amount (USDT)</label>
@@ -626,9 +758,14 @@ function TreasuryTab() {
               placeholder="500.00"
             />
           </div>
+
           <div className="admin-field">
             <label className="admin-label">Network</label>
-            <select className="admin-input" value={wdNetwork} onChange={e => setWdNetwork(e.target.value)}>
+            <select
+              className="admin-input"
+              value={wdNetwork}
+              onChange={e => setWdNetwork(e.target.value)}
+            >
               <option value="TRX">TRX (Tron / TRC20)</option>
               <option value="BSC">BSC</option>
               <option value="ETH">ETH</option>
@@ -636,6 +773,7 @@ function TreasuryTab() {
             </select>
           </div>
         </div>
+
         <div className="admin-field">
           <label className="admin-label">Destination address</label>
           <input
@@ -645,6 +783,7 @@ function TreasuryTab() {
             placeholder="T..."
           />
         </div>
+
         <div className="admin-field">
           <label className="admin-label">Address tag (optional)</label>
           <input
@@ -653,27 +792,40 @@ function TreasuryTab() {
             onChange={e => setWdTag(e.target.value)}
           />
         </div>
+
         <div className="admin-form-actions">
           {withdrawMsg && (
-            <span className={`admin-status admin-status--${withdrawMsg.type}`}>{withdrawMsg.text}</span>
+            <span className={`admin-status admin-status--${withdrawMsg.type}`}>
+              {withdrawMsg.text}
+            </span>
           )}
-          <button className="admin-btn admin-btn--danger" type="submit" disabled={withdrawing}>
+
+          <button
+            className="admin-btn admin-btn--danger"
+            type="submit"
+            disabled={withdrawing}
+          >
             {withdrawing ? 'Sending…' : 'Withdraw'}
           </button>
         </div>
       </form>
 
-      {/* ── Recent conversions ───────────────────────────────────── */}
       <div>
         <label className="admin-label">Recent conversions</label>
+
         {partnerMsg && (
-          <p className={`admin-status admin-status--${partnerMsg.type}`} style={{ marginBottom: 8 }}>
+          <p
+            className={`admin-status admin-status--${partnerMsg.type}`}
+            style={{ marginBottom: 8 }}
+          >
             {partnerMsg.text}
           </p>
         )}
+
         {(dashboard?.recent_conversions ?? []).length === 0 && (
           <p style={{ opacity: 0.6 }}>No conversions yet.</p>
         )}
+
         {(dashboard?.recent_conversions ?? []).length > 0 && (
           <div className="admin-table admin-table--treasury">
             <div className="admin-table-head">
@@ -682,26 +834,37 @@ function TreasuryTab() {
               <span>Status</span>
               <span>Actions</span>
             </div>
+
             {dashboard.recent_conversions.map(c => {
               const isWithdraw = c.direction === 'withdraw';
               const onChainConfirmed = c.status === 'confirmed';
-              const needsPartnerConfirm = isWithdraw && onChainConfirmed && c.amount_inr_confirmed === null;
+
+              const needsPartnerConfirm =
+                isWithdraw &&
+                onChainConfirmed &&
+                c.amount_inr_confirmed === null;
 
               return (
                 <div className="admin-table-row" key={c.id}>
                   <span>{c.direction}</span>
+
                   <span>
                     {c.source_amount} {c.source_currency}
-                    {c.settled_amount ? ` → ${c.settled_amount} ${c.settled_currency}` : ''}
-                    {isWithdraw && c.p2p_trader_note ? '' : ''}
-                    {!isWithdraw && c.p2p_trader_note ? ` (${c.p2p_trader_note}, rate ${c.p2p_rate})` : ''}
+                    {c.settled_amount
+                      ? ` → ${c.settled_amount} ${c.settled_currency}`
+                      : ''}
+                    {!isWithdraw && c.p2p_trader_note
+                      ? ` (${c.p2p_trader_note}, rate ${c.p2p_rate})`
+                      : ''}
                     {isWithdraw && c.amount_inr_confirmed !== null
                       ? ` — ₹${c.amount_inr_confirmed} confirmed, ₹${c.amount_inr_available} available`
                       : ''}
                   </span>
+
                   <span className={`admin-pill${c.status === 'confirmed' ? ' admin-pill--listed' : ''}`}>
                     {c.status}
                   </span>
+
                   <span style={{ display: 'flex', gap: 8 }}>
                     {isWithdraw && c.status === 'pending' && (
                       <button
@@ -712,6 +875,7 @@ function TreasuryTab() {
                         {checkingId === c.id ? '…' : 'Check status'}
                       </button>
                     )}
+
                     {needsPartnerConfirm && (
                       <>
                         <input
@@ -722,12 +886,20 @@ function TreasuryTab() {
                           step="0.01"
                           placeholder="₹ received"
                           value={partnerInputs[c.id] || ''}
-                          onChange={e => setPartnerInputs(prev => ({ ...prev, [c.id]: e.target.value }))}
+                          onChange={e =>
+                            setPartnerInputs(prev => ({
+                              ...prev,
+                              [c.id]: e.target.value,
+                            }))
+                          }
                         />
+
                         <button
                           className="admin-btn admin-btn--sm admin-btn--primary"
                           onClick={() => handleConfirmPartner(c.id)}
-                          disabled={confirmingId === c.id || !partnerInputs[c.id]}
+                          disabled={
+                            confirmingId === c.id || !partnerInputs[c.id]
+                          }
                         >
                           {confirmingId === c.id ? '…' : 'Confirm partner INR'}
                         </button>
@@ -745,71 +917,141 @@ function TreasuryTab() {
 }
 
 // ── Invitations tab ──────────────────────────────────────────────────────
-//
-// Requests submitted on the public /invitation form. Backed by the
-// `invitations` Django app: GET lists them (staff only), PATCH changes
-// status / admin_notes. Moving a request through new → reviewing →
-// approved / declined is the review trail; notes are for the team.
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
+const API_BASE =
+  import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com';
 
 const INVITE_STATUSES = [
-  { value: 'new',       label: 'New' },
+  { value: 'new', label: 'New' },
   { value: 'reviewing', label: 'Reviewing' },
-  { value: 'approved',  label: 'Approved' },
-  { value: 'declined',  label: 'Declined' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'declined', label: 'Declined' },
 ];
 
 async function invitationsRequest(path = '', options = {}) {
-  const token = localStorage.getItem('access_token');
+  // Match the existing authentication token key.
+  const token =
+    localStorage.getItem('access') ||
+    localStorage.getItem('access_token');
+
   const res = await fetch(`${API_BASE}/api/invitations/${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     },
   });
-  if (res.status === 401) throw new Error('Session expired. Sign in again.');
-  if (res.status === 403) throw new Error('Staff access required.');
-  if (!res.ok) throw new Error(`Request failed (${res.status}).`);
+
+  if (res.status === 401) {
+    throw new Error('Session expired. Sign in again.');
+  }
+
+  if (res.status === 403) {
+    throw new Error('Staff access required.');
+  }
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status}).`;
+
+    try {
+      const data = await res.json();
+      message =
+        data.detail ||
+        data.error ||
+        data.message ||
+        JSON.stringify(data);
+    } catch {
+      // Keep default message.
+    }
+
+    throw new Error(message);
+  }
+
   return res.status === 204 ? null : res.json();
+}
+
+function getInvitationStatus(item) {
+  const invitation = item.invitation;
+
+  if (!invitation) return 'Not issued';
+  if (invitation.revoked_at) return 'Revoked';
+  if (invitation.redeemed_at) return 'Redeemed';
+
+  if (
+    invitation.expires_at &&
+    new Date(invitation.expires_at) <= new Date()
+  ) {
+    return 'Expired';
+  }
+
+  return 'Active';
 }
 
 function InvitationsTab() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [filter, setFilter] = useState('all');      // all | new | reviewing | approved | declined
+  const [filter, setFilter] = useState('all');
   const [openId, setOpenId] = useState(null);
-  const [drafts, setDrafts] = useState({});         // { [id]: notes being typed }
+  const [drafts, setDrafts] = useState({});
   const [pendingIds, setPendingIds] = useState(() => new Set());
 
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
+
     invitationsRequest()
-      .then(data => setItems(Array.isArray(data) ? data : (data?.results ?? [])))
+      .then(data => {
+        setItems(
+          Array.isArray(data)
+            ? data
+            : (data?.results ?? [])
+        );
+      })
       .catch(err => setError(err.message || 'Could not load invitations.'))
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
+  // Updates are confirmed by the backend before changing the displayed state.
   const save = async (item, patch) => {
     setPendingIds(prev => new Set(prev).add(item.id));
-    setItems(prev => prev.map(p => p.id === item.id ? { ...p, ...patch } : p));   // optimistic
+
     try {
       const updated = await invitationsRequest(`${item.id}/`, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
-      setItems(prev => prev.map(p => p.id === item.id ? { ...p, ...updated } : p));
+
+      setItems(prev =>
+        prev.map(p =>
+          p.id === item.id ? { ...p, ...updated } : p
+        )
+      );
+
       if ('admin_notes' in patch) {
-        setDrafts(prev => { const next = { ...prev }; delete next[item.id]; return next; });
+        setDrafts(prev => {
+          const next = { ...prev };
+          delete next[item.id];
+          return next;
+        });
+      }
+
+      // Refresh to retrieve the newly generated invitation metadata.
+      if (patch.status === 'approved') {
+        const refreshed = await invitationsRequest();
+
+        const refreshedItems = Array.isArray(refreshed)
+          ? refreshed
+          : (refreshed?.results ?? []);
+
+        setItems(refreshedItems);
       }
     } catch (err) {
-      setItems(prev => prev.map(p => p.id === item.id ? item : p));               // revert
       alert(err.message || 'Could not update this request.');
     } finally {
       setPendingIds(prev => {
@@ -820,9 +1062,15 @@ function InvitationsTab() {
     }
   };
 
-  const countOf = status => items.filter(i => i.status === status).length;
-  const visible = items.filter(i => filter === 'all' || i.status === filter);
-  const labelOf = status => INVITE_STATUSES.find(s => s.value === status)?.label ?? status;
+  const countOf = status =>
+    items.filter(i => i.status === status).length;
+
+  const visible = items.filter(
+    i => filter === 'all' || i.status === filter
+  );
+
+  const labelOf = status =>
+    INVITE_STATUSES.find(s => s.value === status)?.label ?? status;
 
   return (
     <div className="admin-panel">
@@ -834,25 +1082,37 @@ function InvitationsTab() {
               className={`admin-filter-btn${filter === f.value ? ' is-active' : ''}`}
               onClick={() => setFilter(f.value)}
             >
-              {f.label}{f.value === 'all' ? ` (${items.length})` : ` (${countOf(f.value)})`}
+              {f.label}
+              {f.value === 'all'
+                ? ` (${items.length})`
+                : ` (${countOf(f.value)})`}
             </button>
           ))}
         </div>
-        <button className="admin-btn admin-btn--ghost" onClick={load} disabled={loading}>
+
+        <button
+          className="admin-btn admin-btn--ghost"
+          onClick={load}
+          disabled={loading}
+        >
           {loading ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
 
       {loading && (
         <div className="admin-table-skeleton">
-          {Array.from({ length: 5 }).map((_, i) => <div key={i} className="admin-row-skeleton" />)}
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="admin-row-skeleton" />
+          ))}
         </div>
       )}
 
       {!loading && error && (
         <div className="admin-empty admin-empty--error">
           <p>{error}</p>
-          <button className="admin-btn admin-btn--ghost" onClick={load}>Try again</button>
+          <button className="admin-btn admin-btn--ghost" onClick={load}>
+            Try again
+          </button>
         </div>
       )}
 
@@ -870,24 +1130,49 @@ function InvitationsTab() {
             <span>Status</span>
             <span></span>
           </div>
+
           {visible.map(item => {
             const pending = pendingIds.has(item.id);
             const open = openId === item.id;
             const notes = drafts[item.id] ?? item.admin_notes ?? '';
-            const excerpt = item.interest.length > 80 ? `${item.interest.slice(0, 80)}…` : item.interest;
+
+            const excerpt =
+              (item.interest || '').length > 80
+                ? `${item.interest.slice(0, 80)}…`
+                : (item.interest || '—');
+
+            const invitationStatus = getInvitationStatus(item);
+
             return (
               <div key={item.id}>
                 <div className="admin-table-row">
                   <div className="admin-post-cell">
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                      <span className="admin-post-title">{item.name}</span>
-                      <span className="admin-post-user">{item.email}</span>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span className="admin-post-title">
+                        {item.name}
+                      </span>
+
+                      <span className="admin-post-user">
+                        {item.email}
+                      </span>
                     </div>
                   </div>
-                  <span className="admin-post-user">{excerpt}</span>
+
+                  <span className="admin-post-user">
+                    {excerpt}
+                  </span>
+
                   <span className={`admin-pill${item.status === 'approved' ? ' admin-pill--listed' : ''}`}>
                     {labelOf(item.status)}
                   </span>
+
                   <button
                     className="admin-btn admin-btn--sm"
                     onClick={() => setOpenId(open ? null : item.id)}
@@ -898,66 +1183,163 @@ function InvitationsTab() {
                 </div>
 
                 {open && (
-                  <div style={{ display: 'grid', gap: 16, padding: '8px 0 28px' }}>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 16,
+                      padding: '8px 0 28px',
+                    }}
+                  >
                     <div>
                       <label className="admin-label">Interest</label>
-                      <p style={{ margin: '4px 0 0', lineHeight: 1.6 }}>{item.interest}</p>
+                      <p style={{ margin: '4px 0 0', lineHeight: 1.6 }}>
+                        {item.interest}
+                      </p>
                     </div>
+
                     <div className="admin-field-row">
                       <div className="admin-field">
                         <label className="admin-label">Looking for</label>
-                        <p style={{ margin: '4px 0 0' }}>{(item.artwork_types ?? []).join(', ') || '—'}</p>
+                        <p style={{ margin: '4px 0 0' }}>
+                          {(item.artwork_types ?? []).join(', ') || '—'}
+                        </p>
                       </div>
+
                       <div className="admin-field">
                         <label className="admin-label">Approximate range</label>
-                        <p style={{ margin: '4px 0 0' }}>{item.range || '—'}</p>
+                        <p style={{ margin: '4px 0 0' }}>
+                          {item.budget_range || '—'}
+                        </p>
                       </div>
+
                       <div className="admin-field">
                         <label className="admin-label">Received</label>
-                        <p style={{ margin: '4px 0 0' }}>{new Date(item.created_at).toLocaleString()}</p>
+                        <p style={{ margin: '4px 0 0' }}>
+                          {item.created_at
+                            ? new Date(item.created_at).toLocaleString()
+                            : '—'}
+                        </p>
                       </div>
                     </div>
+
                     {item.reviewed_by && (
                       <p style={{ margin: 0, opacity: 0.6, fontSize: 13 }}>
                         Last updated by {item.reviewed_by}
-                        {item.reviewed_at ? ` on ${new Date(item.reviewed_at).toLocaleString()}` : ''}
+                        {item.reviewed_at
+                          ? ` on ${new Date(item.reviewed_at).toLocaleString()}`
+                          : ''}
                       </p>
+                    )}
+
+                    {/* Invitation details */}
+                    {item.status === 'approved' && (
+                      <div className="admin-field">
+                        <label className="admin-label">
+                          Invitation status
+                        </label>
+
+                        <p style={{ margin: '4px 0' }}>
+                          {invitationStatus}
+                        </p>
+
+                        {item.invitation?.expires_at && (
+                          <p style={{ opacity: 0.65, fontSize: 13 }}>
+                            Expires:{' '}
+                            {new Date(
+                              item.invitation.expires_at
+                            ).toLocaleString()}
+                          </p>
+                        )}
+
+                        {item.invitation?.redeemed_at && (
+                          <p style={{ opacity: 0.65, fontSize: 13 }}>
+                            Redeemed:{' '}
+                            {new Date(
+                              item.invitation.redeemed_at
+                            ).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
                     )}
 
                     <div className="admin-field">
                       <label className="admin-label">Team notes</label>
+
                       <textarea
                         className="admin-input admin-textarea"
                         rows={3}
                         value={notes}
-                        onChange={e => setDrafts(prev => ({ ...prev, [item.id]: e.target.value }))}
+                        onChange={e =>
+                          setDrafts(prev => ({
+                            ...prev,
+                            [item.id]: e.target.value,
+                          }))
+                        }
                         placeholder="For the team only. The applicant never sees this."
                       />
                     </div>
 
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 8,
+                      }}
+                    >
                       <button
                         className="admin-btn admin-btn--sm admin-btn--ghost"
-                        onClick={() => save(item, { admin_notes: notes })}
-                        disabled={pending || notes === (item.admin_notes ?? '')}
+                        onClick={() =>
+                          save(item, { admin_notes: notes })
+                        }
+                        disabled={
+                          pending ||
+                          notes === (item.admin_notes ?? '')
+                        }
                       >
-                        Save notes
+                        {pending ? 'Saving…' : 'Save notes'}
                       </button>
-                      {item.status !== 'reviewing' && (
-                        <button className="admin-btn admin-btn--sm" onClick={() => save(item, { status: 'reviewing' })} disabled={pending}>
-                          Mark reviewing
-                        </button>
-                      )}
+
+                      {item.status !== 'reviewing' &&
+                        item.status !== 'approved' && (
+                          <button
+                            className="admin-btn admin-btn--sm"
+                            onClick={() =>
+                              save(item, { status: 'reviewing' })
+                            }
+                            disabled={pending}
+                          >
+                            Mark reviewing
+                          </button>
+                        )}
+
                       {item.status !== 'approved' && (
-                        <button className="admin-btn admin-btn--sm admin-btn--primary" onClick={() => save(item, { status: 'approved' })} disabled={pending}>
-                          Approve
+                        <button
+                          className="admin-btn admin-btn--sm admin-btn--primary"
+                          onClick={() => {
+                            if (window.confirm(
+                              `Approve ${item.name} and generate an invitation for ${item.email}?`
+                            )) {
+                              save(item, { status: 'approved' });
+                            }
+                          }}
+                          disabled={pending}
+                        >
+                          {pending
+                            ? 'Generating…'
+                            : 'Generate invitation'}
                         </button>
                       )}
-                      {item.status !== 'declined' && (
-                        <button className="admin-btn admin-btn--sm admin-btn--danger" onClick={() => save(item, { status: 'declined' })} disabled={pending}>
-                          Decline
-                        </button>
-                      )}
+
+                      {item.status !== 'declined' &&
+                        item.status !== 'approved' && (
+                          <button
+                            className="admin-btn admin-btn--sm admin-btn--danger"
+                            onClick={() => save(item, { status: 'declined' })}
+                            disabled={pending}
+                          >
+                            Decline
+                          </button>
+                        )}
                     </div>
                   </div>
                 )}
@@ -982,6 +1364,7 @@ export default function AdminPage() {
       navigate('/', { replace: true });
       return;
     }
+
     setChecked(true);
   }, [navigate]);
 
@@ -994,6 +1377,7 @@ export default function AdminPage() {
           <p className="admin-eyebrow">Console</p>
           <h1 className="admin-title">Admin</h1>
         </div>
+
         <nav className="admin-tabs">
           <button
             className={`admin-tab${tab === 'create' ? ' is-active' : ''}`}
@@ -1001,18 +1385,21 @@ export default function AdminPage() {
           >
             Create listing
           </button>
+
           <button
             className={`admin-tab${tab === 'moderate' ? ' is-active' : ''}`}
             onClick={() => setTab('moderate')}
           >
             Post moderation
           </button>
+
           <button
             className={`admin-tab${tab === 'treasury' ? ' is-active' : ''}`}
             onClick={() => setTab('treasury')}
           >
             Treasury
           </button>
+
           <button
             className={`admin-tab${tab === 'invitations' ? ' is-active' : ''}`}
             onClick={() => setTab('invitations')}
