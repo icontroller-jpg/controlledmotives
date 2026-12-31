@@ -1,13 +1,17 @@
 
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "controlledmotives-ui",
   "account_id": "9f31abeb4ad1cd8d0c9df539f7f33edd",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
+
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
     "not_found_handling": "single-page-application"
   }
 }

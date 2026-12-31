@@ -98,8 +98,10 @@ jobs:
 
       # Wrangler validation and image build
 
-      - name: Validate Wrangler configuration and container build
-        run: npx wrangler deploy --dry-run --config wrangler.jsonc
+      - name: Deploy backend Worker and container
+        run: npx wrangler deploy --config wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
   deploy-production:
     name: Deploy backend to Cloudflare
