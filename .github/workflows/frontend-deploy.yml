@@ -1,3 +1,4 @@
+
 name: Controlled Motives Frontend CI/CD
 
 on:
@@ -21,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Pull request runs get their own group so they never displace a queued production deploy
+  # Pull request runs get their own group so they never displace a queued production deploy.
   group: controlledmotives-frontend-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 
@@ -51,6 +52,12 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+      - name: Add unique deployment marker
+        run: |
+          printf '%s\n' "${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" > dist/__deployment.txt
+          echo "Deployment marker:"
+          cat dist/__deployment.txt
 
       - name: Validate production assets
         run: npm run validate:dist
@@ -95,6 +102,15 @@ jobs:
           name: controlledmotives-frontend-dist
           path: controlledmotives-ui/dist/
 
+      - name: Verify deployment marker in downloaded artifact
+        run: |
+          if [ ! -f dist/__deployment.txt ]; then
+            echo "ERROR: Deployment marker is missing from downloaded artifact."
+            exit 1
+          fi
+          echo "Downloaded deployment marker:"
+          cat dist/__deployment.txt
+
       - name: Deploy validated build to Cloudflare
         run: npx wrangler deploy --config wrangler.jsonc
         env:
@@ -124,6 +140,32 @@ jobs:
 
           async function verify() {
             console.log(`Checking production: ${base}`);
+
+            const markerResponse = await request(
+              new URL("/__deployment.txt", base)
+            );
+
+            if (!markerResponse.ok) {
+              throw new Error(
+                `Deployment marker returned HTTP ${markerResponse.status}`
+              );
+            }
+
+            const markerContentType =
+              markerResponse.headers.get("content-type") || "";
+
+            const markerBody = await markerResponse.text();
+
+            if (
+              !markerBody.trim() ||
+              /^\s*(?:<!doctype html|<html)/i.test(markerBody)
+            ) {
+              throw new Error(
+                `Deployment marker returned unexpected content (${markerContentType})`
+              );
+            }
+
+            console.log(`Deployment marker: ${markerBody.trim()}`);
 
             const home = await request(base);
 
@@ -182,7 +224,9 @@ jobs:
               const body = await response.text();
 
               if (/^\s*(?:<!doctype html|<html)/i.test(body)) {
-                throw new Error(`${url.pathname} returned HTML instead of an asset`);
+                throw new Error(
+                  `${url.pathname} returned HTML instead of an asset`
+                );
               }
 
               console.log(`PASS ${url.pathname} (${contentType})`);
