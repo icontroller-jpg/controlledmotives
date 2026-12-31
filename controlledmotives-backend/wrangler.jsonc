@@ -17,6 +17,9 @@
         "base": {
           "dockerfile": "./Dockerfile"
         }
+      },
+      "observability": {
+        "enabled": true
       }
     }
   ],
