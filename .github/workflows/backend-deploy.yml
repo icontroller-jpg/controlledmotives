@@ -1,0 +1,104 @@
+
+name: Controlled Motives Backend CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'controlledmotives-backend/**'
+      - '.github/workflows/backend-deploy.yml'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'controlledmotives-backend/**'
+      - '.github/workflows/backend-deploy.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controlledmotives-backend-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-validate:
+    name: Build and validate backend container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        working-directory: controlledmotives-backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: controlledmotives-backend/package-lock.json
+
+      - name: Install Wrangler
+        run: npm ci
+
+      - name: Validate Worker JavaScript
+        run: node --check src/index.js
+
+      - name: Validate Wrangler configuration and container build
+        run: npx wrangler deploy --dry-run --config wrangler.jsonc
+
+  deploy-production:
+    name: Deploy backend to Cloudflare
+    needs: build-and-validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+
+    defaults:
+      run:
+        working-directory: controlledmotives-backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: controlledmotives-backend/package-lock.json
+
+      - name: Install Wrangler
+        run: npm ci
+
+      - name: Deploy backend Worker and container
+        run: npx wrangler deploy --config wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      - name: Verify production API
+        run: |
+          echo "Checking production API..."
+
+          curl \
+            --fail \
+            --silent \
+            --show-error \
+            --output /dev/null \
+            --retry 24 \
+            --retry-delay 15 \
+            --retry-all-errors \
+            --max-time 30 \
+            https://api.controlledmotives.com/api/home/
+
+          echo "PRODUCTION API HEALTH CHECK PASSED"
