@@ -1,4 +1,3 @@
-
 name: Controlled Motives Frontend CI/CD
 
 on:
@@ -22,13 +21,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: controlledmotives-frontend-production
+  # Pull request runs get their own group so they never displace a queued production deploy
+  group: controlledmotives-frontend-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: false
 
 jobs:
   build-and-validate:
     name: Build and validate frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     defaults:
       run:
@@ -65,8 +66,9 @@ jobs:
   deploy-production:
     name: Deploy frontend to Cloudflare
     needs: build-and-validate
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
 
     defaults:
@@ -112,6 +114,7 @@ jobs:
           async function request(url) {
             return fetch(url, {
               cache: "no-store",
+              signal: AbortSignal.timeout(30000),
               headers: {
                 "Cache-Control": "no-cache",
                 "Pragma": "no-cache"
@@ -130,7 +133,7 @@ jobs:
 
             const html = await home.text();
 
-            if (!html.includes("<html") && !html.includes("<!DOCTYPE html")) {
+            if (!/<!doctype html|<html/i.test(html)) {
               throw new Error("Homepage did not return HTML");
             }
 
@@ -161,8 +164,8 @@ jobs:
               const contentType =
                 response.headers.get("content-type") || "";
 
-              const isJS = /\.js(?:\?|$)/i.test(url.href);
-              const isCSS = /\.css(?:\?|$)/i.test(url.href);
+              const isJS = url.pathname.toLowerCase().endsWith(".js");
+              const isCSS = url.pathname.toLowerCase().endsWith(".css");
 
               if (isJS && !/javascript|ecmascript/i.test(contentType)) {
                 throw new Error(
@@ -210,3 +213,9 @@ jobs:
           console.error(lastError);
           process.exit(1);
           NODE
+
+      - name: Verify API
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 12 --retry-delay 10 --retry-all-errors --max-time 30 \
+            https://api.controlledmotives.com/api/home/

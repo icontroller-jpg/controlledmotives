@@ -331,6 +331,17 @@ AWS_QUERYSTRING_EXPIRE = 3600
 AWS_DEFAULT_ACL = None
 AWS_S3_FILE_OVERWRITE = False
 
+# CLOUDINARY MEDIA STORAGE
+USE_CLOUDINARY = config(
+    "USE_CLOUDINARY",
+    default=False,
+    cast=bool,
+)
+
+if USE_CLOUDINARY and not os.getenv("CLOUDINARY_URL"):
+    raise RuntimeError(
+        "Cloudinary is enabled but CLOUDINARY_URL is missing."
+    )
 
 # ─────────────────────────────────────────────────────────────────────────
 # DATABASE
