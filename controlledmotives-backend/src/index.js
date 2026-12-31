@@ -233,7 +233,7 @@ export class Backend extends DurableObject {
           "https://s3.us-east-005.backblazeb2.com",
 
         // Cloudinary
-        USE_CLOUDINARY: this.env.USE_CLOUDINARY || "true",
+        USE_CLOUDINARY: this.env.USE_CLOUDINARY || "false",
         CLOUDINARY_URL: this.env.CLOUDINARY_URL,
 
         // Private advisor desk
@@ -309,6 +309,19 @@ export class Backend extends DurableObject {
         )
       );
 
+      const cloudinaryRequested = ["true", "1", "yes", "on"].includes(
+        String(cleanEnv.USE_CLOUDINARY).trim().toLowerCase()
+      );
+
+      if (cloudinaryRequested && !cleanEnv.CLOUDINARY_URL) {
+        console.error(
+          "CONFIG ERROR: Cloudinary enabled without CLOUDINARY_URL. Using B2."
+        );
+      }
+
+      cleanEnv.USE_CLOUDINARY =
+        cloudinaryRequested && cleanEnv.CLOUDINARY_URL ? "true" : "false";
+
       const mediaProvider =
         cleanEnv.USE_CLOUDINARY === "true"
           ? "Cloudinary"
@@ -342,8 +355,6 @@ export class Backend extends DurableObject {
         instance: "basic",
         enableInternet: true,
         env: cleanEnv,
-        stdout: "pipe",
-        stderr: "pipe",
       });
 
       console.log(
