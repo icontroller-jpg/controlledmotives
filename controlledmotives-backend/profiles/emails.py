@@ -73,51 +73,64 @@ def _send_best_effort(payload: dict, *, context: str, timeout_seconds: int = DEF
 
 # ── Original account invitation — CRITICAL ────────────────────────────────
 
-def send_invitation_email(email, invitation_url):
+
+
+
+# ── Advisor Desk invitation — CRITICAL ────────────────────────────────────
+
+def send_invitation_email(email, invitation_url, days=7):
     """
-    Send a 48-hour Controlled Motives account invitation.
+    Send a private Controlled Motives Advisor Desk invitation.
+    Only /desk?code= invitation URLs are accepted.
     Raises EmailSendError if Resend fails or times out.
     """
+    if "/desk?code=" not in invitation_url:
+        raise ValueError(
+            "Only Advisor Desk invitation URLs are supported."
+        )
+
     safe_url = escape(invitation_url, quote=True)
+    expiry = f"{days} day" if days == 1 else f"{days} days"
 
     payload = {
         "from": settings.DEFAULT_FROM_EMAIL,
         "to": [email],
-        "subject": "Your Controlled Motives invitation",
+        "subject": "Your private invitation — Controlled Motives Advisor Desk",
         "html": f"""
 <!DOCTYPE html>
 <html lang="en">
 <body style="margin:0;padding:50px 20px;background:#0e0d0b;
              color:#fff;font-family:Georgia,'Times New Roman',serif;">
 <div style="max-width:560px;margin:auto;">
-    <p style="font-size:10px;letter-spacing:.28em;color:rgba(255,255,255,.35);">
+    <p style="font-size:10px;letter-spacing:.28em;color:#777;">
         CONTROLLED MOTIVES
     </p>
-    <div style="height:1px;background:rgba(255,255,255,.1);margin:30px 0;"></div>
+    <div style="height:1px;background:#292621;margin:30px 0;"></div>
     <p style="font-size:10px;letter-spacing:.22em;color:#a0845c;">
-        PRIVATE ACCESS
+        PRIVATE ADVISOR DESK
     </p>
     <h1 style="font-size:34px;font-weight:300;line-height:1.3;">
         Your invitation has arrived.
     </h1>
-    <p style="font-size:15px;line-height:1.9;color:rgba(255,255,255,.6);">
-        Your request to access Controlled Motives has been approved.
-        You may now create your account using your private invitation.
+    <p style="font-size:15px;line-height:1.9;color:#aaa;">
+        You have been invited to join the Controlled Motives Advisor Desk.
+        Use your private invitation to create your account.
     </p>
     <div style="margin:40px 0;">
         <a href="{safe_url}"
            style="display:inline-block;padding:15px 30px;
-                  border:1px solid rgba(255,255,255,.3);
-                  color:#fff;text-decoration:none;font-size:11px;
+                  border:1px solid #777;color:#fff;
+                  text-decoration:none;font-size:11px;
                   letter-spacing:.18em;text-transform:uppercase;">
             Accept Invitation
         </a>
     </div>
-    <p style="font-size:12px;line-height:1.8;color:rgba(255,255,255,.4);">
-        This invitation expires in 48 hours and can only be used once.
+    <p style="font-size:12px;line-height:1.8;color:#777;">
+        This invitation expires in {expiry}, is tied to this email address,
+        and can only be used once.
     </p>
-    <div style="height:1px;background:rgba(255,255,255,.1);margin:40px 0 20px;"></div>
-    <p style="font-size:10px;letter-spacing:.15em;color:rgba(255,255,255,.25);">
+    <div style="height:1px;background:#292621;margin:40px 0 20px;"></div>
+    <p style="font-size:10px;letter-spacing:.15em;color:#555;">
         CONTROLLED MOTIVES
     </p>
 </div>
@@ -125,9 +138,9 @@ def send_invitation_email(email, invitation_url):
 </html>
 """,
         "text": (
-            "Your request to access Controlled Motives has been approved.\n\n"
+            "You have been invited to join the Controlled Motives Advisor Desk.\n\n"
             f"Accept your invitation: {invitation_url}\n\n"
-            "This invitation expires in 48 hours and can only be used once."
+            f"This invitation expires in {expiry} and can only be used once."
         ),
     }
 

@@ -3878,157 +3878,189 @@ class ReferralVisitView(_ShareBeaconView):
         )
 
 
-# ── Append to the END of profiles/views.py ──────────────────────────────
-from rest_framework import mixins, viewsets
-from rest_framework.permissions import AllowAny, IsAdminUser
-from rest_framework.throttling import AnonRateThrottle
+# ── Advisor Desk Invitation Requests ──────────────────────────────────────
 
-from .serializers import InvitationRequestAdminSerializer, InvitationRequestCreateSerializer
-import hashlib
-import secrets
+import logging
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
+from rest_framework import mixins, viewsets
 from rest_framework.exceptions import ValidationError
+from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.throttling import AnonRateThrottle
 
-from .models import Invitation, InvitationRequest
+from .models import InvitationRequest
+from .serializers import (
+    InvitationRequestAdminSerializer,
+    InvitationRequestCreateSerializer,
+)
 
-from desk.models import Invitation as DeskInvitation, Member as DeskMember
+from desk.models import Invitation as DeskInvitation
+from desk.models import Member as DeskMember
 from desk.security import new_secret, sha256
-from profiles.emails import EmailSendError, send_desk_invitation_email
+
+from profiles.emails import EmailSendError, send_invitation_email
+
+
+logger = logging.getLogger(__name__)
+
 
 class InvitationSubmitThrottle(AnonRateThrottle):
-    """Keeps the public form from being flooded."""
-    rate = '5/hour'
+    """Keeps the public invitation request form from being flooded."""
+    rate = "5/hour"
 
 
-class InvitationRequestViewSet(mixins.CreateModelMixin,
-                               mixins.ListModelMixin,
-                               mixins.RetrieveModelMixin,
-                               mixins.UpdateModelMixin,
-                               viewsets.GenericViewSet):
+class InvitationRequestViewSet(
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    POST   /api/invitations/        public, throttled  (the /invitation form)
-    GET    /api/invitations/        staff only         (Admin > Invitations)
-    PATCH  /api/invitations/<id>/   staff only         (status, admin_notes)
+    POST   /api/invitations/       Public, throttled invitation request.
+    GET    /api/invitations/       Admin-only invitation request list.
+    GET    /api/invitations/<id>/  Admin-only invitation request detail.
+    PATCH  /api/invitations/<id>/  Admin-only approval or review update.
+
+    Approving a request creates and emails an Advisor Desk invitation.
     """
-    queryset = InvitationRequest.objects.select_related('reviewed_by')
-    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    queryset = InvitationRequest.objects.select_related("reviewed_by")
+
+    http_method_names = [
+        "get",
+        "post",
+        "patch",
+        "head",
+        "options",
+    ]
 
     def get_permissions(self):
-        if self.action == 'create':
+        if self.action == "create":
             return [AllowAny()]
-        return [IsAdminUser()]   # same is_staff flag the Admin page checks
+
+        return [IsAdminUser()]
 
     def get_throttles(self):
-        if self.action == 'create':
+        if self.action == "create":
             return [InvitationSubmitThrottle()]
+
         return super().get_throttles()
 
     def get_serializer_class(self):
-        if self.action == 'create':
+        if self.action == "create":
             return InvitationRequestCreateSerializer
+
         return InvitationRequestAdminSerializer
 
     def perform_update(self, serializer):
         instance = serializer.instance
-        old_status = instance.status
-        new_status = serializer.validated_data.get("status", old_status)
 
+        old_status = instance.status
+        new_status = serializer.validated_data.get(
+            "status",
+            old_status,
+        )
+
+        # Approved requests cannot be changed back to another status.
         if old_status == InvitationRequest.Status.APPROVED:
             if new_status != old_status:
                 raise ValidationError(
                     "An approved request cannot be changed."
                 )
 
-        # Only create a Desk invitation when an application is first approved.
+        # Only create an Advisor Desk invitation on first approval.
         if (
             new_status == InvitationRequest.Status.APPROVED
             and old_status != InvitationRequest.Status.APPROVED
         ):
             role = self.request.data.get("desk_role")
 
-            if role not in dict(DeskMember.ROLE_CHOICES):
-                raise ValidationError(
-                    {"desk_role": "Choose a valid Advisor Desk staff role."}
-                )
+            valid_roles = dict(DeskMember.ROLE_CHOICES)
+
+            if role not in valid_roles:
+                raise ValidationError({
+                    "desk_role": (
+                        "Choose a valid Advisor Desk staff role."
+                    )
+                })
 
             email = instance.email.strip().lower()
 
-            if DeskMember.objects.filter(email__iexact=email).exists():
-                raise ValidationError(
-                    {"email": "This email already has an Advisor Desk account."}
-                )
+            # Do not invite an existing Desk member.
+            if DeskMember.objects.filter(
+                email__iexact=email
+            ).exists():
+                raise ValidationError({
+                    "email": (
+                        "This email already has an Advisor Desk account."
+                    )
+                })
 
             now = timezone.now()
+
+            # Generate a one-time Desk invitation code.
             code = new_secret()[:24]
 
-            # Keep approval and invitation creation together. If email delivery
-            # fails, the transaction rolls back and Admin can retry approval.
+            # Keep approval and invitation creation together.
             with transaction.atomic():
-                updated_request = serializer.save(
+
+                serializer.save(
                     reviewed_by=self.request.user,
                     reviewed_at=now,
                 )
 
+                # Expire previous unused invitations for this email.
                 DeskInvitation.objects.filter(
                     email__iexact=email,
                     redeemed_at__isnull=True,
                     expires_at__gt=now,
-                ).update(expires_at=now)
+                ).update(
+                    expires_at=now,
+                )
 
-                invitation = DeskInvitation.objects.create(
+                # Create the new Desk invitation.
+                DeskInvitation.objects.create(
                     code_hash=sha256(code),
                     email=email,
                     role=role,
                     expires_at=now + timedelta(days=7),
                 )
 
+                # Generate the Advisor Desk acceptance URL.
                 invitation_url = (
                     f"{settings.FRONTEND_URL.rstrip('/')}/desk"
                     f"?code={code}"
                 )
 
+                # Send the Advisor Desk invitation email.
                 try:
-                    send_desk_invitation_email(
+                    send_invitation_email(
                         email=email,
                         invitation_url=invitation_url,
                         days=7,
                     )
+
                 except EmailSendError as exc:
                     logger.exception(
-                        "Advisor Desk invitation failed for %s",
+                        "Advisor Desk invitation email failed for %s",
                         email,
                     )
+
                     raise ValidationError(
-                        "The Desk invitation email could not be sent. "
-                        "The approval was not saved. Please try again."
+                        "The Advisor Desk invitation email could not "
+                        "be sent. The approval was not saved. "
+                        "Please try again."
                     ) from exc
 
             return
 
+        # Ordinary review updates that do not approve the request.
         serializer.save(
             reviewed_by=self.request.user,
             reviewed_at=timezone.now(),
         )
-
-    @staticmethod
-    def _send_invitation_safely(email, invitation_url):
-        try:
-            send_invitation_email(
-                email=email,
-                invitation_url=invitation_url,
-            )
-            logger.info(
-                "Invitation email sent successfully to %s",
-                email,
-            )
-        except Exception:
-            logger.exception(
-                "Invitation email delivery failed for %s",
-                email,
-            )
