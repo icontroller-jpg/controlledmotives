@@ -8,6 +8,8 @@ import threading
 import time
 import traceback
 from datetime import timedelta
+import logging
+logger = logging.getLogger(__name__)
 from decimal import Decimal
 from random import choices
 from urllib.parse import urlencode, quote
@@ -3946,8 +3948,8 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
             )
 
             if (
-                    new_status == InvitationRequest.Status.APPROVED
-                    and old_status != InvitationRequest.Status.APPROVED
+                new_status == InvitationRequest.Status.APPROVED
+                and old_status != InvitationRequest.Status.APPROVED
             ):
                 if Invitation.objects.filter(request=request).exists():
                     raise ValidationError(
@@ -3972,8 +3974,25 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
                     f"?token={raw_token}"
                 )
 
-                # Send through the existing Resend integration.
-                send_invitation_email(
-                    email=request.email,
-                    invitation_url=invitation_url,
+                # Send only after the database transaction commits.
+                transaction.on_commit(
+                    lambda email=request.email, url=invitation_url:
+                        self._send_invitation_safely(email, url)
                 )
+
+    @staticmethod
+    def _send_invitation_safely(email, invitation_url):
+        try:
+            send_invitation_email(
+                email=email,
+                invitation_url=invitation_url,
+            )
+            logger.info(
+                "Invitation email sent successfully to %s",
+                email,
+            )
+        except Exception:
+            logger.exception(
+                "Invitation email delivery failed for %s",
+                email,
+            )
