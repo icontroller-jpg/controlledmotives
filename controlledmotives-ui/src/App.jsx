@@ -6,6 +6,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Canonical from './components/Canonical';
 import Home from './pages/Home';
+import DeskApp from './desk/DeskApp.jsx';
 import Gallery from './pages/Gallery';
 import ArtworkDetail from './pages/ArtworkDetail';
 import OwnPage from './pages/OwnPage';
@@ -154,6 +155,7 @@ export default function App() {
           {/* Bank customer portal and sandbox bank console (talk to /api/v1) */}
           <Route path="/bank" element={<Bank />} />
           <Route path="/bank/console" element={<BankConsole />} />
+          <Route path="/desk/*" element={<DeskApp />} />
 
 
           {/* ── Fullscreen, no navbar/footer ── */}
