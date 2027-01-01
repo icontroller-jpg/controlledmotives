@@ -160,9 +160,9 @@ jobs:
 
       - name: Deploy backend Worker and container
         run: |
-          npx wrangler deploy \
-            --config wrangler.jsonc \
-            --log-level debug
+          WRANGLER_LOG=debug npx wrangler deploy \
+            --config wrangler.jsonc
+
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
