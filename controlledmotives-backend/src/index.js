@@ -343,6 +343,12 @@ export class Backend extends DurableObject {
 
       console.log("Django environment: production");
       console.log("Container HTTP port:", CONTAINER_PORT);
+      console.log("DESK_ENV_CHECK", {
+        deskLinkKeyLength: String(this.env.DESK_LINK_KEY || "").length,
+        deskS3BucketConfigured: Boolean(this.env.DESK_S3_BUCKET),
+        awsAccessKeyConfigured: Boolean(this.env.AWS_ACCESS_KEY_ID),
+        awsSecretConfigured: Boolean(this.env.AWS_SECRET_ACCESS_KEY),
+      });
 
       container.start({
         image: container.images.base,
