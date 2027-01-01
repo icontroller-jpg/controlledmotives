@@ -4,13 +4,12 @@
   "name": "controlledmotives",
   "main": "src/index.js",
   "compatibility_date": "2026-12-29",
-
   "observability": {
     "enabled": true
   },
-
   "containers": [
     {
+      "name": "controlledmotives-backend-backend",
       "class_name": "Backend",
       "scheduling_policy": "durable_object",
       "images": {
@@ -23,7 +22,6 @@
       }
     }
   ],
-
   "durable_objects": {
     "bindings": [
       {
@@ -32,7 +30,6 @@
       }
     ]
   },
-
   "exports": {
     "Backend": {
       "type": "durable-object",
