@@ -2,8 +2,7 @@
 /**
  * Controlled Motives - Google Authentication
  *
- * Uses Google Identity Services and sends Google ID tokens
- * to the production Django API.
+ * Google Identity Services -> Django production API.
  */
 
 const BASE = (
@@ -20,19 +19,9 @@ const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_ATTEMPTS = 3;
 
 const RETRYABLE_STATUS_CODES = [
-  408,
-  425,
-  429,
-  500,
-  502,
-  503,
-  504,
+  408, 425, 429, 500, 502, 503, 504,
 ];
 
-/**
- * Decode a JWT payload.
- * This only decodes the token; it does NOT verify its signature.
- */
 export function decodeJwt(token) {
   if (!token || typeof token !== 'string') {
     throw new Error('Invalid Google ID token.');
@@ -58,29 +47,22 @@ export function decodeJwt(token) {
 
     const bytes = Uint8Array.from(
       binary,
-      (character) => character.charCodeAt(0)
+      character => character.charCodeAt(0)
     );
 
-    const payload = new TextDecoder().decode(bytes);
-
-    return JSON.parse(payload);
+    return JSON.parse(
+      new TextDecoder().decode(bytes)
+    );
   } catch (error) {
     console.error('Google JWT decoding failed:', error);
-
     throw new Error('Unable to decode Google ID token.');
   }
 }
 
-/**
- * Delay between retry attempts.
- */
 function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/**
- * Make an API request with timeout and retry support.
- */
 async function requestWithRetry(
   url,
   options = {},
@@ -123,19 +105,22 @@ async function requestWithRetry(
     } catch (error) {
       lastError = error;
 
-      if (attempt === attempts) {
-        break;
-      }
+      if (attempt === attempts) break;
 
       await sleep(500 * attempt);
     }
   }
 
-  throw lastError || new Error('Authentication request failed.');
+  throw lastError || new Error(
+    'Authentication request failed.'
+  );
 }
 
 /**
- * Send a Google ID token to the Django backend.
+ * Send Google's ID token to Django.
+ *
+ * IMPORTANT: Django expects the field named "token",
+ * not "credential".
  */
 export async function googleLogin(credential) {
   if (!credential || typeof credential !== 'string') {
@@ -155,7 +140,7 @@ export async function googleLogin(credential) {
         },
         credentials: 'include',
         body: JSON.stringify({
-          credential,
+          token: credential,
         }),
       }
     );
@@ -194,17 +179,10 @@ export async function googleLogin(credential) {
   return data;
 }
 
-/**
- * Backwards-compatible export.
- * Existing useGoogleOneTap.js imports this function.
- */
 export async function postGoogleToken(credential) {
   return googleLogin(credential);
 }
 
-/**
- * Initialize Google Identity Services.
- */
 export function initializeGoogleAuth(callback) {
   if (!GOOGLE_CLIENT_ID) {
     throw new Error(
@@ -230,9 +208,6 @@ export function initializeGoogleAuth(callback) {
   });
 }
 
-/**
- * Export the API base URL for other modules if needed.
- */
 export { BASE };
 
 export default googleLogin;
