@@ -3897,6 +3897,10 @@ from rest_framework.exceptions import ValidationError
 
 from .models import Invitation, InvitationRequest
 
+from desk.models import Invitation as DeskInvitation, Member as DeskMember
+from desk.security import new_secret, sha256
+from profiles.emails import EmailSendError, send_desk_invitation_email
+
 class InvitationSubmitThrottle(AnonRateThrottle):
     """Keeps the public form from being flooded."""
     rate = '5/hour'
@@ -3941,44 +3945,76 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
                     "An approved request cannot be changed."
                 )
 
-        with transaction.atomic():
-            request = serializer.save(
-                reviewed_by=self.request.user,
-                reviewed_at=timezone.now(),
-            )
+        # Only create a Desk invitation when an application is first approved.
+        if (
+            new_status == InvitationRequest.Status.APPROVED
+            and old_status != InvitationRequest.Status.APPROVED
+        ):
+            role = self.request.data.get("desk_role")
 
-            if (
-                new_status == InvitationRequest.Status.APPROVED
-                and old_status != InvitationRequest.Status.APPROVED
-            ):
-                if Invitation.objects.filter(request=request).exists():
-                    raise ValidationError(
-                        "An invitation already exists for this request."
-                    )
+            if role not in dict(DeskMember.ROLE_CHOICES):
+                raise ValidationError(
+                    {"desk_role": "Choose a valid Advisor Desk staff role."}
+                )
 
-                raw_token = secrets.token_urlsafe(32)
+            email = instance.email.strip().lower()
 
-                token_hash = hashlib.sha256(
-                    raw_token.encode("utf-8")
-                ).hexdigest()
+            if DeskMember.objects.filter(email__iexact=email).exists():
+                raise ValidationError(
+                    {"email": "This email already has an Advisor Desk account."}
+                )
 
-                Invitation.objects.create(
-                    request=request,
-                    email=request.email,
-                    token_hash=token_hash,
-                    expires_at=timezone.now() + timedelta(hours=48),
+            now = timezone.now()
+            code = new_secret()[:24]
+
+            # Keep approval and invitation creation together. If email delivery
+            # fails, the transaction rolls back and Admin can retry approval.
+            with transaction.atomic():
+                updated_request = serializer.save(
+                    reviewed_by=self.request.user,
+                    reviewed_at=now,
+                )
+
+                DeskInvitation.objects.filter(
+                    email__iexact=email,
+                    redeemed_at__isnull=True,
+                    expires_at__gt=now,
+                ).update(expires_at=now)
+
+                invitation = DeskInvitation.objects.create(
+                    code_hash=sha256(code),
+                    email=email,
+                    role=role,
+                    expires_at=now + timedelta(days=7),
                 )
 
                 invitation_url = (
-                    f"{settings.FRONTEND_URL}/create-account"
-                    f"?token={raw_token}"
+                    f"{settings.FRONTEND_URL.rstrip('/')}/desk"
+                    f"?code={code}"
                 )
 
-                # Send only after the database transaction commits.
-                transaction.on_commit(
-                    lambda email=request.email, url=invitation_url:
-                        self._send_invitation_safely(email, url)
-                )
+                try:
+                    send_desk_invitation_email(
+                        email=email,
+                        invitation_url=invitation_url,
+                        days=7,
+                    )
+                except EmailSendError as exc:
+                    logger.exception(
+                        "Advisor Desk invitation failed for %s",
+                        email,
+                    )
+                    raise ValidationError(
+                        "The Desk invitation email could not be sent. "
+                        "The approval was not saved. Please try again."
+                    ) from exc
+
+            return
+
+        serializer.save(
+            reviewed_by=self.request.user,
+            reviewed_at=timezone.now(),
+        )
 
     @staticmethod
     def _send_invitation_safely(email, invitation_url):
