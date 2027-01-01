@@ -916,6 +916,7 @@ function TreasuryTab() {
   );
 }
 
+
 // ── Invitations tab ──────────────────────────────────────────────────────
 
 const API_BASE =
@@ -928,8 +929,15 @@ const INVITE_STATUSES = [
   { value: 'declined', label: 'Declined' },
 ];
 
+const DESK_ROLES = [
+  { value: 'art_advisor', label: 'Independent art advisor' },
+  { value: 'private_banker', label: 'Private banker' },
+  { value: 'family_office', label: 'Family office manager' },
+  { value: 'estate_counsel', label: 'Estate lawyer' },
+  { value: 'gallery', label: 'Gallery director' },
+];
+
 async function invitationsRequest(path = '', options = {}) {
-  // Match the existing authentication token key.
   const token =
     localStorage.getItem('access') ||
     localStorage.getItem('access_token');
@@ -997,6 +1005,9 @@ function InvitationsTab() {
   const [drafts, setDrafts] = useState({});
   const [pendingIds, setPendingIds] = useState(() => new Set());
 
+  // Selected Advisor Desk role for each applicant.
+  const [roleDrafts, setRoleDrafts] = useState({});
+
   const load = useCallback(() => {
     setLoading(true);
     setError(null);
@@ -1009,7 +1020,9 @@ function InvitationsTab() {
             : (data?.results ?? [])
         );
       })
-      .catch(err => setError(err.message || 'Could not load invitations.'))
+      .catch(err =>
+        setError(err.message || 'Could not load invitations.')
+      )
       .finally(() => setLoading(false));
   }, []);
 
@@ -1017,7 +1030,6 @@ function InvitationsTab() {
     load();
   }, [load]);
 
-  // Updates are confirmed by the backend before changing the displayed state.
   const save = async (item, patch) => {
     setPendingIds(prev => new Set(prev).add(item.id));
 
@@ -1041,7 +1053,6 @@ function InvitationsTab() {
         });
       }
 
-      // Refresh to retrieve the newly generated invitation metadata.
       if (patch.status === 'approved') {
         const refreshed = await invitationsRequest();
 
@@ -1060,6 +1071,25 @@ function InvitationsTab() {
         return next;
       });
     }
+  };
+
+  const approve = item => {
+    const role = roleDrafts[item.id] || 'art_advisor';
+    const roleLabel =
+      DESK_ROLES.find(r => r.value === role)?.label || role;
+
+    if (
+      !window.confirm(
+        `Approve ${item.name} and send an Advisor Desk ${roleLabel} invitation to ${item.email}?`
+      )
+    ) {
+      return;
+    }
+
+    save(item, {
+      status: 'approved',
+      desk_role: role,
+    });
   };
 
   const countOf = status =>
@@ -1135,7 +1165,6 @@ function InvitationsTab() {
             const pending = pendingIds.has(item.id);
             const open = openId === item.id;
             const notes = drafts[item.id] ?? item.admin_notes ?? '';
-
             const excerpt =
               (item.interest || '').length > 80
                 ? `${item.interest.slice(0, 80)}…`
@@ -1158,7 +1187,6 @@ function InvitationsTab() {
                       <span className="admin-post-title">
                         {item.name}
                       </span>
-
                       <span className="admin-post-user">
                         {item.email}
                       </span>
@@ -1169,7 +1197,9 @@ function InvitationsTab() {
                     {excerpt}
                   </span>
 
-                  <span className={`admin-pill${item.status === 'approved' ? ' admin-pill--listed' : ''}`}>
+                  <span
+                    className={`admin-pill${item.status === 'approved' ? ' admin-pill--listed' : ''}`}
+                  >
                     {labelOf(item.status)}
                   </span>
 
@@ -1206,7 +1236,9 @@ function InvitationsTab() {
                       </div>
 
                       <div className="admin-field">
-                        <label className="admin-label">Approximate range</label>
+                        <label className="admin-label">
+                          Approximate range
+                        </label>
                         <p style={{ margin: '4px 0 0' }}>
                           {item.budget_range || '—'}
                         </p>
@@ -1231,7 +1263,6 @@ function InvitationsTab() {
                       </p>
                     )}
 
-                    {/* Invitation details */}
                     {item.status === 'approved' && (
                       <div className="admin-field">
                         <label className="admin-label">
@@ -1264,7 +1295,6 @@ function InvitationsTab() {
 
                     <div className="admin-field">
                       <label className="admin-label">Team notes</label>
-
                       <textarea
                         className="admin-input admin-textarea"
                         rows={3}
@@ -1283,14 +1313,13 @@ function InvitationsTab() {
                       style={{
                         display: 'flex',
                         flexWrap: 'wrap',
+                        alignItems: 'center',
                         gap: 8,
                       }}
                     >
                       <button
                         className="admin-btn admin-btn--sm admin-btn--ghost"
-                        onClick={() =>
-                          save(item, { admin_notes: notes })
-                        }
+                        onClick={() => save(item, { admin_notes: notes })}
                         disabled={
                           pending ||
                           notes === (item.admin_notes ?? '')
@@ -1313,34 +1342,70 @@ function InvitationsTab() {
                         )}
 
                       {item.status !== 'approved' && (
-                        <button
-                          className="admin-btn admin-btn--sm admin-btn--primary"
-                          onClick={() => {
-                            if (window.confirm(
-                              `Approve ${item.name} and generate an invitation for ${item.email}?`
-                            )) {
-                              save(item, { status: 'approved' });
-                            }
-                          }}
-                          disabled={pending}
-                        >
-                          {pending
-                            ? 'Generating…'
-                            : 'Generate invitation'}
-                        </button>
+                        <>
+                          <div
+                            className="admin-field"
+                            style={{ minWidth: 220, margin: 0 }}
+                          >
+                            <label className="admin-label">
+                              Advisor Desk staff role
+                            </label>
+
+                            <select
+                              className="admin-input"
+                              value={roleDrafts[item.id] || 'art_advisor'}
+                              onChange={e =>
+                                setRoleDrafts(prev => ({
+                                  ...prev,
+                                  [item.id]: e.target.value,
+                                }))
+                              }
+                              disabled={pending}
+                            >
+                              {DESK_ROLES.map(role => (
+                                <option
+                                  key={role.value}
+                                  value={role.value}
+                                >
+                                  {role.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <button
+                            className="admin-btn admin-btn--sm admin-btn--primary"
+                            onClick={() => approve(item)}
+                            disabled={pending}
+                          >
+                            {pending
+                              ? 'Generating…'
+                              : 'Generate staff invitation'}
+                          </button>
+                        </>
                       )}
 
                       {item.status !== 'declined' &&
                         item.status !== 'approved' && (
                           <button
                             className="admin-btn admin-btn--sm admin-btn--danger"
-                            onClick={() => save(item, { status: 'declined' })}
+                            onClick={() =>
+                              save(item, { status: 'declined' })
+                            }
                             disabled={pending}
                           >
                             Decline
                           </button>
                         )}
                     </div>
+
+                    {item.status !== 'approved' && (
+                      <p style={{ opacity: 0.6, fontSize: 12, margin: 0 }}>
+                        Approval sends a seven-day Advisor Desk staff
+                        invitation. Clients should receive room-specific
+                        viewing access separately.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -1351,6 +1416,7 @@ function InvitationsTab() {
     </div>
   );
 }
+
 
 // ── Page shell ───────────────────────────────────────────────────────────
 
