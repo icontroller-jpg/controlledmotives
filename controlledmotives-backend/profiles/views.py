@@ -14,7 +14,6 @@ from decimal import Decimal
 from random import choices
 from urllib.parse import urlencode, quote
 from xml.etree.ElementTree import ParseError as XMLParseError
-from .emails import send_invitation_email
 import requests
 import requests as pyrequests
 import stripe
@@ -3902,9 +3901,8 @@ from desk.models import Invitation as DeskInvitation
 from desk.models import Member as DeskMember
 from desk.security import new_secret, sha256
 
-from profiles.emails import EmailSendError, send_invitation_email
 
-
+from .emails import EmailSendError, send_invitation_email
 logger = logging.getLogger(__name__)
 
 
