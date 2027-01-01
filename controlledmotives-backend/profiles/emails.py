@@ -1,8 +1,8 @@
-# profiles/emails.py
 import base64
 import concurrent.futures
 import io
 import logging
+from html import escape
 
 import resend
 from django.conf import settings
@@ -70,6 +70,95 @@ def _send_best_effort(payload: dict, *, context: str, timeout_seconds: int = DEF
     except EmailSendError as e:
         logger.warning("%s: %s", context, e)
 
+
+# ── Invitation email — CRITICAL, raises on failure ─────────────────────────
+
+def send_invitation_email(email, invitation_url):
+    """
+    Send a 48-hour Controlled Motives invitation through Resend.
+
+    Uses the shared bounded-timeout helper.
+    Raises EmailSendError if Resend fails or times out.
+    """
+
+    safe_url = escape(invitation_url, quote=True)
+
+    payload = {
+        "from": settings.DEFAULT_FROM_EMAIL,
+        "to": [email],
+        "subject": "Your Controlled Motives invitation",
+        "html": f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Invitation</title>
+</head>
+
+<body style="margin:0;padding:50px 20px;background:#0e0d0b;
+             color:#fff;font-family:Georgia,'Times New Roman',serif;">
+
+    <div style="max-width:560px;margin:auto;">
+
+        <p style="font-size:10px;letter-spacing:.28em;
+                  color:rgba(255,255,255,.35);">
+            CONTROLLED MOTIVES
+        </p>
+
+        <div style="height:1px;background:rgba(255,255,255,.1);
+                    margin:30px 0;"></div>
+
+        <p style="font-size:10px;letter-spacing:.22em;color:#a0845c;">
+            PRIVATE ACCESS
+        </p>
+
+        <h1 style="font-size:34px;font-weight:300;line-height:1.3;">
+            Your invitation has arrived.
+        </h1>
+
+        <p style="font-size:15px;line-height:1.9;
+                  color:rgba(255,255,255,.6);">
+            Your request to access Controlled Motives has been approved.
+            You may now create your account using your private invitation.
+        </p>
+
+        <div style="margin:40px 0;">
+            <a href="{safe_url}"
+               style="display:inline-block;padding:15px 30px;
+                      border:1px solid rgba(255,255,255,.3);
+                      color:#fff;text-decoration:none;
+                      font-size:11px;letter-spacing:.18em;
+                      text-transform:uppercase;">
+                Accept Invitation
+            </a>
+        </div>
+
+        <p style="font-size:12px;line-height:1.8;
+                  color:rgba(255,255,255,.4);">
+            This invitation expires in 48 hours and can only be used once.
+        </p>
+
+        <div style="height:1px;background:rgba(255,255,255,.1);
+                    margin:40px 0 20px;"></div>
+
+        <p style="font-size:10px;letter-spacing:.15em;
+                  color:rgba(255,255,255,.25);">
+            CONTROLLED MOTIVES
+        </p>
+
+    </div>
+</body>
+</html>
+""",
+        "text": (
+            "Your request to access Controlled Motives has been approved.\n\n"
+            f"Accept your invitation: {invitation_url}\n\n"
+            "This invitation expires in 48 hours and can only be used once."
+        ),
+    }
+
+    _send_via_resend(payload)
 
 # ── Welcome email ────────────────────────────────────────────────────────── #
 

@@ -12,7 +12,7 @@ from decimal import Decimal
 from random import choices
 from urllib.parse import urlencode, quote
 from xml.etree.ElementTree import ParseError as XMLParseError
-
+from .emails import send_invitation_email
 import requests
 import requests as pyrequests
 import stripe
@@ -3931,10 +3931,7 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
     def perform_update(self, serializer):
         instance = serializer.instance
         old_status = instance.status
-        new_status = serializer.validated_data.get(
-            "status",
-            old_status,
-        )
+        new_status = serializer.validated_data.get("status", old_status)
 
         if old_status == InvitationRequest.Status.APPROVED:
             if new_status != old_status:
@@ -3958,11 +3955,12 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
                     )
 
                 raw_token = secrets.token_urlsafe(32)
+
                 token_hash = hashlib.sha256(
                     raw_token.encode("utf-8")
                 ).hexdigest()
 
-                invitation = Invitation.objects.create(
+                Invitation.objects.create(
                     request=request,
                     email=request.email,
                     token_hash=token_hash,
@@ -3974,18 +3972,8 @@ class InvitationRequestViewSet(mixins.CreateModelMixin,
                     f"?token={raw_token}"
                 )
 
-                transaction.on_commit(
-                    lambda: send_mail(
-                        subject="Your Controlled Motives invitation",
-                        message=(
-                            "Your request to access Controlled Motives "
-                            "has been approved.\n\n"
-                            f"Create your account here:\n{invitation_url}\n\n"
-                            "This invitation expires in 48 hours and "
-                            "can only be used once."
-                        ),
-                        from_email=settings.DEFAULT_FROM_EMAIL,
-                        recipient_list=[request.email],
-                        fail_silently=False,
-                    )
+                # Send through the existing Resend integration.
+                send_invitation_email(
+                    email=request.email,
+                    invitation_url=invitation_url,
                 )

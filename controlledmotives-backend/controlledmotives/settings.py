@@ -326,7 +326,7 @@ REST_AUTH_REGISTER_SERIALIZERS = {
 }
 
 
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_BACKEND = "controlledmotives.email_backend.ResendEmailBackend"
 
 EMAIL_HOST = config(
     "EMAIL_HOST",
@@ -348,9 +348,11 @@ EMAIL_USE_TLS = config(
 EMAIL_HOST_USER = config("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD", default="")
 
+RESEND_API_KEY = config("RESEND_API_KEY", default="")
+
 DEFAULT_FROM_EMAIL = config(
     "DEFAULT_FROM_EMAIL",
-    default=EMAIL_HOST_USER
+    default="Controlled Motives <notifications@controlledmotives.com>"
 )
 
 
@@ -611,7 +613,6 @@ RAZORPAYX_WEBHOOK_SECRET = os.environ.get(
 
 # -- Other payment / API integrations -----------------------------------------
 
-RESEND_API_KEY = os.getenv("RESEND_API_KEY")
 
 MOONPAY_API_KEY = os.getenv("MOONPAY_API_KEY")
 MOONPAY_SECRET_KEY = os.getenv("MOONPAY_SECRET_KEY")
