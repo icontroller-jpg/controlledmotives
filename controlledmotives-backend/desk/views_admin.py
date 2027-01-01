@@ -10,6 +10,14 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
+from urllib.parse import urlencode
+import logging
+logger = logging.getLogger(__name__)
+from django.conf import settings
+from rest_framework.exceptions import APIException
+
+from profiles.emails import EmailSendError, send_desk_invitation_email
+
 from .models import Invitation, Member, MemberSession
 from .security import DeskView, IsVerifiedMember, audit, new_secret, sha256
 
@@ -46,37 +54,108 @@ class Overview(OperatorView):
         return Response({'members': rows, 'invitations': invites,
                          'roles': [{'value': k, 'label': v} for k, v in Member.ROLE_CHOICES]})
 
-
 class Invite(OperatorView):
-    @transaction.atomic
+
     def post(self, request):
         d = request.data
+
         email = str(d.get('email', '')).strip().lower()
+
         try:
             validate_email(email)
         except DjangoValidationError:
             raise ValidationError('Enter a valid email address.')
+
         role = d.get('role')
+
         if role not in dict(Member.ROLE_CHOICES):
             raise ValidationError('Choose a role.')
+
         try:
             days = int(d.get('days', 7))
         except (TypeError, ValueError):
             raise ValidationError('Days must be a number.')
-        if not 1 <= days <= 30:
-            raise ValidationError('An invitation can last from 1 to 30 days.')
-        if Member.objects.filter(email__iexact=email).exists():
-            raise ValidationError('That address already has an account.')
-        now = timezone.now()
-        # Only one invitation per address works at a time; an older unused one stops working.
-        Invitation.objects.filter(email__iexact=email, redeemed_at__isnull=True, expires_at__gt=now).update(expires_at=now)
-        code = new_secret()[:24]
-        inv = Invitation.objects.create(code_hash=sha256(code), email=email, role=role,
-                                        expires_at=now + timedelta(days=days))
-        audit(request.user, 'admin.invite', f'{inv.id}:{email}')
-        return Response({'code': code, 'email': email, 'role': inv.get_role_display(),
-                         'expires_at': inv.expires_at}, status=201)
 
+        if not 1 <= days <= 30:
+            raise ValidationError(
+                'An invitation can last from 1 to 30 days.'
+            )
+
+        if Member.objects.filter(email__iexact=email).exists():
+            raise ValidationError(
+                'That address already has an account.'
+            )
+
+        now = timezone.now()
+
+        # Create the invitation and expire any previous unused invitation.
+        with transaction.atomic():
+
+            Invitation.objects.filter(
+                email__iexact=email,
+                redeemed_at__isnull=True,
+                expires_at__gt=now
+            ).update(expires_at=now)
+
+            code = new_secret()[:24]
+
+            inv = Invitation.objects.create(
+                code_hash=sha256(code),
+                email=email,
+                role=role,
+                expires_at=now + timedelta(days=days)
+            )
+
+            audit(
+                request.user,
+                'admin.invite',
+                f'{inv.id}:{email}'
+            )
+
+        # Build the private registration URL.
+        query = urlencode({'code': code})
+
+        invitation_url = (
+            f"{settings.FRONTEND_URL.rstrip('/')}/desk?{query}"
+        )
+
+        # Send only after the database transaction has committed.
+        try:
+            send_desk_invitation_email(
+                email=email,
+                invitation_url=invitation_url,
+                days=days
+            )
+
+        except EmailSendError:
+            # Prevent an invitation that was never delivered from remaining
+            # active and inaccessible to the recipient.
+            Invitation.objects.filter(
+                pk=inv.pk,
+                redeemed_at__isnull=True
+            ).update(expires_at=timezone.now())
+
+            logger.exception(
+                "Advisor Desk invitation email failed for %s",
+                email
+            )
+
+            raise APIException(
+                detail=(
+                    'The invitation could not be emailed. '
+                    'The invitation has been invalidated. '
+                    'Please try again.'
+                ),
+                code='invitation_email_failed'
+            )
+
+        return Response({
+            'email': email,
+            'role': inv.get_role_display(),
+            'expires_at': inv.expires_at,
+            'email_sent': True,
+            'message': 'Invitation email sent successfully.'
+        }, status=201)
 
 class RevokeInvite(OperatorView):
     def post(self, request, pk):
