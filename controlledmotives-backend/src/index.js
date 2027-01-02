@@ -29,7 +29,16 @@ const ALLOWED_HEADERS = [
   "user-agent",
   "x-csrftoken",
   "x-requested-with",
+
+  // Controlled Motives custom headers
+  "x-room-session",
+  "idempotency-key",
+  "x-cm-key-id",
+  "x-cm-timestamp",
+  "x-cm-nonce",
+  "x-cm-signature",
 ];
+
 
 function corsHeaders(origin) {
   const headers = new Headers();
