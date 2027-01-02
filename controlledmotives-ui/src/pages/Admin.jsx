@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { desk } from '../desk/api';
+import { socialAdminDesk } from '../desk/api';
 import './Admin.css';
 
 // ── Access guard ─────────────────────────────────────────────────────────
@@ -1438,7 +1438,7 @@ function MembershipVerificationTab() {
     setError('');
 
     try {
-      const data = await desk('admin/overview/');
+      const data = await socialAdminDesk('admin/overview/');
       setMembers(data.members || []);
     } catch (err) {
       setError(err.message || 'Could not load Advisor Desk members.');
@@ -1463,7 +1463,7 @@ function MembershipVerificationTab() {
     setPendingIds(prev => new Set(prev).add(member.id));
 
     try {
-      await desk(`admin/members/${member.id}/status/`, {
+      await socialAdminDesk(`admin/members/${member.id}/status/`, {
         method: 'POST',
         body: { status },
       });
