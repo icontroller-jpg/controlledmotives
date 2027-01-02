@@ -21,7 +21,7 @@ from .views_desk import pdf_response
 MAX_ATTEMPTS = 5
 BEAT_CAP = 15
 BEAT_STALE = 30
-CLOSED = 'This private room is not available. Please contact your advisor.'
+CLOSED = 'This private room is not available. Please contact the advisor.'
 WRONG = ('That passphrase was not accepted. After five failed attempts the link pauses for '
          '15 minutes.')
 
