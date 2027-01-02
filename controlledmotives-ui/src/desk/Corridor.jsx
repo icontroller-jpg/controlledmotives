@@ -3,8 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { day } from './ui';
 import './Corridor.css';
 
-// Metres. The hall bends in one constant-radius arc (to the left). Works hang on the two long walls,
-// alternating sides; the visitor walks down the middle along the arc. `s` is distance along it.
+
 const SPACING = 5.4, HALL_W = 4.6, HALF = HALL_W / 2, HALL_H = 3.8, EYE = 1.6, ART_Y = 1.7;
 const BOX_W = 2.5, BOX_H = 2.0, FACE_DIST = 2.6, LOOK_AHEAD_ROWS = 2;
 const MIN_RADIUS = 22, MAX_SWEEP = 4.9;   // radians of arc a hall may use before it would meet itself
