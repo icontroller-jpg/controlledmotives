@@ -66,6 +66,23 @@ export async function desk(path, options = {}) {
   }
 }
 
+export async function socialAdminDesk(path, options = {}) {
+  const token =
+    localStorage.getItem('access') ||
+    localStorage.getItem('access_token');
+
+  if (!token) {
+    throw new Error('Please sign in to your administrator account.');
+  }
+
+  return request(path, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+}
+
 export function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href: url, download: filename });

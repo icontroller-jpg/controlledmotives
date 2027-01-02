@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { desk } from './api';
+import { socialAdminDesk } from '../desk/api';
 import { CopyButton, ErrorNote, Field, day, useAction, useLoad } from './ui';
 
 const STATUS = { pending: 'Waiting for you to verify', verified: 'Verified', suspended: 'Suspended' };

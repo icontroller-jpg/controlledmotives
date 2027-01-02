@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { desk } from '../desk/api';
 import './Admin.css';
 
 // ── Access guard ─────────────────────────────────────────────────────────
@@ -1417,9 +1418,214 @@ function InvitationsTab() {
   );
 }
 
+// ── Advisor Desk membership verification ────────────────────────────────
+
+const MEMBER_STATUS = {
+  pending: 'Awaiting verification',
+  verified: 'Verified',
+  suspended: 'Suspended',
+};
+
+function MembershipVerificationTab() {
+  const [members, setMembers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('pending');
+  const [pendingIds, setPendingIds] = useState(() => new Set());
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+
+    try {
+      const data = await desk('admin/overview/');
+      setMembers(data.members || []);
+    } catch (err) {
+      setError(err.message || 'Could not load Advisor Desk members.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const updateStatus = async (member, status) => {
+    const action = status === 'verified' ? 'verify' : 'suspend';
+
+    if (!window.confirm(
+      `${action === 'verify' ? 'Verify' : 'Suspend'} ${member.full_name} (${member.email})?`
+    )) {
+      return;
+    }
+
+    setPendingIds(prev => new Set(prev).add(member.id));
+
+    try {
+      await desk(`admin/members/${member.id}/status/`, {
+        method: 'POST',
+        body: { status },
+      });
+
+      await load();
+    } catch (err) {
+      alert(err.message || `Could not ${action} this member.`);
+    } finally {
+      setPendingIds(prev => {
+        const next = new Set(prev);
+        next.delete(member.id);
+        return next;
+      });
+    }
+  };
+
+  const visible = members.filter(member =>
+    filter === 'all' || member.status === filter
+  );
+
+  const count = status =>
+    members.filter(member => member.status === status).length;
+
+  return (
+    <div className="admin-panel">
+      <div className="admin-toolbar">
+        <div className="admin-filter-group">
+          {[
+            { value: 'pending', label: 'Awaiting verification' },
+            { value: 'verified', label: 'Verified' },
+            { value: 'suspended', label: 'Suspended' },
+            { value: 'all', label: 'All members' },
+          ].map(option => (
+            <button
+              key={option.value}
+              className={`admin-filter-btn${filter === option.value ? ' is-active' : ''}`}
+              onClick={() => setFilter(option.value)}
+            >
+              {option.label}
+              {' '}
+              ({option.value === 'all'
+                ? members.length
+                : count(option.value)})
+            </button>
+          ))}
+        </div>
+
+        <button
+          className="admin-btn admin-btn--ghost"
+          onClick={load}
+          disabled={loading}
+        >
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </button>
+      </div>
+
+      {loading && (
+        <div className="admin-table-skeleton">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="admin-row-skeleton" />
+          ))}
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="admin-empty admin-empty--error">
+          <p>{error}</p>
+          <button className="admin-btn admin-btn--ghost" onClick={load}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && visible.length === 0 && (
+        <div className="admin-empty">
+          <p>No members in this category.</p>
+        </div>
+      )}
+
+      {!loading && !error && visible.length > 0 && (
+        <div className="admin-table">
+          <div className="admin-table-head">
+            <span>Member</span>
+            <span>Firm</span>
+            <span>Status</span>
+            <span>Actions</span>
+          </div>
+
+          {visible.map(member => {
+            const busy = pendingIds.has(member.id);
+
+            return (
+              <div className="admin-table-row" key={member.id}>
+                <div className="admin-post-cell">
+                  <div style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                    minWidth: 0,
+                  }}>
+                    <strong className="admin-post-title">
+                      {member.full_name || 'Unnamed member'}
+                    </strong>
+                    <span className="admin-post-user">
+                      {member.email}
+                    </span>
+                    <span className="admin-post-user">
+                      {member.role || '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <span className="admin-post-user">
+                  {member.firm || '—'}
+                </span>
+
+                <span className={`admin-pill${member.status === 'verified' ? ' admin-pill--listed' : ''}`}>
+                  {MEMBER_STATUS[member.status] || member.status}
+                </span>
+
+                <div style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 6,
+                }}>
+                  {member.status !== 'verified' && (
+                    <button
+                      className="admin-btn admin-btn--sm admin-btn--primary"
+                      onClick={() => updateStatus(member, 'verified')}
+                      disabled={busy}
+                    >
+                      {busy ? 'Updating…' : 'Verify'}
+                    </button>
+                  )}
+
+                  {member.status === 'verified' && !member.is_operator && (
+                    <button
+                      className="admin-btn admin-btn--sm admin-btn--danger"
+                      onClick={() => updateStatus(member, 'suspended')}
+                      disabled={busy}
+                    >
+                      {busy ? 'Updating…' : 'Suspend'}
+                    </button>
+                  )}
+                </div>
+
+                {member.verified_at && (
+                  <span className="admin-post-user">
+                    Verified: {new Date(member.verified_at).toLocaleString()}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 // ── Page shell ───────────────────────────────────────────────────────────
-
 export default function AdminPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState('create');
@@ -1436,6 +1642,14 @@ export default function AdminPage() {
 
   if (!checked) return null;
 
+  const tabs = [
+    ['create', 'Create listing'],
+    ['moderate', 'Post moderation'],
+    ['treasury', 'Treasury'],
+    ['invitations', 'Invitations'],
+    ['verification', 'Membership verification'],
+  ];
+
   return (
     <div className="admin-page">
       <header className="admin-header">
@@ -1445,33 +1659,15 @@ export default function AdminPage() {
         </div>
 
         <nav className="admin-tabs">
-          <button
-            className={`admin-tab${tab === 'create' ? ' is-active' : ''}`}
-            onClick={() => setTab('create')}
-          >
-            Create listing
-          </button>
-
-          <button
-            className={`admin-tab${tab === 'moderate' ? ' is-active' : ''}`}
-            onClick={() => setTab('moderate')}
-          >
-            Post moderation
-          </button>
-
-          <button
-            className={`admin-tab${tab === 'treasury' ? ' is-active' : ''}`}
-            onClick={() => setTab('treasury')}
-          >
-            Treasury
-          </button>
-
-          <button
-            className={`admin-tab${tab === 'invitations' ? ' is-active' : ''}`}
-            onClick={() => setTab('invitations')}
-          >
-            Invitations
-          </button>
+          {tabs.map(([value, label]) => (
+            <button
+              key={value}
+              className={`admin-tab${tab === value ? ' is-active' : ''}`}
+              onClick={() => setTab(value)}
+            >
+              {label}
+            </button>
+          ))}
         </nav>
       </header>
 
@@ -1480,6 +1676,7 @@ export default function AdminPage() {
         {tab === 'moderate' && <ModerationTab />}
         {tab === 'treasury' && <TreasuryTab />}
         {tab === 'invitations' && <InvitationsTab />}
+        {tab === 'verification' && <MembershipVerificationTab />}
       </main>
     </div>
   );
