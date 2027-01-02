@@ -135,19 +135,6 @@ class Overview(AdminAccessView):
         return Response(result)
 
 
-class AdminAccessView(DeskView):
-    """
-    Admin endpoints accessible through either:
-    - A verified Desk operator session.
-    - An authenticated social-platform admin JWT.
-    """
-
-    authentication_classes = [
-        DeskAuthentication,
-        JWTAuthentication,
-    ]
-
-    permission_classes = [IsDeskOperatorOrSocialAdmin]
 
 class Invite(OperatorView):
 
