@@ -1,5 +1,7 @@
 // Deliberately separate from ../api: different credentials, no localStorage tokens,
 // and no redirect to the social app's login page.
+import { refreshToken } from '../api';
+
 const BASE = import.meta.env.DEV
   ? ''
   : (import.meta.env.VITE_API_URL || 'https://api.controlledmotives.com');
@@ -66,22 +68,61 @@ export async function desk(path, options = {}) {
   }
 }
 
+
+
+
 export async function socialAdminDesk(path, options = {}) {
+  // access_token is the canonical key used by the main social app.
   const token =
-    localStorage.getItem('access') ||
-    localStorage.getItem('access_token');
+    localStorage.getItem('access_token') ||
+    localStorage.getItem('access');
 
   if (!token) {
     throw new Error('Please sign in to your administrator account.');
   }
 
-  return request(path, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  const sendRequest = (accessToken) =>
+    request(path, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+  try {
+    // First attempt with the current access token.
+    return await sendRequest(token);
+
+  } catch (err) {
+    // Only refresh when authentication has expired.
+    if (err.status !== 401) {
+      throw err;
+    }
+
+    try {
+      // Reuse the main application's refresh-token implementation.
+      const refreshed = await refreshToken();
+
+      const newToken =
+        refreshed?.access ||
+        localStorage.getItem('access_token');
+
+      if (!newToken) {
+        throw new Error('Access token refresh failed.');
+      }
+
+      // Retry the original request exactly once.
+      return await sendRequest(newToken);
+
+    } catch {
+      throw new Error(
+        'Your administrator session has expired. Please sign in again.'
+      );
+    }
+  }
 }
+
 
 export function saveBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
