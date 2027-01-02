@@ -169,3 +169,31 @@ class OpenView(NoStoreMixin, APIView):
     authentication_classes = []
     permission_classes = []
     throttle_classes = []
+
+from rest_framework.permissions import BasePermission
+from .models import MemberSession
+
+
+class IsDeskOperatorOrSocialAdmin(BasePermission):
+    """
+    Allows either:
+    - A verified Advisor Desk operator.
+    - An authenticated social-platform admin.
+    """
+
+    message = 'You do not have permission to manage membership verification.'
+
+    def has_permission(self, request, view):
+        # Advisor Desk authentication
+        if isinstance(request.auth, MemberSession):
+            return (
+                request.user.status == 'verified'
+                and request.user.is_operator
+            )
+
+        # Social platform JWT authentication
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and getattr(request.user, 'is_staff', False)
+        )
